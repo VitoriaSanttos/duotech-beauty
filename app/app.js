@@ -1,6 +1,7 @@
 // =====================================================================
 //  Painel do studio — estrutura, Início, Configurações, Assinatura, Conta
-//  (Agenda, Serviços, Clientes, Financeiro e Relatórios chegam nos próximos lotes)
+//  Agenda → agenda.js · Serviços/Horários/Folgas → servicos.js
+//  (Clientes, Financeiro e Relatórios chegam nos próximos lotes)
 // =====================================================================
 (async function () {
   const D = window.DB;
@@ -41,6 +42,20 @@
 
   const linkAgendamento = () => `${location.origin}/${empresa.slug}`;
 
+  // contexto para as páginas dos outros arquivos
+  const APP = {
+    eu,
+    get empresa() { return empresa; },
+    get plano() { return plano; },
+    temRecurso: (k) => !!(plano && plano.recursos && plano.recursos[k]),
+    linkAgendamento: () => linkAgendamento(),
+    recarregarEmpresa: () => carregarEmpresa(),
+    salvarEmpresa: (campos) => salvarEmpresa(campos),
+    enviarImagem: (arq, prefixo) => enviarImagem(arq, prefixo),
+    recarregarPagina: () => ir(),
+  };
+  window.APP = APP;
+
   // mesma regra do banco (empresa_liberada)
   function situacaoAcesso() {
     const hoje = hojeISO();
@@ -66,18 +81,22 @@
   // ---------- roteador ----------
   const PAGINAS = {
     inicio:     { titulo: 'Início', fn: pagInicio },
-    agenda:     { titulo: 'Agenda', fn: () => emBreve('bi-calendar3', 'Agenda', 'A agenda com visão de dia, semana e mês, arrastar para remarcar e bloqueio de horários chega no Lote 2.') },
-    clientes:   { titulo: 'Clientes', fn: () => emBreve('bi-people', 'Clientes', 'Ficha da cliente com histórico, fotos de antes e depois e anamnese chega no Lote 6.') },
+    clientes:  { titulo: 'Clientes', fn: () => emBreve('bi-people', 'Clientes', 'Ficha da cliente com histórico, fotos de antes e depois e anamnese chega no Lote 6.') },
     financeiro: { titulo: 'Financeiro', fn: () => emBreve('bi-wallet2', 'Financeiro', 'Entradas automáticas, despesas, contas a pagar e fechamento do dia chegam no Lote 6.') },
     relatorios: { titulo: 'Relatórios', fn: () => emBreve('bi-bar-chart-line', 'Relatórios', 'Relatório diário, semanal e mensal, com gráficos e envio pelo WhatsApp, chega no Lote 6.') },
-    servicos:   { titulo: 'Serviços', fn: () => emBreve('bi-magic', 'Serviços e horários', 'Cadastro de serviços com foto, preço e duração, e seus horários de trabalho chegam no Lote 2.') },
     config:     { titulo: 'Configurações', fn: pagConfig },
     assinatura: { titulo: 'Minha assinatura', fn: pagAssinatura },
     perfil:     { titulo: 'Minha conta', fn: pagPerfil },
     mais:       { titulo: 'Mais', fn: pagMais },
   };
 
+  // páginas que vêm de outros arquivos (servicos.js, agenda.js, ...)
+  Object.assign(PAGINAS, window.PAGINAS_APP || {});
+
+  let limparPagina = null;   // função que a página anterior deixou para "desmontar" (ex.: calendário)
+
   async function ir() {
+    if (limparPagina) { try { limparPagina(); } catch (e) {} limparPagina = null; }
     const pag = (location.hash || '#inicio').slice(1).split('?')[0];
     const p = PAGINAS[pag] || PAGINAS.inicio;
     const nomePag = PAGINAS[pag] ? pag : 'inicio';
@@ -89,7 +108,7 @@
     checarBloqueio(nomePag);
     const box = $('#pagina');
     box.style.animation = 'none'; box.offsetHeight; box.style.animation = '';
-    try { await p.fn(box); } catch (e) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
+    try { const r = await p.fn(box, APP); if (typeof r === 'function') limparPagina = r; } catch (e) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
     window.scrollTo(0, 0);
   }
 
@@ -129,10 +148,10 @@
     const { data: r, error } = await sb.rpc('resumo_inicio', { eid: empresa.id });
     if (error) throw error;
 
-    const h = Number(new Date().toLocaleString('en-US', { hour: 'numeric', hour12: false, timeZone: 'America/Sao_Paulo' }));
+    const h = new Date().getHours();
     const saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     const nome = (empresa.profissional || eu.nome || '').split(' ')[0];
-    const hojeTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Sao_Paulo' });
+    const hojeTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
     const s = situacaoAcesso();
     let faixa = '';
@@ -252,11 +271,11 @@
   }
 
   const dataCurta = (iso) => {
-    const d = new Date(iso).toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+    const d = D.isoLocal(iso);
     const hoje = hojeISO();
     if (d === hoje) return 'hoje';
     if (diasAte(d) === 1) return 'amanhã';
-    return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: 'America/Sao_Paulo' });
+    return new Date(iso).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
   };
   const nomeStatus = (s) => ({ agendado: 'Agendado', confirmado: 'Confirmado', em_atendimento: 'Atendendo',
     concluido: 'Concluído', cancelado: 'Cancelado', faltou: 'Faltou' }[s] || s);
@@ -490,7 +509,7 @@
   }
 
   // ---------- início ----------
-  $('#versao').textContent = C.VERSAO;
+  $('#versao').textContent = D.VERSAO;
   $('#menuSuporte').href = linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.');
   if (!(await carregarEmpresa())) return;
   window.addEventListener('hashchange', ir);

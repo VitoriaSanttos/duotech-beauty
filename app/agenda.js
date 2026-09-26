@@ -1,0 +1,617 @@
+// =====================================================================
+//  Agenda  (Lote 2) — FullCalendar: dia / semana / mês / lista
+//  Arrastar para remarcar · agendar pelo balcão · status · pagamento
+// =====================================================================
+(function () {
+  const D = window.DB;
+  const { sb, $, $$, esc, moeda, toast, erroPt, carregando, horaBR, linkWa, foneBonito, soNumeros,
+    CATEGORIAS, duracaoTxt, isoLocal } = D;
+
+  window.PAGINAS_APP = window.PAGINAS_APP || {};
+  window.PAGINAS_APP.agenda = { titulo: 'Agenda', fn: pagina };
+
+  const STATUS = {
+    agendado:       { nome: 'Agendado', icone: 'bi-clock' },
+    confirmado:     { nome: 'Confirmado', icone: 'bi-check2-circle' },
+    em_atendimento: { nome: 'Atendendo', icone: 'bi-hourglass-split' },
+    concluido:      { nome: 'Concluído', icone: 'bi-check2-all' },
+    faltou:         { nome: 'Faltou', icone: 'bi-person-x' },
+    cancelado:      { nome: 'Cancelado', icone: 'bi-x-circle' },
+  };
+  const FORMAS = [['pix', 'Pix', 'bi-qr-code'], ['dinheiro', 'Dinheiro', 'bi-cash'], ['cartao_credito', 'Crédito', 'bi-credit-card'],
+    ['cartao_debito', 'Débito', 'bi-credit-card-2-front'], ['cortesia', 'Cortesia', 'bi-gift']];
+
+  let APP, cal = null, servicos = [], mostrarCancelados = false;
+  const celular = () => window.matchMedia('(max-width: 767.98px)').matches;
+
+  // ---------------------------------------------------------------
+  async function pagina(box, app) {
+    APP = app;
+    const { data, error } = await sb.from('servicos').select('*').eq('empresa_id', APP.empresa.id)
+      .eq('ativo', true).order('ordem').order('nome');
+    if (error) throw error;
+    servicos = data || [];
+
+    let vistaSalva = null; try { vistaSalva = localStorage.getItem('duo_vista'); } catch (e) {}
+    const vista = vistaSalva || (celular() ? 'timeGridDay' : 'timeGridWeek');
+
+    box.innerHTML = `
+      <div class="agenda-topo">
+        <div class="filtros" id="vistas">
+          <button data-v="timeGridDay">Dia</button>
+          <button data-v="timeGridWeek">Semana</button>
+          <button data-v="dayGridMonth">Mês</button>
+          <button data-v="listWeek">Lista</button>
+        </div>
+        <div class="resumo-agenda" id="resumoAg"></div>
+      </div>
+      ${servicos.length ? '' : `<div class="faixa"><i class="bi bi-info-circle ic"></i><div class="txt">Cadastre seus serviços para agendar mais rápido.</div><a href="#servicos" class="btn btn-gold btn-sm">Cadastrar</a></div>`}
+      <div class="card-db p-2 p-md-3"><div id="calendario"></div></div>
+      <div class="form-check form-switch mt-2 small"><input class="form-check-input" type="checkbox" id="verCanc">
+        <label class="form-check-label muted" for="verCanc">Mostrar cancelados e faltas</label></div>
+      <button class="fab" id="fabNovo" title="Novo agendamento"><i class="bi bi-plus-lg"></i></button>`;
+
+    montarCalendario(vista);
+
+    $('#vistas').onclick = (ev) => {
+      const b = ev.target.closest('button'); if (!b) return;
+      cal.changeView(b.dataset.v);
+      try { localStorage.setItem('duo_vista', b.dataset.v); } catch (e) {}
+    };
+    $('#verCanc').onchange = (ev) => { mostrarCancelados = ev.target.checked; cal.refetchEvents(); };
+    $('#fabNovo').onclick = () => abrirNovo({ inicio: proximoHorario() });
+
+    const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+    if (q.get('novo')) { history.replaceState(null, '', '#agenda'); abrirNovo({ inicio: proximoHorario() }); }
+
+    return () => { if (cal) { cal.destroy(); cal = null; } };   // ao sair da página
+  }
+
+  // ---------------------------------------------------------------
+  function faixaHorario() {
+    const h = APP.empresa.horarios || {};
+    let min = '23:59', max = '00:00';
+    Object.values(h).flat().forEach(([a, b]) => { if (a < min) min = a; if (b > max) max = b; });
+    if (min > max) return ['07:00:00', '21:00:00'];
+    const menos = (t, n) => `${String(Math.max(0, +t.slice(0, 2) - n)).padStart(2, '0')}:00:00`;
+    const mais = (t, n) => `${String(Math.min(24, +t.slice(0, 2) + n + (t.slice(3) !== '00' ? 1 : 0))).padStart(2, '0')}:00:00`;
+    return [menos(min, 1), mais(max, 1)];
+  }
+
+  function horariosFC() {
+    const h = APP.empresa.horarios || {};
+    return Object.entries(h).flatMap(([d, turnos]) => turnos.map(([a, b]) => ({ daysOfWeek: [Number(d)], startTime: a, endTime: b })));
+  }
+
+  function montarCalendario(vista) {
+    const [smin, smax] = faixaHorario();
+    const intervalo = APP.empresa.intervalo_agenda || 15;
+    cal = new FullCalendar.Calendar($('#calendario'), {
+      locale: 'pt-br',
+      initialView: vista,
+      headerToolbar: { left: 'prev,next today', center: 'title', right: '' },
+      buttonText: { today: 'Hoje' },
+      height: 'auto',
+      allDaySlot: false,
+      nowIndicator: true,
+      slotMinTime: smin, slotMaxTime: smax,
+      slotDuration: '00:30:00',
+      snapDuration: `00:${String(Math.min(intervalo, 30)).padStart(2, '0')}:00`,
+      slotLabelFormat: { hour: '2-digit', minute: '2-digit' },
+      eventTimeFormat: { hour: '2-digit', minute: '2-digit' },
+      businessHours: horariosFC(),
+      selectable: true, selectMirror: true, selectLongPressDelay: 350,
+      editable: true, eventLongPressDelay: 350, eventDurationEditable: true,
+      dayMaxEvents: 3,
+      expandRows: true,
+      stickyHeaderDates: true,
+      views: { listWeek: { noEventsContent: 'Nenhum atendimento nesta semana' } },
+      events: buscarEventos,
+      eventContent: desenharEvento,
+      select: (info) => { cal.unselect(); abrirNovo({ inicio: info.start, fim: info.view.type.startsWith('timeGrid') ? info.end : null }); },
+      dateClick: (info) => { if (info.view.type === 'dayGridMonth') { cal.changeView('timeGridDay', info.date); } },
+      eventClick: (info) => { if (info.event.extendedProps.tipo === 'ag') abrirDetalhe(info.event.id); },
+      eventDrop: remarcarArrastando,
+      eventResize: remarcarArrastando,
+      eventAllow: (_, ev) => ev.extendedProps.tipo === 'ag' && ['agendado', 'confirmado'].includes(ev.extendedProps.status),
+      datesSet: (info) => $$('#vistas button').forEach(b => b.classList.toggle('ativo', b.dataset.v === info.view.type)),
+    });
+    cal.render();
+    ativarDeslize($('#calendario'));
+  }
+
+  // arrastar o dedo para o lado troca de dia/semana (celular)
+  function ativarDeslize(el) {
+    let x0 = null, y0 = null;
+    el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
+    el.addEventListener('touchend', (e) => {
+      if (x0 === null || document.querySelector('.fc-event-dragging, .fc-event-resizing')) { x0 = null; return; }
+      const dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+      if (Math.abs(dx) > 70 && Math.abs(dx) > Math.abs(dy) * 1.6) (dx < 0 ? cal.next() : cal.prev());
+      x0 = null;
+    }, { passive: true });
+  }
+
+  async function buscarEventos(info, ok, falha) {
+    try {
+      let q = sb.from('agendamentos')
+        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, clientes(nome, whatsapp), servicos(categoria)')
+        .eq('empresa_id', APP.empresa.id)
+        .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString());
+      if (!mostrarCancelados) q = q.not('status', 'in', '(cancelado,faltou)');
+      const [ra, rb] = await Promise.all([q, sb.from('bloqueios').select('*').eq('empresa_id', APP.empresa.id)
+        .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString())]);
+      if (ra.error) throw ra.error;
+
+      const eventos = (ra.data || []).map(a => {
+        const cat = CATEGORIAS[a.servicos?.categoria] || CATEGORIAS.outros;
+        return {
+          id: a.id, start: a.inicio, end: a.fim,
+          title: `${a.clientes?.nome || 'Cliente'} · ${a.servico_nome}`,
+          backgroundColor: cat.cor, borderColor: cat.cor,
+          classNames: ['ev-' + a.status],
+          editable: ['agendado', 'confirmado'].includes(a.status),
+          extendedProps: { tipo: 'ag', status: a.status, cliente: a.clientes?.nome, servico: a.servico_nome, preco: a.preco - (a.desconto || 0), origem: a.origem },
+        };
+      });
+      (rb.data || []).forEach(b => {
+        eventos.push({ id: 'b' + b.id, start: b.inicio, end: b.fim, display: 'background', classNames: ['ev-bloqueio'],
+          extendedProps: { tipo: 'bloqueio' }, title: b.motivo || 'Bloqueado' });
+        eventos.push({ id: 'bt' + b.id, start: b.inicio, end: b.fim, title: '🔒 ' + (b.motivo || 'Bloqueado'),
+          classNames: ['ev-bloqueio-txt'], editable: false, extendedProps: { tipo: 'bloqueio' }, display: 'block' });
+      });
+      ok(eventos);
+      atualizarResumo(ra.data || []);
+    } catch (e) { toast(erroPt(e), 'erro'); falha(e); }
+  }
+
+  function atualizarResumo(lista) {
+    const validos = lista.filter(a => !['cancelado', 'faltou'].includes(a.status));
+    const total = validos.reduce((s, a) => s + Number(a.preco) - Number(a.desconto || 0), 0);
+    const feitos = validos.filter(a => a.status === 'concluido').length;
+    $('#resumoAg').innerHTML = validos.length
+      ? `<b>${validos.length}</b> atendimento(s) · ${feitos} feito(s) · <b>${moeda(total)}</b> previsto`
+      : 'Nenhum atendimento neste período';
+  }
+
+  function desenharEvento(arg) {
+    const p = arg.event.extendedProps;
+    if (p.tipo === 'bloqueio') return { html: `<div class="ev-txt"><i class="bi bi-lock me-1"></i>${esc(arg.event.title.replace('🔒 ', ''))}</div>` };
+    const st = STATUS[p.status] || STATUS.agendado;
+    if (arg.view.type === 'dayGridMonth') {
+      return { html: `<div class="ev-mes"><span class="bolinha" style="background:${arg.event.backgroundColor}"></span>${horaBR(arg.event.start)} ${esc((p.cliente || '').split(' ')[0])}</div>` };
+    }
+    if (arg.view.type.startsWith('list')) {
+      return { html: `<b>${esc(p.cliente || 'Cliente')}</b> · ${esc(p.servico)} <span class="muted">· ${moeda(p.preco)}</span> <span class="selo ${p.status} ms-1">${st.nome}</span>` };
+    }
+    const curto = (arg.event.end - arg.event.start) <= 30 * 60000;
+    return { html: `
+      <div class="ev-box ${curto ? 'curto' : ''}">
+        <div class="ev-h">${arg.timeText}<i class="bi ${st.icone} ms-1"></i>${p.origem === 'link' ? '<i class="bi bi-link-45deg ms-1" title="Agendou pelo link"></i>' : ''}</div>
+        <div class="ev-c">${esc(p.cliente || 'Cliente')}</div>
+        ${curto ? '' : `<div class="ev-s">${esc(p.servico)}</div>`}
+      </div>` };
+  }
+
+  function proximoHorario() {
+    const iv = APP.empresa.intervalo_agenda || 15;
+    const d = cal ? new Date(cal.getDate()) : new Date();
+    const agora = new Date();
+    if (isoLocal(d) === isoLocal(agora)) { d.setHours(agora.getHours(), agora.getMinutes(), 0, 0); }
+    else {
+      const t = (APP.empresa.horarios || {})[d.getDay()];
+      const [hh, mm] = (t && t[0] ? t[0][0] : '09:00').split(':');
+      d.setHours(+hh, +mm, 0, 0);
+    }
+    const m = d.getMinutes(); d.setMinutes(Math.ceil(m / iv) * iv, 0, 0);
+    return d;
+  }
+
+  // ---------------------------------------------------------------
+  //  checagens: horário de trabalho, bloqueio, conflito
+  // ---------------------------------------------------------------
+  const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  function dentroDoHorario(ini, fim) {
+    const turnos = (APP.empresa.horarios || {})[ini.getDay()] || [];
+    if (isoLocal(ini) !== isoLocal(new Date(fim - 1))) return false;
+    const a = hhmm(ini), b = hhmm(fim) === '00:00' ? '24:00' : hhmm(fim);
+    return turnos.some(([x, y]) => a >= x && b <= y);
+  }
+
+  async function avisos(ini, fim, ignorarId) {
+    const lista = [];
+    if (!dentroDoHorario(ini, fim)) lista.push({ tipo: 'aviso', txt: 'Fora do seu horário de trabalho (encaixe).' });
+    const [rb, ra] = await Promise.all([
+      sb.from('bloqueios').select('motivo').eq('empresa_id', APP.empresa.id).lt('inicio', fim.toISOString()).gt('fim', ini.toISOString()),
+      sb.from('agendamentos').select('id, inicio, fim, clientes(nome)').eq('empresa_id', APP.empresa.id)
+        .not('status', 'in', '(cancelado,faltou)').lt('inicio', fim.toISOString()).gt('fim', ini.toISOString()),
+    ]);
+    (rb.data || []).forEach(b => lista.push({ tipo: 'aviso', txt: `Horário bloqueado: ${b.motivo || 'bloqueio'}.` }));
+    (ra.data || []).filter(a => a.id !== ignorarId).forEach(a =>
+      lista.push({ tipo: 'erro', txt: `Choca com ${a.clientes?.nome || 'outro atendimento'} (${horaBR(a.inicio)}–${horaBR(a.fim)}).` }));
+    return lista;
+  }
+
+  // ---------------------------------------------------------------
+  //  NOVO / EDITAR AGENDAMENTO
+  // ---------------------------------------------------------------
+  function modalAg() {
+    if ($('#mAg')) return;
+    const iv = APP.empresa.intervalo_agenda || 15;
+    const grupos = {};
+    servicos.forEach(s => (grupos[s.categoria] = grupos[s.categoria] || []).push(s));
+    document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal fade" id="mAg" tabindex="-1">
+      <div class="modal-dialog modal-dialog-scrollable">
+        <form class="modal-content" id="fAg" autocomplete="off">
+          <div class="modal-header"><h5 class="modal-title" id="agTitulo">Novo agendamento</h5>
+            <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+          <div class="modal-body">
+            <label class="form-label">Cliente</label>
+            <div id="agCliEscolhida" class="cli-escolhida d-none"></div>
+            <div id="agCliBuscaBox" class="position-relative">
+              <div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
+                <input class="form-control" id="agCliBusca" placeholder="Nome ou WhatsApp"></div>
+              <div class="busca-res" id="agCliRes"></div>
+            </div>
+            <div id="agCliNova" class="row g-2 mt-1 d-none">
+              <div class="col-7"><input class="form-control" id="agNovaNome" placeholder="Nome da cliente"></div>
+              <div class="col-5"><input class="form-control" id="agNovaWa" inputmode="tel" placeholder="WhatsApp"></div>
+            </div>
+
+            <div class="row g-3 mt-1">
+              <div class="col-12"><label class="form-label">Serviço</label>
+                <select class="form-select" id="agServ">
+                  <option value="">Escolha…</option>
+                  ${Object.entries(grupos).map(([k, lista]) => `<optgroup label="${CATEGORIAS[k]?.nome || k}">${lista.map(s =>
+                    `<option value="${s.id}">${esc(s.nome)} · ${duracaoTxt(s.duracao_min)} · ${moeda(s.preco)}</option>`).join('')}</optgroup>`).join('')}
+                  <option value="outro">Outro (digitar)</option>
+                </select>
+                <input class="form-control mt-2 d-none" id="agServNome" placeholder="Nome do serviço" maxlength="80">
+              </div>
+              <div class="col-6"><label class="form-label">Dia</label><input class="form-control" type="date" id="agData" required></div>
+              <div class="col-6"><label class="form-label">Horário</label><input class="form-control" type="time" id="agHora" step="${iv * 60}" required></div>
+              <div class="col-6"><label class="form-label">Duração (min)</label><input class="form-control" type="number" id="agDur" min="5" max="600" step="5" required></div>
+              <div class="col-6"><label class="form-label">Valor (R$)</label><input class="form-control" type="number" id="agPreco" min="0" step="0.01" inputmode="decimal"></div>
+              <div class="col-12"><div id="agAvisos"></div></div>
+              <div class="col-12"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
+              <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="agAvisar" checked>
+                <label class="form-check-label" for="agAvisar">Enviar confirmação no WhatsApp da cliente</label></div></div>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button>
+            <button class="btn btn-rose" id="agSalvar"><i class="bi bi-calendar-check me-1"></i> Agendar</button>
+          </div>
+        </form>
+      </div>
+    </div>`);
+  }
+
+  let agEditando = null, agCliente = null, buscaTimer = null;
+
+  function abrirNovo({ inicio, fim, ag, cliente } = {}) {
+    modalAg();
+    agEditando = ag || null;
+    agCliente = cliente || (ag && ag.clientes ? { id: ag.cliente_id, nome: ag.clientes.nome, whatsapp: ag.clientes.whatsapp } : null);
+    const ini = new Date(ag ? ag.inicio : inicio || proximoHorario());
+    $('#agTitulo').textContent = ag ? 'Remarcar / editar' : 'Novo agendamento';
+    $('#agSalvar').innerHTML = ag ? '<i class="bi bi-check2 me-1"></i> Salvar' : '<i class="bi bi-calendar-check me-1"></i> Agendar';
+    $('#agData').value = isoLocal(ini);
+    $('#agHora').value = hhmm(ini);
+    $('#agServ').value = ag ? (ag.servico_id || 'outro') : '';
+    $('#agServNome').value = ag ? ag.servico_nome : '';
+    $('#agServNome').classList.toggle('d-none', !(ag && !ag.servico_id));
+    const durSel = fim ? Math.round((new Date(fim) - ini) / 60000) : null;
+    $('#agDur').value = ag ? Math.round((new Date(ag.fim) - new Date(ag.inicio)) / 60000) : (durSel && durSel > 30 ? durSel : 60);
+    $('#agPreco').value = ag ? Number(ag.preco).toFixed(2) : '';
+    $('#agObs').value = ag?.observacoes || '';
+    $('#agAvisar').checked = !ag;
+    $('#agAvisar').closest('.form-check').querySelector('label').textContent = ag ? 'Avisar a cliente no WhatsApp' : 'Enviar confirmação no WhatsApp da cliente';
+    $('#agNovaNome').value = ''; $('#agNovaWa').value = '';
+    $('#agCliBusca').value = '';
+    $('#agCliRes').innerHTML = '';
+    mostrarCliente();
+
+    $('#agServ').onchange = () => {
+      const s = servicos.find(x => x.id === $('#agServ').value);
+      $('#agServNome').classList.toggle('d-none', $('#agServ').value !== 'outro');
+      if (s) { $('#agDur').value = s.duracao_min; $('#agPreco').value = Number(s.preco).toFixed(2); }
+      checar();
+    };
+    ['agData', 'agHora', 'agDur'].forEach(id => $('#' + id).onchange = checar);
+
+    $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
+    $('#agCliBusca').onfocus = () => { if (!$('#agCliBusca').value) buscarCliente(); };
+
+    $('#fAg').onsubmit = salvarAg;
+    bootstrap.Modal.getOrCreateInstance('#mAg').show();
+    checar();
+    if (!ag && !agCliente) setTimeout(() => $('#agCliBusca').focus(), 350);
+  }
+
+  function mostrarCliente() {
+    const tem = !!agCliente;
+    $('#agCliEscolhida').classList.toggle('d-none', !tem);
+    $('#agCliBuscaBox').classList.toggle('d-none', tem);
+    if (!tem) return;
+    if (agCliente.nova) $('#agCliNova').classList.remove('d-none'); else $('#agCliNova').classList.add('d-none');
+    $('#agCliEscolhida').innerHTML = agCliente.nova
+      ? `<i class="bi bi-person-plus"></i><div class="flex-grow-1"><b>Nova cliente</b><div class="muted small">preencha nome e WhatsApp abaixo</div></div><button type="button" class="btn btn-link btn-sm" id="agTrocar">Trocar</button>`
+      : `<div class="avatar" style="width:36px;height:36px;font-size:.9rem">${esc((agCliente.nome || '?')[0].toUpperCase())}</div>
+         <div class="flex-grow-1"><b>${esc(agCliente.nome)}</b><div class="muted small">${agCliente.whatsapp ? foneBonito(agCliente.whatsapp) : 'sem WhatsApp'}</div></div>
+         <button type="button" class="btn btn-link btn-sm" id="agTrocar">Trocar</button>`;
+    $('#agTrocar').onclick = () => { agCliente = null; $('#agCliNova').classList.add('d-none'); mostrarCliente(); $('#agCliBusca').focus(); };
+    if (agCliente.nova) setTimeout(() => $('#agNovaNome').focus(), 50);
+  }
+
+  async function buscarCliente() {
+    const t = $('#agCliBusca').value.trim();
+    let q = sb.from('clientes').select('id, nome, whatsapp').eq('empresa_id', APP.empresa.id).order('nome').limit(8);
+    const num = soNumeros(t);
+    if (t) q = num.length >= 4 && num.length === t.replace(/[\s()+-]/g, '').length ? q.ilike('whatsapp', `%${num}%`) : q.ilike('nome', `%${t}%`);
+    const { data } = await q;
+    const res = (data || []).map(c => `<button type="button" data-c='${esc(JSON.stringify(c))}'><b>${esc(c.nome)}</b><span class="muted small ms-2">${esc(foneBonito(c.whatsapp || ''))}</span></button>`).join('');
+    $('#agCliRes').innerHTML = res + `<button type="button" data-nova="1" class="nova"><i class="bi bi-person-plus me-1"></i>${t && !num ? `Cadastrar "${esc(t)}"` : 'Nova cliente'}</button>`;
+    $$('#agCliRes button').forEach(b => b.onclick = () => {
+      if (b.dataset.nova) {
+        agCliente = { nova: true };
+        mostrarCliente();
+        if (num) $('#agNovaWa').value = t; else $('#agNovaNome').value = t;
+      } else { agCliente = JSON.parse(b.dataset.c); mostrarCliente(); }
+      $('#agCliRes').innerHTML = '';
+    });
+  }
+
+  function lerHorario() {
+    const ini = new Date(`${$('#agData').value}T${$('#agHora').value}`);
+    const fim = new Date(ini.getTime() + Number($('#agDur').value || 0) * 60000);
+    return [ini, fim];
+  }
+
+  async function checar() {
+    if (!$('#agData').value || !$('#agHora').value || !$('#agDur').value) return [];
+    const [ini, fim] = lerHorario();
+    if (isNaN(ini)) return [];
+    const lista = await avisos(ini, fim, agEditando?.id);
+    $('#agAvisos').innerHTML = lista.map(a => `<div class="aviso-linha ${a.tipo}"><i class="bi ${a.tipo === 'erro' ? 'bi-x-octagon' : 'bi-exclamation-triangle'} me-1"></i>${esc(a.txt)}</div>`).join('');
+    return lista;
+  }
+
+  async function salvarAg(ev) {
+    ev.preventDefault();
+    const btn = $('#agSalvar');
+    if (!agCliente) return toast('Escolha ou cadastre a cliente.', 'erro');
+    const servId = $('#agServ').value;
+    const serv = servicos.find(s => s.id === servId);
+    const servNome = serv ? serv.nome : $('#agServNome').value.trim() || (agEditando?.servico_nome || '');
+    if (!servNome) return toast('Escolha o serviço.', 'erro');
+    const [ini, fim] = lerHorario();
+    if (isNaN(ini)) return toast('Confira o dia e o horário.', 'erro');
+    const lista = await checar();
+    if (lista.some(a => a.tipo === 'erro')) return toast('Esse horário já está ocupado.', 'erro');
+
+    carregando(btn, true, 'Salvando...');
+    try {
+      // cliente nova: cria (ou reaproveita pelo WhatsApp)
+      let cli = agCliente;
+      if (cli.nova) {
+        const nome = $('#agNovaNome').value.trim();
+        const wa = D.foneLimpo($('#agNovaWa').value);
+        if (!nome) throw new Error('Digite o nome da cliente.');
+        let existente = null;
+        if (wa) ({ data: existente } = await sb.from('clientes').select('id, nome, whatsapp').eq('empresa_id', APP.empresa.id).eq('whatsapp', wa).maybeSingle());
+        if (existente) cli = existente;
+        else {
+          const { data, error } = await sb.from('clientes').insert({ empresa_id: APP.empresa.id, nome, whatsapp: wa || null, origem: 'balcao' })
+            .select('id, nome, whatsapp').single();
+          if (error) throw error;
+          cli = data;
+        }
+        agCliente = cli;
+      }
+
+      const dados = {
+        empresa_id: APP.empresa.id, cliente_id: cli.id,
+        servico_id: serv ? serv.id : null, servico_nome: servNome,
+        inicio: ini.toISOString(), fim: fim.toISOString(),
+        preco: Number($('#agPreco').value || 0),
+        observacoes: $('#agObs').value.trim() || null,
+      };
+      let r;
+      if (agEditando) r = await sb.from('agendamentos').update(dados).eq('id', agEditando.id).select('id').single();
+      else r = await sb.from('agendamentos').insert({ ...dados, status: 'agendado', origem: 'balcao' }).select('id').single();
+      if (r.error) throw r.error;
+
+      bootstrap.Modal.getInstance('#mAg').hide();
+      toast(agEditando ? 'Atendimento atualizado!' : 'Agendado! 💖', 'ok');
+      if (cal) cal.refetchEvents();
+      if ($('#agAvisar').checked && cli.whatsapp) {
+        window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini) : msgConfirmacao(cli.nome, servNome, ini)), '_blank');
+      }
+    } catch (e) { toast(erroPt(e), 'erro'); }
+    carregando(btn, false);
+  }
+
+  // ---------------------------------------------------------------
+  //  mensagens prontas (no Lote 4 saem sozinhas pelo robô)
+  // ---------------------------------------------------------------
+  const quando = (d) => {
+    d = new Date(d);
+    const hoje = isoLocal(new Date()), amanha = isoLocal(new Date(Date.now() + 86400000));
+    const dia = isoLocal(d) === hoje ? 'hoje' : isoLocal(d) === amanha ? 'amanhã'
+      : d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    return `${dia}, às ${horaBR(d)}`;
+  };
+  const pn = (n) => (n || '').split(' ')[0];
+  const endereco = () => APP.empresa.endereco ? `\n📍 ${APP.empresa.endereco}` : '';
+  const msgConfirmacao = (nome, serv, d) =>
+    `Oi, ${pn(nome)}! ✨ Seu horário está confirmado:\n\n💅 *${serv}*\n📅 ${quando(d)}${endereco()}\n\nQualquer imprevisto, me avise por aqui. Até lá! 💖\n_${APP.empresa.nome}_`;
+  const msgLembrete = (nome, serv, d) =>
+    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. Posso confirmar? 😊`;
+  const msgRemarcacao = (nome, serv, d) =>
+    `Oi, ${pn(nome)}! Seu horário de *${serv}* foi remarcado para *${quando(d)}*. Fica bom para você? 💖`;
+  const msgPos = (nome) =>
+    `Oi, ${pn(nome)}! Obrigada pela visita hoje 💖 Espero que tenha amado o resultado! Se puder, me marca no Instagram${APP.empresa.instagram ? ' @' + APP.empresa.instagram : ''} ✨`;
+
+  // ---------------------------------------------------------------
+  //  ARRASTAR PARA REMARCAR
+  // ---------------------------------------------------------------
+  async function remarcarArrastando(info) {
+    const ev = info.event;
+    const lista = await avisos(ev.start, ev.end, ev.id);
+    if (lista.some(a => a.tipo === 'erro')) { info.revert(); return toast('Esse horário já está ocupado.', 'erro'); }
+    const aviso = lista.length ? `\n\n⚠️ ${lista.map(a => a.txt).join('\n⚠️ ')}` : '';
+    if (!confirm(`Remarcar ${ev.extendedProps.cliente || 'cliente'} para ${quando(ev.start)}${info.event.end ? ' (até ' + horaBR(ev.end) + ')' : ''}?${aviso}`)) { info.revert(); return; }
+    const { error } = await sb.from('agendamentos').update({ inicio: ev.start.toISOString(), fim: ev.end.toISOString() }).eq('id', ev.id);
+    if (error) { info.revert(); return toast(erroPt(error), 'erro'); }
+    toast('Remarcado!', 'ok');
+    abrirDetalhe(ev.id, { remarcado: true });
+  }
+
+  // ---------------------------------------------------------------
+  //  DETALHES DO ATENDIMENTO
+  // ---------------------------------------------------------------
+  function modalDet() {
+    if ($('#mDet')) return;
+    document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal fade" id="mDet" tabindex="-1">
+      <div class="modal-dialog modal-dialog-scrollable"><div class="modal-content" id="detConteudo"></div></div>
+    </div>`);
+  }
+
+  async function abrirDetalhe(id, opc = {}) {
+    modalDet();
+    const { data: a, error } = await sb.from('agendamentos')
+      .select('*, clientes(nome, whatsapp), servicos(categoria)').eq('id', id).single();
+    if (error) return toast(erroPt(error), 'erro');
+    const cat = CATEGORIAS[a.servicos?.categoria] || CATEGORIAS.outros;
+    const st = STATUS[a.status];
+    const cli = a.clientes || {};
+    const valor = Number(a.preco) - Number(a.desconto || 0);
+    const ini = new Date(a.inicio), fim = new Date(a.fim);
+    const ativo = ['agendado', 'confirmado', 'em_atendimento'].includes(a.status);
+    const FORMA = Object.fromEntries(FORMAS.map(f => [f[0], f[1]]));
+
+    const b = (acao, cls, ic, txt) => `<button class="btn ${cls}" data-acao="${acao}"><i class="bi ${ic} me-1"></i>${txt}</button>`;
+    let acoes = '';
+    if (a.status === 'agendado') acoes = b('confirmado', 'btn-soft', 'bi-check2-circle', 'Confirmar') + b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
+    if (a.status === 'confirmado') acoes = b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
+    if (a.status === 'em_atendimento') acoes = b('concluir', 'btn-rose w-100', 'bi-check2-all', 'Concluir atendimento');
+    if (a.status === 'concluido') acoes = b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
+    if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
+
+    const wa = cli.whatsapp ? `
+      <div class="dropdown">
+        <button class="btn btn-wa w-100" data-bs-toggle="dropdown"><i class="bi bi-whatsapp me-1"></i> Mensagem para ${esc(pn(cli.nome))}</button>
+        <ul class="dropdown-menu w-100 shadow border-0" style="border-radius:16px">
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgConfirmacao(cli.nome, a.servico_nome, ini))}">Confirmação do horário</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgLembrete(cli.nome, a.servico_nome, ini))}">Lembrete</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini))}">Aviso de remarcação</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgPos(cli.nome))}">Agradecimento (pós)</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp)}">Conversa em branco</a></li>
+        </ul>
+      </div>` : '';
+
+    $('#detConteudo').innerHTML = `
+      <div class="modal-header align-items-start">
+        <div class="d-flex gap-3 align-items-center">
+          <div class="det-ic" style="background:${cat.cor}"><i class="bi ${cat.icone}"></i></div>
+          <div><h5 class="modal-title mb-0">${esc(cli.nome || 'Cliente')}</h5>
+            <span class="selo ${a.status} mt-1"><i class="bi ${st.icone}"></i>${st.nome}</span>
+            ${a.origem === 'link' ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-link-45deg"></i>Pelo link</span>' : ''}</div>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        ${opc.remarcado && cli.whatsapp ? `<div class="faixa py-2"><i class="bi bi-arrow-repeat ic"></i><div class="txt"><b>Remarcado!</b> Avise a cliente:</div>
+          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini))}"><i class="bi bi-whatsapp"></i> Avisar</a></div>` : ''}
+        <div class="det-linhas">
+          <div><i class="bi bi-magic"></i><span>${esc(a.servico_nome)}</span></div>
+          <div><i class="bi bi-calendar3"></i><span>${ini.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</span></div>
+          <div><i class="bi bi-clock"></i><span>${horaBR(ini)} às ${horaBR(fim)} · ${duracaoTxt(Math.round((fim - ini) / 60000))}</span></div>
+          <div><i class="bi bi-cash-coin"></i><span>${moeda(valor)}${a.desconto > 0 ? ` <span class="muted small">(desconto ${moeda(a.desconto)})</span>` : ''}
+            ${a.status === 'concluido' ? (a.pago ? ` · <b style="color:var(--ok)">pago ${FORMA[a.forma_pagamento] ? 'no ' + FORMA[a.forma_pagamento] : ''}</b>` : ' · <b class="text-danger">não pago</b>') : ''}</span></div>
+          ${cli.whatsapp ? `<div><i class="bi bi-whatsapp"></i><span>${foneBonito(cli.whatsapp)}</span></div>` : ''}
+          ${a.observacoes ? `<div><i class="bi bi-chat-left-text"></i><span>${esc(a.observacoes)}</span></div>` : ''}
+        </div>
+
+        <div id="detConcluir" class="d-none">
+          <hr>
+          <div class="fw-600 mb-2" style="color:var(--plum)">Como a cliente pagou?</div>
+          <div class="formas mb-3" id="detFormas">${FORMAS.map(([k, n, ic]) => `<button type="button" data-f="${k}"><i class="bi ${ic}"></i>${n}</button>`).join('')}</div>
+          <div class="row g-2">
+            <div class="col-6"><label class="form-label">Valor do serviço</label><input class="form-control" type="number" id="detPreco" min="0" step="0.01" value="${Number(a.preco).toFixed(2)}"></div>
+            <div class="col-6"><label class="form-label">Desconto</label><input class="form-control" type="number" id="detDesc" min="0" step="0.01" value="${Number(a.desconto || 0).toFixed(2)}"></div>
+          </div>
+          <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="detPago" checked><label class="form-check-label" for="detPago">Já recebi</label></div>
+          <div class="d-flex justify-content-between align-items-center mt-3">
+            <div>Total: <b id="detTotal" style="color:var(--plum);font-size:1.15rem">${moeda(valor)}</b></div>
+            <button class="btn btn-rose" id="detConfirmarConc"><i class="bi bi-check2-all me-1"></i>Concluir</button>
+          </div>
+        </div>
+
+        <div class="det-acoes mt-3" id="detAcoes">${acoes}</div>
+        <div class="mt-2">${wa}</div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <div class="d-flex gap-1">
+          ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="editar"><i class="bi bi-pencil me-1"></i>Remarcar/editar</button>' : ''}
+        </div>
+        <div class="d-flex gap-1">
+          ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none text-warning" data-acao="faltou">Faltou</button><button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelado">Cancelar</button>'
+                  : '<button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="excluir"><i class="bi bi-trash me-1"></i>Excluir</button>'}
+        </div>
+      </div>`;
+
+    const m = bootstrap.Modal.getOrCreateInstance('#mDet');
+    let forma = a.forma_pagamento || 'pix';
+    const marcarForma = () => $$('#detFormas button').forEach(x => x.classList.toggle('ativo', x.dataset.f === forma));
+    const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t); };
+
+    $$('#detConteudo [data-acao]').forEach(btn => btn.onclick = async () => {
+      const acao = btn.dataset.acao;
+      if (acao === 'editar') { m.hide(); return abrirNovo({ ag: a }); }
+      if (acao === 'concluir') {
+        $('#detConcluir').classList.remove('d-none'); $('#detAcoes').classList.add('d-none');
+        marcarForma(); return;
+      }
+      if (acao === 'excluir') {
+        if (!confirm('Excluir este atendimento de vez? (Isso também tira a entrada do financeiro.)')) return;
+        const { error } = await sb.from('agendamentos').delete().eq('id', a.id);
+        if (error) return toast(erroPt(error), 'erro');
+        m.hide(); toast('Excluído.', 'ok'); return cal && cal.refetchEvents();
+      }
+      if (acao === 'cancelado' && !confirm(`Cancelar o horário de ${cli.nome || 'cliente'}?`)) return;
+      if (acao === 'faltou' && !confirm(`Marcar que ${cli.nome || 'a cliente'} faltou?`)) return;
+      const novo = acao === 'desfazer' ? { status: 'confirmado', pago: false } : { status: acao };
+      if (acao === 'cancelado') novo.cancelado_por = 'studio';
+      if (acao === 'agendado') novo.cancelado_por = null;
+      await mudar(a.id, novo, m);
+      if (acao === 'cancelado' && cli.whatsapp && confirm('Quer avisar a cliente no WhatsApp?')) {
+        window.open(linkWa(cli.whatsapp, `Oi, ${pn(cli.nome)}! Precisei cancelar seu horário de *${a.servico_nome}* ${quando(ini)}. Me chama aqui para remarcarmos? 💖`), '_blank');
+      }
+    });
+    $('#detFormas')?.addEventListener('click', (ev) => { const x = ev.target.closest('button'); if (!x) return; forma = x.dataset.f; marcarForma();
+      if (forma === 'cortesia') { $('#detDesc').value = $('#detPreco').value; total(); } });
+    ['detPreco', 'detDesc'].forEach(i => $('#' + i).oninput = total);
+    $('#detConfirmarConc').onclick = async () => {
+      await mudar(a.id, {
+        status: 'concluido', forma_pagamento: forma, pago: $('#detPago').checked,
+        preco: Number($('#detPreco').value || 0), desconto: Math.min(Number($('#detDesc').value || 0), Number($('#detPreco').value || 0)),
+      }, m);
+      if (cli.whatsapp) toast('Concluído! Toque em "Mensagem" para agradecer 💖', 'info');
+    };
+    m.show();
+  }
+
+  async function mudar(id, campos, modal) {
+    const { error } = await sb.from('agendamentos').update(campos).eq('id', id);
+    if (error) return toast(erroPt(error), 'erro');
+    toast({ confirmado: 'Confirmado!', em_atendimento: 'Atendimento iniciado', concluido: 'Atendimento concluído! 💰',
+      faltou: 'Marcado como falta', cancelado: 'Cancelado', agendado: 'Reativado' }[campos.status] || 'Salvo!', 'ok');
+    if (cal) cal.refetchEvents();
+    if (campos.status === 'concluido' || campos.status === 'cancelado' || campos.status === 'faltou') modal.hide();
+    else abrirDetalhe(id);
+  }
+})();

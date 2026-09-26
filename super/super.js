@@ -9,7 +9,7 @@
   const eu = await D.exigirLogin(['super']);
   if (!eu) return;
 
-  $('#versao').textContent = C.VERSAO;
+  $('#versao').textContent = D.VERSAO;
   $('#avatar').textContent = (eu.nome || 'D')[0].toUpperCase();
   $('#nBase').textContent = location.host + '/';
 

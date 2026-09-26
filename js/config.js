@@ -3,12 +3,12 @@
 //  Supabase > Project Settings > API
 // =====================================================================
 window.CONFIG = {
-  SUPABASE_URL: 'https://SEU-PROJETO.supabase.co',
-  SUPABASE_ANON_KEY: 'COLE-AQUI-A-CHAVE-ANON-OU-PUBLISHABLE',
+  SUPABASE_URL: 'https://xntnkgupfmcilqsnjewk.supabase.co/rest/v1/',
+  SUPABASE_ANON_KEY: 'sb_publishable_IXqBHt836yFnCDEaj7h1bg_hcncf5SO',
 
   APP_NOME: 'DuoTech Beauty',
   EMPRESA_DONA: 'DuoTech Sistemas',
   // seu WhatsApp de suporte (DDI + DDD + número, só números)
-  SUPORTE_WHATSAPP: '5544999999999',
+  SUPORTE_WHATSAPP: '5517991430029',
   VERSAO: '1.0.0 (Lote 1)'
 };
