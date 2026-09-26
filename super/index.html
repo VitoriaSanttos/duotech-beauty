@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Plataforma · DuoTech Beauty</title>
+  <meta name="theme-color" content="#4A2530">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icons/favicon.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="/css/beauty.css" rel="stylesheet">
+</head>
+<body>
+<div class="layout">
+  <!-- MENU LATERAL (computador) -->
+  <aside class="lateral">
+    <div class="marca">
+      <img src="/icons/icon-192.png" alt="">
+      <div><div class="nome">DuoTech</div><div class="sub">Painel da plataforma</div></div>
+    </div>
+    <ul class="menu">
+      <li><a href="#" class="ativo"><i class="bi bi-shop"></i> Studios</a></li>
+      <li><a href="#" data-novo><i class="bi bi-plus-circle"></i> Novo studio</a></li>
+      <li><a href="#" data-embreve="Faturamento DuoTech (cobranças do Asaas) chega no Lote 5."><i class="bi bi-cash-coin"></i> Faturamento</a></li>
+      <li class="sep">Conta</li>
+      <li><a href="#" data-sair><i class="bi bi-box-arrow-left"></i> Sair</a></li>
+    </ul>
+    <div class="rodape">DuoTech Sistemas · <span id="versao"></span></div>
+  </aside>
+
+  <div class="conteudo">
+    <header class="topo">
+      <div>
+        <div class="muted small">DuoTech Sistemas</div>
+        <h1>Studios</h1>
+      </div>
+      <div class="espaco"></div>
+      <button class="btn btn-rose d-none d-sm-inline-flex" data-novo><i class="bi bi-plus-lg me-1"></i> Novo studio</button>
+      <button class="avatar" id="avatar" title="Sair" data-sair>D</button>
+    </header>
+
+    <main class="pagina">
+      <!-- números -->
+      <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3"><div class="kpi ok"><div class="ic"><i class="bi bi-patch-check"></i></div>
+          <div class="valor" id="kAtivas">–</div><div class="rotulo">Studios pagando</div></div></div>
+        <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-hourglass-split"></i></div>
+          <div class="valor" id="kTeste">–</div><div class="rotulo">Em teste grátis</div></div></div>
+        <div class="col-6 col-lg-3"><div class="kpi bad"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div>
+          <div class="valor" id="kAtrasadas">–</div><div class="rotulo">Atrasados / bloqueados</div></div></div>
+        <div class="col-6 col-lg-3"><div class="kpi gold"><div class="ic"><i class="bi bi-graph-up-arrow"></i></div>
+          <div class="valor" id="kMrr">–</div><div class="rotulo">Receita por mês</div></div></div>
+      </div>
+
+      <!-- busca + filtros -->
+      <div class="d-flex flex-column flex-md-row gap-2 mb-3 align-items-md-center">
+        <div class="input-group" style="max-width:380px">
+          <span class="input-group-text"><i class="bi bi-search"></i></span>
+          <input class="form-control" id="busca" placeholder="Buscar studio, cidade ou e-mail">
+        </div>
+        <div class="filtros" id="filtros">
+          <button class="ativo" data-f="todos">Todos</button>
+          <button data-f="teste">Em teste</button>
+          <button data-f="ativa">Pagando</button>
+          <button data-f="atrasada">Atrasados</button>
+          <button data-f="bloqueada">Bloqueados</button>
+        </div>
+      </div>
+
+      <div class="row g-3" id="listaStudios">
+        <div class="col-md-6 col-xl-4"><div class="esqueleto" style="height:190px"></div></div>
+        <div class="col-md-6 col-xl-4"><div class="esqueleto" style="height:190px"></div></div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<!-- barra inferior (celular) -->
+<nav class="barra-inferior">
+  <a href="#" class="ativo"><i class="bi bi-shop"></i>Studios</a>
+  <a href="#" data-novo><i class="bi bi-plus-circle"></i>Novo</a>
+  <a href="#" data-embreve="Faturamento DuoTech (cobranças do Asaas) chega no Lote 5."><i class="bi bi-cash-coin"></i>Faturamento</a>
+  <a href="#" data-sair><i class="bi bi-box-arrow-left"></i>Sair</a>
+</nav>
+
+<!-- ===================== MODAL: NOVO STUDIO ===================== -->
+<div class="modal fade" id="mNovo" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <form class="modal-content" id="formNovo" autocomplete="off">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-stars me-1" style="color:var(--gold)"></i> Novo studio</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-6">
+            <label class="form-label">Nome do studio *</label>
+            <input class="form-control" id="nNome" required placeholder="Ex.: Studio Ana Rosa">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Nome da profissional</label>
+            <input class="form-control" id="nProf" placeholder="Ex.: Ana">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Endereço do link de agendamento *</label>
+            <div class="input-group">
+              <span class="input-group-text" id="nBase">site/</span>
+              <input class="form-control" id="nSlug" required pattern="[a-z0-9]+(-[a-z0-9]+)*" minlength="3">
+            </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">WhatsApp</label>
+            <input class="form-control" id="nWhats" inputmode="tel" placeholder="(44) 99999-9999">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Cidade</label>
+            <input class="form-control" id="nCidade" placeholder="Maringá - PR">
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Plano</label>
+            <select class="form-select" id="nPlano">
+              <option value="basico">Básico</option>
+              <option value="pro">Pro</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Dias de teste grátis</label>
+            <input class="form-control" id="nDias" type="number" min="0" max="90" value="7">
+          </div>
+          <div class="col-12">
+            <label class="form-label">Área de atuação (cria serviços de exemplo)</label>
+            <div class="d-flex flex-wrap gap-3">
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="sobrancelha"> <span class="form-check-label">Sobrancelhas</span></label>
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="unhas"> <span class="form-check-label">Unhas</span></label>
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="laser"> <span class="form-check-label">Laser</span></label>
+              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="cilios"> <span class="form-check-label">Cílios</span></label>
+            </div>
+          </div>
+
+          <div class="col-12"><hr class="my-1"><div class="fw-600" style="color:var(--plum)">Login da profissional</div></div>
+          <div class="col-md-6">
+            <label class="form-label">E-mail *</label>
+            <input class="form-control" id="nEmail" type="email" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Senha *</label>
+            <div class="input-group">
+              <input class="form-control" id="nSenha" required minlength="6" style="border-radius:14px 0 0 14px">
+              <button class="btn btn-soft" type="button" id="nGerar" style="border-radius:0 14px 14px 0" title="Gerar outra"><i class="bi bi-arrow-repeat"></i></button>
+            </div>
+          </div>
+          <div class="col-12">
+            <label class="form-label">Anotações (só você vê)</label>
+            <textarea class="form-control" id="nObs" rows="2" placeholder="Ex.: indicação da Michele, paga dia 10"></textarea>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-rose" id="btnCriar"><i class="bi bi-check2 me-1"></i> Criar studio</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- ===================== MODAL: ACESSOS ===================== -->
+<div class="modal fade" id="mAcessos" tabindex="-1">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title"><i class="bi bi-send-check me-1" style="color:var(--ok)"></i> Enviar acessos</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <p class="muted small mb-2">Mensagem pronta para mandar para a cliente:</p>
+        <div class="caixa-copiar" id="txtAcessos"></div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-ghost" id="btnCopiarAcessos"><i class="bi bi-clipboard me-1"></i> Copiar</button>
+        <a class="btn btn-wa" id="btnWaAcessos" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i> Enviar pelo WhatsApp</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ===================== MODAL: EDITAR ===================== -->
+<div class="modal fade" id="mEditar" tabindex="-1">
+  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+    <form class="modal-content" id="formEditar">
+      <div class="modal-header">
+        <h5 class="modal-title" id="eTitulo">Editar studio</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+      </div>
+      <div class="modal-body">
+        <div class="row g-3">
+          <div class="col-md-6"><label class="form-label">Nome do studio</label><input class="form-control" id="eNome" required></div>
+          <div class="col-md-6"><label class="form-label">Profissional</label><input class="form-control" id="eProf"></div>
+          <div class="col-md-6"><label class="form-label">Endereço do link</label><input class="form-control" id="eSlug" required pattern="[a-z0-9]+(-[a-z0-9]+)*"></div>
+          <div class="col-md-6"><label class="form-label">WhatsApp</label><input class="form-control" id="eWhats" inputmode="tel"></div>
+          <div class="col-md-4">
+            <label class="form-label">Plano</label>
+            <select class="form-select" id="ePlano"><option value="basico">Básico</option><option value="pro">Pro</option></select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Situação</label>
+            <select class="form-select" id="eSituacao">
+              <option value="teste">Em teste</option><option value="ativa">Ativa (pagando)</option>
+              <option value="atrasada">Atrasada</option><option value="bloqueada">Bloqueada</option>
+              <option value="cancelada">Cancelada</option>
+            </select>
+          </div>
+          <div class="col-md-4"><label class="form-label">Instância do WhatsApp</label><input class="form-control" id="eInst"></div>
+          <div class="col-md-6"><label class="form-label">Teste grátis até</label><input class="form-control" id="eTeste" type="date"></div>
+          <div class="col-md-6"><label class="form-label">Pago até</label><input class="form-control" id="ePago" type="date"></div>
+          <div class="col-12">
+            <div class="d-flex flex-wrap gap-2">
+              <button type="button" class="btn btn-soft btn-sm" data-mais="30"><i class="bi bi-calendar-plus me-1"></i> Recebi: +30 dias</button>
+              <button type="button" class="btn btn-soft btn-sm" data-mais="365"><i class="bi bi-calendar-plus me-1"></i> Recebi: +1 ano</button>
+              <button type="button" class="btn btn-soft btn-sm" data-teste="7"><i class="bi bi-hourglass me-1"></i> +7 dias de teste</button>
+            </div>
+          </div>
+          <div class="col-12"><label class="form-label">Anotações (só você vê)</label><textarea class="form-control" id="eObs" rows="2"></textarea></div>
+
+          <div class="col-12"><hr class="my-1"></div>
+          <div class="col-md-8">
+            <label class="form-label">Nova senha da profissional</label>
+            <div class="input-group">
+              <input class="form-control" id="eSenha" minlength="6" placeholder="deixe vazio para não trocar" style="border-radius:14px 0 0 14px">
+              <button class="btn btn-soft" type="button" id="eGerar" style="border-radius:0 14px 14px 0"><i class="bi bi-arrow-repeat"></i></button>
+            </div>
+          </div>
+          <div class="col-md-4 d-flex align-items-end">
+            <button type="button" class="btn btn-ghost w-100" id="btnTrocarSenha"><i class="bi bi-key me-1"></i> Trocar senha</button>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer justify-content-between">
+        <button type="button" class="btn btn-link text-danger text-decoration-none px-0" id="btnExcluir"><i class="bi bi-trash me-1"></i> Excluir studio</button>
+        <div class="d-flex gap-2">
+          <button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button>
+          <button type="submit" class="btn btn-rose" id="btnSalvarEd">Salvar</button>
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="/js/config.js"></script>
+<script src="/js/base.js"></script>
+<script src="/super/super.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Netlify — endereços do sistema
+/            /entrar/      302
+/login       /entrar/      302
+/admin       /app/         302
+# (Lote 3) link de agendamento de cada studio: /nome-do-studio

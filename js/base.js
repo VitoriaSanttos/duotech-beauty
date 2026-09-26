@@ -1,0 +1,158 @@
+// =====================================================================
+//  DuoTech Beauty — funções usadas em todas as telas
+// =====================================================================
+(function () {
+  const C = window.CONFIG;
+  const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+
+  const $ = (sel, el = document) => el.querySelector(sel);
+  const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+
+  const soNumeros = (s) => String(s || '').replace(/\D/g, '');
+
+  // WhatsApp brasileiro: garante 55 na frente
+  const foneWa = (s) => {
+    let n = soNumeros(s);
+    if (!n) return '';
+    if (n.length <= 11) n = '55' + n;
+    return n;
+  };
+
+  const foneBonito = (s) => {
+    let n = soNumeros(s);
+    if (n.startsWith('55') && n.length > 11) n = n.slice(2);
+    if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
+    if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
+    return s || '';
+  };
+
+  const linkWa = (fone, texto) =>
+    `https://wa.me/${foneWa(fone)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
+
+  const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+
+  const dataBR = (iso) => {
+    if (!iso) return '';
+    const d = iso.length === 10 ? new Date(iso + 'T12:00:00') : new Date(iso);
+    return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+  };
+
+  const horaBR = (iso) => new Date(iso).toLocaleTimeString('pt-BR',
+    { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+
+  const diasAte = (isoData) => {
+    if (!isoData) return null;
+    const a = new Date(hojeISO() + 'T12:00:00'), b = new Date(isoData + 'T12:00:00');
+    return Math.round((b - a) / 86400000);
+  };
+
+  const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+
+  const gerarSenha = () => {
+    const a = 'abcdefghjkmnpqrstuvwxyz', n = '23456789';
+    const r = (s) => s[Math.floor(Math.random() * s.length)];
+    return r(a).toUpperCase() + r(a) + r(a) + r(a) + r(n) + r(n) + r(n) + r(n);
+  };
+
+  // ---------- avisos (toast) ----------
+  function toast(msg, tipo = 'ok') {
+    let box = $('#toasts');
+    if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+    const el = document.createElement('div');
+    el.className = `toast-db ${tipo}`;
+    const ic = { ok: 'check-circle-fill', erro: 'exclamation-octagon-fill', info: 'info-circle-fill' }[tipo] || 'info-circle-fill';
+    el.innerHTML = `<i class="bi bi-${ic}"></i><span>${esc(msg)}</span>`;
+    box.appendChild(el);
+    requestAnimationFrame(() => el.classList.add('show'));
+    setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300); }, tipo === 'erro' ? 6000 : 3200);
+  }
+
+  // mensagens de erro do Supabase em português
+  function erroPt(e) {
+    const m = (e && (e.message || e.error_description || e.error)) || String(e);
+    if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
+    if (/Email not confirmed/i.test(m)) return 'E-mail ainda não confirmado.';
+    if (/row-level security/i.test(m)) return 'Sem permissão para esta ação.';
+    if (/duplicate key.*slug/i.test(m)) return 'Esse endereço de link já está em uso.';
+    if (/agendamento_sem_conflito/i.test(m)) return 'Já existe um atendimento nesse horário.';
+    if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com a internet.';
+    if (/Password should be/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
+    return m;
+  }
+
+  function carregando(btn, on, texto) {
+    if (!btn) return;
+    if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true;
+      btn.innerHTML = `<span class="spinner-border spinner-border-sm me-2"></span>${texto || 'Aguarde...'}`; }
+    else { btn.disabled = false; if (btn.dataset.txt) btn.innerHTML = btn.dataset.txt; }
+  }
+
+  // ---------- sessão ----------
+  async function sessaoAtual() {
+    const { data } = await sb.auth.getSession();
+    return data.session;
+  }
+
+  async function meuPerfil() {
+    const s = await sessaoAtual();
+    if (!s) return null;
+    const { data, error } = await sb.from('perfis').select('*').eq('id', s.user.id).maybeSingle();
+    if (error) throw error;
+    return data;
+  }
+
+  // protege a página: tipos permitidos; senão manda para o login
+  async function exigirLogin(tipos) {
+    const p = await meuPerfil().catch(() => null);
+    if (!p || !p.ativo || (tipos && !tipos.includes(p.tipo))) {
+      if (p && p.tipo === 'super' && !tipos.includes('super')) { location.href = '/super/'; return null; }
+      if (p && p.tipo === 'admin' && !tipos.includes('admin')) { location.href = '/app/'; return null; }
+      await sb.auth.signOut().catch(() => {});
+      location.href = '/entrar/';
+      return null;
+    }
+    return p;
+  }
+
+  async function sair() {
+    await sb.auth.signOut().catch(() => {});
+    try { localStorage.removeItem('duo_empresa'); } catch (e) {}
+    location.href = '/entrar/';
+  }
+
+  // chama uma Edge Function com o login atual
+  async function funcao(nome, corpo) {
+    const { data, error } = await sb.functions.invoke(nome, { body: corpo });
+    if (error) {
+      let msg = error.message;
+      try { const j = await error.context.json(); msg = j.erro || j.error || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    if (data && data.erro) throw new Error(data.erro);
+    return data;
+  }
+
+  // cores do studio no tema
+  function aplicarCores(principal, destaque) {
+    const r = document.documentElement.style;
+    if (principal) r.setProperty('--rose', principal);
+    if (destaque) r.setProperty('--gold', destaque);
+  }
+
+  // registra o app (PWA)
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  }
+
+  window.DB = { sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+    diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
+    sair, funcao, aplicarCores, C };
+})();
