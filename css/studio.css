@@ -138,3 +138,26 @@ details summary::-webkit-details-marker { display: none; }
 .vale-card .cod { font-family: ui-monospace, monospace; font-weight: 700; color: var(--plum); letter-spacing: .08em; }
 .barra-h { height: 8px; border-radius: 99px; background: var(--nude-2); overflow: hidden; margin-top: .35rem; }
 .barra-h span { display: block; height: 100%; background: var(--gold); border-radius: 99px; }
+
+/* sinal pelo Pix (1.4) */
+.chip-sinal { display: inline-flex; align-items: center; gap: .3rem; margin-top: .35rem; font-size: .72rem; font-weight: 600; color: var(--plum);
+  background: color-mix(in srgb, var(--gold) 18%, white); border-radius: 999px; padding: .15rem .55rem; }
+.sinal-box { border: 1.5px solid color-mix(in srgb, var(--gold) 45%, white); }
+.sinal-ic { width: 46px; height: 46px; border-radius: 15px; flex-shrink: 0; display: grid; place-items: center; font-size: 1.35rem; color: #fff;
+  background: linear-gradient(135deg, var(--gold), color-mix(in srgb, var(--gold) 55%, var(--rose))); }
+.regras-sinal { font-size: .78rem; color: var(--muted); background: var(--nude); border-radius: 12px; padding: .55rem .7rem; margin-top: .8rem; }
+.opcoes-pag { display: grid; gap: .5rem; }
+.opcoes-pag button { display: flex; align-items: center; gap: .8rem; text-align: left; border: 1.5px solid var(--line); background: #fff;
+  border-radius: 16px; padding: .7rem .85rem; transition: .15s; }
+.opcoes-pag button > i { font-size: 1.4rem; color: var(--rose); }
+.opcoes-pag button span { display: flex; flex-direction: column; line-height: 1.25; }
+.opcoes-pag button b { color: var(--plum); font-size: .92rem; }
+.opcoes-pag button small { color: var(--muted); font-size: .78rem; }
+.opcoes-pag button.ativo { border-color: var(--rose); background: var(--rose-soft); box-shadow: 0 6px 16px -10px var(--rose); }
+.sinal-pix { text-align: center; }
+.check-ok.sinal { background: linear-gradient(135deg, var(--gold), color-mix(in srgb, var(--gold) 55%, var(--rose))); box-shadow: 0 16px 36px -14px var(--gold); font-size: 2.3rem; }
+.faixa.ok-faixa { text-align: left; margin-bottom: 0; }
+.sinal-linha { display: flex; align-items: center; gap: .4rem; font-size: .8rem; font-weight: 500; color: var(--muted); margin-top: .55rem; }
+.sinal-linha.ok { color: var(--ok); }
+.sinal-linha.pend { color: #B7791F; }
+.sinal-bloco .sinal-pix { background: #fff; border-radius: 16px; padding: .8rem; margin-top: .6rem; }

@@ -2,4 +2,6 @@
 /            /entrar/      302
 /login       /entrar/      302
 /admin       /app/         302
-# (Lote 3) link de agendamento de cada studio: /nome-do-studio
+# link de agendamento de cada studio: seusite.com/nome-do-studio
+# (só vale quando o endereço não é uma pasta do sistema, como /app ou /entrar)
+/:slug       /studio/index.html   200

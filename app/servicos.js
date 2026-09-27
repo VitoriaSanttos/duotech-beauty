@@ -1,5 +1,5 @@
 // =====================================================================
-//  Serviços · Horários de trabalho · Folgas e bloqueios   (Lote 2)
+//  Serviços · Horários de trabalho · Folgas e bloqueios · Sinal e Pix
 // =====================================================================
 (function () {
   const D = window.DB;
@@ -21,6 +21,7 @@
         <button data-aba="servicos"><i class="bi bi-magic me-1"></i>Serviços</button>
         <button data-aba="horarios"><i class="bi bi-clock me-1"></i>Horários</button>
         <button data-aba="folgas"><i class="bi bi-calendar-x me-1"></i>Folgas e bloqueios</button>
+        <button data-aba="sinal"><i class="bi bi-shield-check me-1"></i>Sinal e Pix</button>
       </div>
       <div id="conteudoAba"></div>`;
     $('#abasServ').onclick = (ev) => {
@@ -37,6 +38,7 @@
     try {
       if (aba === 'horarios') return abaHorarios(c);
       if (aba === 'folgas') return await abaFolgas(c);
+      if (aba === 'sinal') return abaSinal(c);
       return await abaServicos(c);
     } catch (e) { c.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
   }
@@ -129,8 +131,9 @@
               <div class="col-12"><label class="form-label">Descrição (opcional)</label><textarea class="form-control" id="sDesc" rows="2" maxlength="300" placeholder="O que está incluso, cuidados..."></textarea></div>
               <div class="col-6"><label class="form-label">Lembrar de voltar em</label>
                 <div class="input-group"><input class="form-control" id="sRetorno" type="number" min="0" max="365" placeholder="—" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">dias</span></div></div>
-              <div class="col-6"><label class="form-label">Sinal para reservar <span class="selo pro ms-1">Pro</span></label>
-                <input class="form-control" id="sSinal" type="number" min="0" step="0.01" placeholder="R$ 0,00"></div>
+              <div class="col-6"><label class="form-label">Sinal no link</label>
+                <select class="form-select" id="sSinalTipo"><option value="padrao">Padrão do studio</option><option value="valor">Valor fixo</option><option value="nao">Sem sinal</option></select>
+                <input class="form-control mt-2 d-none" id="sSinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$ 0,00"></div>
               <div class="col-12">
                 <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sLink"><label class="form-check-label" for="sLink">Aparece no link de agendamento</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sAtivo"><label class="form-check-label" for="sAtivo">Serviço ativo</label></div>
@@ -161,9 +164,12 @@
     $('#sDur').value = s?.duracao_min || 60; marcarDur();
     $('#sDesc').value = s?.descricao || '';
     $('#sRetorno').value = s?.dias_retorno || '';
-    $('#sSinal').value = s?.sinal_valor || '';
-    $('#sSinal').disabled = !APP.temRecurso('anti_falta');
-    $('#sSinal').title = APP.temRecurso('anti_falta') ? '' : 'Disponível no plano Pro';
+    const e0 = APP.empresa;
+    $('#sSinalTipo').options[0].textContent = e0.sinal_modo === 'desligado' ? 'Padrão do studio (desligado)' : `Padrão do studio (${e0.sinal_percentual}%)`;
+    $('#sSinalTipo').value = s?.sinal_valor == null ? 'padrao' : Number(s.sinal_valor) > 0 ? 'valor' : 'nao';
+    $('#sSinal').value = s?.sinal_valor > 0 ? Number(s.sinal_valor).toFixed(2) : '';
+    const verSinal = () => $('#sSinal').classList.toggle('d-none', $('#sSinalTipo').value !== 'valor');
+    $('#sSinalTipo').onchange = verSinal; verSinal();
     $('#sLink').checked = s ? s.aparece_no_link : true;
     $('#sAtivo').checked = s ? s.ativo : true;
     $('#sExcluir').classList.toggle('d-none', novo);
@@ -192,7 +198,7 @@
           duracao_min: Number($('#sDur').value || 60),
           descricao: $('#sDesc').value.trim() || null,
           dias_retorno: Number($('#sRetorno').value) || null,
-          sinal_valor: APP.temRecurso('anti_falta') ? (Number($('#sSinal').value) || null) : (s?.sinal_valor ?? null),
+          sinal_valor: $('#sSinalTipo').value === 'padrao' ? null : $('#sSinalTipo').value === 'nao' ? 0 : (Number($('#sSinal').value) || null),
           aparece_no_link: $('#sLink').checked,
           ativo: $('#sAtivo').checked,
           foto_url: fotoUrl,
@@ -315,6 +321,88 @@
       await APP.salvarEmpresa({
         horarios: novo, intervalo_agenda: Number($('#hInt').value), antecedencia_min: Number($('#hAnt').value),
         dias_abertos_link: Number($('#hDias').value), link_ativo: $('#hLink').checked,
+      });
+      carregando(btn, false);
+    };
+  }
+
+  // =================================================================
+  //  SINAL E PIX
+  // =================================================================
+  function abaSinal(c) {
+    const e = APP.empresa;
+    const MODOS = [
+      ['desligado', 'bi-x-circle', 'Sem sinal', 'A cliente agenda e paga tudo no dia.'],
+      ['opcional', 'bi-hand-thumbs-up', 'Sinal opcional', 'A cliente escolhe: pagar o sinal agora pelo Pix ou tudo no dia.'],
+      ['obrigatorio', 'bi-shield-check', 'Sinal obrigatório', 'Para garantir o horário, a cliente paga o sinal pelo Pix. Se não pagar no prazo, o horário volta a ficar livre.'],
+    ];
+    const TIPOS = [['cpf', 'CPF'], ['cnpj', 'CNPJ'], ['telefone', 'Celular'], ['email', 'E-mail'], ['aleatoria', 'Chave aleatória']];
+    let modo = e.sinal_modo || 'desligado';
+    c.innerHTML = `
+      <div class="row g-3">
+        <div class="col-lg-7">
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-shield-check me-1" style="color:var(--rose)"></i> Sinal no link de agendamento</h3></div>
+            <p class="muted small">O sinal diminui as faltas: quem paga um pedacinho antes quase sempre aparece. O dinheiro cai direto na <b>sua</b> conta pelo Pix.</p>
+            <div class="modos-sinal" id="modosSinal">${MODOS.map(([k, ic, t, d]) => `
+              <button type="button" data-m="${k}"><i class="bi ${ic}"></i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
+            <div id="regrasSinal" class="mt-3">
+              <div class="row g-3">
+                <div class="col-6"><label class="form-label">Valor do sinal</label>
+                  <div class="input-group"><input class="form-control" id="sgPerc" type="number" min="1" max="100" value="${e.sinal_percentual ?? 30}" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">% do serviço</span></div>
+                  <div class="muted small mt-1">Dá para pôr um valor fixo em cada serviço.</div></div>
+                <div class="col-6 so-obrig"><label class="form-label">Prazo para pagar</label>
+                  <select class="form-select" id="sgPrazo">${[[15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '24 horas']]
+                    .map(([v, t]) => `<option value="${v}" ${Number(e.sinal_prazo_min) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+                  <div class="muted small mt-1">Depois disso o horário é liberado.</div></div>
+                <div class="col-12"><label class="form-label">Regras que a cliente lê antes de confirmar (opcional)</label>
+                  <textarea class="form-control" id="sgRegras" rows="2" maxlength="300" placeholder="Ex.: O sinal é descontado do valor do serviço. Em caso de falta ou cancelamento com menos de 24h, o sinal não é devolvido.">${esc(e.sinal_regras || '')}</textarea></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="col-lg-5">
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-qr-code me-1" style="color:var(--rose)"></i> Seu Pix (para receber o sinal)</h3></div>
+            <label class="form-label">Tipo de chave</label>
+            <select class="form-select mb-3" id="sgTipo">${TIPOS.map(([k, t]) => `<option value="${k}" ${e.pix_tipo === k ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <label class="form-label">Chave Pix</label>
+            <input class="form-control mb-3" id="sgChave" value="${esc(e.pix_chave || '')}" placeholder="sua chave" autocomplete="off">
+            <div class="row g-2">
+              <div class="col-7"><label class="form-label">Nome do recebedor</label><input class="form-control" id="sgNome" maxlength="25" value="${esc(e.pix_nome || '')}" placeholder="igual ao do banco"></div>
+              <div class="col-5"><label class="form-label">Cidade</label><input class="form-control" id="sgCidade" maxlength="15" value="${esc(e.pix_cidade || e.cidade || '')}"></div>
+            </div>
+            <button type="button" class="btn btn-soft w-100 mt-3" id="sgTeste"><i class="bi bi-qr-code-scan me-1"></i>Gerar QR de teste (R$ 1,00)</button>
+            <div id="sgQr" class="text-center"></div>
+          </div>
+          <button class="btn btn-rose w-100 mt-3 py-3" id="sgSalvar"><i class="bi bi-check2 me-1"></i> Salvar sinal e Pix</button>
+        </div>
+      </div>`;
+    const marcar = () => {
+      $$('#modosSinal button').forEach(b => b.classList.toggle('ativo', b.dataset.m === modo));
+      $('#regrasSinal').classList.toggle('d-none', modo === 'desligado');
+      $$('.so-obrig').forEach(x => x.classList.toggle('d-none', modo !== 'obrigatorio'));
+    };
+    marcar();
+    $('#modosSinal').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { modo = b.dataset.m; marcar(); } };
+    const dadosPix = () => ({ tipo: $('#sgTipo').value, chave: $('#sgChave').value.trim(), nome: $('#sgNome').value.trim(), cidade: $('#sgCidade').value.trim() });
+    $('#sgTeste').onclick = () => {
+      const p = dadosPix();
+      if (!p.chave || !p.nome || !p.cidade) return toast('Preencha chave, nome e cidade.', 'erro');
+      if (!window.PIX || !window.qrcode) return toast('Não consegui gerar o QR agora. Recarregue a página.', 'erro');
+      const cod = window.PIX.payload({ ...p, valor: 1, txid: 'TESTE', descricao: 'Teste DuoTech' });
+      $('#sgQr').innerHTML = `<div class="pix-qr">${window.PIX.qrSvg(cod)}</div><div class="muted small">Pague com o app do seu banco: se aparecer o seu nome e cair na sua conta, está certo.</div>`;
+    };
+    $('#sgSalvar').onclick = async () => {
+      const p = dadosPix();
+      if (modo !== 'desligado' && (!p.chave || !p.nome || !p.cidade)) return toast('Para cobrar sinal, preencha sua chave Pix, nome e cidade.', 'erro');
+      const perc = Math.round(Number($('#sgPerc').value));
+      if (modo !== 'desligado' && !(perc >= 1 && perc <= 100)) return toast('O sinal precisa ser de 1% a 100%.', 'erro');
+      const btn = $('#sgSalvar'); carregando(btn, true, 'Salvando...');
+      await APP.salvarEmpresa({
+        sinal_modo: modo, sinal_percentual: perc || 30, sinal_prazo_min: Number($('#sgPrazo').value),
+        sinal_regras: $('#sgRegras').value.trim() || null,
+        pix_tipo: p.tipo, pix_chave: p.chave || null, pix_nome: p.nome || null, pix_cidade: p.cidade || null,
       });
       carregando(btn, false);
     };

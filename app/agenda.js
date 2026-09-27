@@ -27,6 +27,7 @@
   // ---------------------------------------------------------------
   async function pagina(box, app) {
     APP = app;
+    await Promise.resolve(sb.rpc('expirar_sinais', { eid: APP.empresa.id })).catch(() => {});   // libera horários com sinal vencido
     const { data, error } = await sb.from('servicos').select('*').eq('empresa_id', APP.empresa.id)
       .eq('ativo', true).order('ordem').order('nome');
     if (error) throw error;
@@ -150,7 +151,7 @@
   async function buscarEventos(info, ok, falha) {
     try {
       let q = sb.from('agendamentos')
-        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, clientes(nome, whatsapp), servicos(categoria)')
+        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, sinal_valor, sinal_pago, sinal_informado_em, clientes(nome, whatsapp), servicos(categoria)')
         .eq('empresa_id', APP.empresa.id)
         .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString());
       if (!mostrarCancelados) q = q.not('status', 'in', '(cancelado,faltou)');
@@ -166,7 +167,8 @@
           backgroundColor: cat.cor, borderColor: cat.cor,
           classNames: ['ev-' + a.status],
           editable: ['agendado', 'confirmado'].includes(a.status),
-          extendedProps: { tipo: 'ag', status: a.status, cliente: a.clientes?.nome, servico: a.servico_nome, preco: a.preco - (a.desconto || 0), origem: a.origem },
+          extendedProps: { tipo: 'ag', status: a.status, cliente: a.clientes?.nome, servico: a.servico_nome, preco: a.preco - (a.desconto || 0), origem: a.origem,
+            sinal: Number(a.sinal_valor || 0) > 0 && ['agendado', 'confirmado'].includes(a.status) ? (a.sinal_pago ? 'pago' : a.sinal_informado_em ? 'informado' : 'pendente') : null },
         };
       });
       (rb.data || []).forEach(b => {
@@ -197,12 +199,12 @@
       return { html: `<div class="ev-mes"><span class="bolinha" style="background:${arg.event.backgroundColor}"></span>${horaBR(arg.event.start)} ${esc((p.cliente || '').split(' ')[0])}</div>` };
     }
     if (arg.view.type.startsWith('list')) {
-      return { html: `<b>${esc(p.cliente || 'Cliente')}</b> · ${esc(p.servico)} <span class="muted">· ${moeda(p.preco)}</span> <span class="selo ${p.status} ms-1">${st.nome}</span>` };
+      return { html: `<b>${esc(p.cliente || 'Cliente')}</b> · ${esc(p.servico)} <span class="muted">· ${moeda(p.preco)}</span> <span class="selo ${p.status} ms-1">${st.nome}</span>${p.sinal && p.sinal !== 'pago' ? ' <span class="ev-sinal small"><i class="bi bi-hourglass-split"></i> sinal</span>' : ''}` };
     }
     const curto = (arg.event.end - arg.event.start) <= 30 * 60000;
     return { html: `
       <div class="ev-box ${curto ? 'curto' : ''}">
-        <div class="ev-h">${arg.timeText}<i class="bi ${st.icone} ms-1"></i>${p.origem === 'link' ? '<i class="bi bi-link-45deg ms-1" title="Agendou pelo link"></i>' : ''}</div>
+        <div class="ev-h">${arg.timeText}<i class="bi ${st.icone} ms-1"></i>${p.origem === 'link' ? '<i class="bi bi-link-45deg ms-1" title="Agendou pelo link"></i>' : ''}${p.sinal === 'pago' ? '<i class="bi bi-shield-check ms-1" title="Sinal pago"></i>' : p.sinal ? '<i class="bi bi-hourglass-split ms-1" title="Sinal a conferir"></i>' : ''}</div>
         <div class="ev-c">${esc(p.cliente || 'Cliente')}</div>
         ${curto ? '' : `<div class="ev-s">${esc(p.servico)}</div>`}
       </div>` };
@@ -549,6 +551,17 @@
     const FORMA = Object.fromEntries(FORMAS.map(f => [f[0], f[1]]));
 
     const b = (acao, cls, ic, txt) => `<button class="btn ${cls}" data-acao="${acao}"><i class="bi ${ic} me-1"></i>${txt}</button>`;
+    const sinal = Number(a.sinal_valor || 0);
+    let sinalHtml = '';
+    if (sinal > 0) {
+      if (a.sinal_pago) sinalHtml = `<div class="sinal-det ok"><i class="bi bi-shield-check" style="color:var(--ok)"></i><div class="flex-grow-1"><b>Sinal de ${moeda(sinal)} recebido</b>
+        <div class="small muted">Falta receber ${moeda(Math.max(0, valor - sinal))} no atendimento</div></div>
+        ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="sinal_nao">Desfazer</button>' : ''}</div>`;
+      else if (ativo) sinalHtml = `<div class="sinal-det"><i class="bi bi-hourglass-split" style="color:#B7791F"></i><div class="flex-grow-1">
+        <b>Sinal de ${moeda(sinal)} ${a.sinal_informado_em ? 'informado pela cliente' : 'aguardando pagamento'}</b>
+        <div class="small muted">${a.sinal_informado_em ? 'Confira no app do banco se o Pix caiu.' : a.sinal_ate ? `Se não pagar até ${horaBR(new Date(a.sinal_ate))} de ${new Date(a.sinal_ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, o horário é liberado.` : 'Ela escolheu pagar o sinal pelo Pix.'}</div></div>
+        <button class="btn btn-rose btn-sm text-nowrap" data-acao="sinal_ok"><i class="bi bi-check2 me-1"></i>Recebi</button></div>`;
+    }
     let acoes = '';
     if (a.status === 'agendado') acoes = b('confirmado', 'btn-soft', 'bi-check2-circle', 'Confirmar') + b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
     if (a.status === 'confirmado') acoes = b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
@@ -590,6 +603,7 @@
           ${cli.whatsapp ? `<div><i class="bi bi-whatsapp"></i><span>${foneBonito(cli.whatsapp)}</span></div>` : ''}
           ${a.observacoes ? `<div><i class="bi bi-chat-left-text"></i><span>${esc(a.observacoes)}</span></div>` : ''}
         </div>
+        ${sinalHtml}
 
         <div id="detConcluir" class="d-none">
           <hr>
@@ -599,6 +613,7 @@
             <div class="col-6"><label class="form-label">Valor do serviço</label><input class="form-control" type="number" id="detPreco" min="0" step="0.01" value="${Number(a.preco).toFixed(2)}"></div>
             <div class="col-6"><label class="form-label">Desconto</label><input class="form-control" type="number" id="detDesc" min="0" step="0.01" value="${Number(a.desconto || 0).toFixed(2)}"></div>
           </div>
+          ${a.sinal_pago && sinal > 0 ? `<div class="small mt-2" style="color:var(--ok)"><i class="bi bi-shield-check me-1"></i>Sinal de ${moeda(sinal)} já recebido: cobre agora só <b id="detFalta">${moeda(Math.max(0, valor - sinal))}</b></div>` : ''}
           <div id="detVales" class="mt-2"></div>
           <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="detPago" checked><label class="form-check-label" for="detPago">Já recebi</label></div>
           <div class="d-flex justify-content-between align-items-center mt-3">
@@ -625,11 +640,26 @@
     const m = bootstrap.Modal.getOrCreateInstance('#mDet');
     let forma = a.forma_pagamento || 'pix', valeUsado = null;
     const marcarForma = () => $$('#detFormas button').forEach(x => x.classList.toggle('ativo', x.dataset.f === forma));
-    const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t); };
+    const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t);
+      if ($('#detFalta')) $('#detFalta').textContent = moeda(Math.max(0, t - sinal)); };
 
     $$('#detConteudo [data-acao]').forEach(btn => btn.onclick = async () => {
       const acao = btn.dataset.acao;
       if (acao === 'editar') { m.hide(); return abrirNovo({ ag: a }); }
+      if (acao === 'sinal_ok' || acao === 'sinal_nao') {
+        const ok = acao === 'sinal_ok';
+        if (ok && !confirm(`Confirma que o Pix de ${moeda(sinal)} caiu na sua conta?`)) return;
+        const campos = ok ? { sinal_pago: true, sinal_pago_em: new Date().toISOString(), sinal_ate: null }
+                          : { sinal_pago: false, sinal_pago_em: null };
+        if (ok && a.status === 'agendado') campos.status = 'confirmado';   // pagou o sinal = horário confirmado
+        const { error } = await sb.from('agendamentos').update(campos).eq('id', a.id);
+        if (error) return toast(erroPt(error), 'erro');
+        toast(ok ? 'Sinal recebido! Horário confirmado ✨' : 'Sinal desmarcado.', 'ok');
+        if (cal) cal.refetchEvents();
+        if (ok && cli.whatsapp && confirm('Quer avisar a cliente que o sinal foi recebido?'))
+          window.open(linkWa(cli.whatsapp, `Oi, ${pn(cli.nome)}! Recebi seu sinal de ${moeda(sinal)} 💖 Seu horário de *${a.servico_nome}* ${quando(ini)} está confirmado. Até lá!`), '_blank');
+        return abrirDetalhe(a.id);
+      }
       if (acao === 'senha') {
         if (!confirm(`Gerar uma senha nova para ${cli.nome || 'a cliente'} entrar no seu link de agendamento?`)) return;
         const { data: senha, error } = await sb.rpc('studio_senha_cliente', { p_cliente: a.cliente_id });

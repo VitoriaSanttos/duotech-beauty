@@ -612,3 +612,18 @@ a { color: var(--rose); }
 .status-wa { display: inline-flex; align-items: center; gap: .4rem; font-weight: 600; }
 .status-wa .pt { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
 .status-wa.on .pt { background: #25D366; box-shadow: 0 0 0 4px #25D36633; }
+
+/* ---------- Sinal e Pix (1.4) ---------- */
+.modos-sinal { display: grid; gap: .5rem; }
+.modos-sinal button { display: flex; align-items: center; gap: .85rem; text-align: left; border: 1.5px solid var(--line); background: #fff;
+  border-radius: 16px; padding: .75rem .9rem; transition: .15s; }
+.modos-sinal button > i { font-size: 1.4rem; color: var(--rose); }
+.modos-sinal button span { display: flex; flex-direction: column; line-height: 1.3; }
+.modos-sinal button b { color: var(--plum); }
+.modos-sinal button small { color: var(--muted); font-size: .8rem; }
+.modos-sinal button.ativo { border-color: var(--rose); background: var(--rose-soft); box-shadow: 0 6px 16px -10px var(--rose); }
+.sinal-det { border-radius: 14px; padding: .6rem .75rem; margin-top: .6rem; display: flex; gap: .6rem; align-items: center; font-size: .88rem;
+  background: color-mix(in srgb, var(--gold) 14%, white); }
+.sinal-det.ok { background: color-mix(in srgb, var(--ok) 12%, white); }
+.sinal-det > i { font-size: 1.2rem; }
+.ev-sinal { color: #B7791F; }

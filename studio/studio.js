@@ -1,6 +1,6 @@
 // =====================================================================
 //  Link de agendamento da cliente final  — seusite.com/nome-do-studio
-//  Etapas: serviço → dia e horário → confirmar (entrar/criar conta) → pronto
+//  Etapas: serviço → dia e horário → confirmar (entrar/criar conta) → pronto (+ sinal pelo Pix)
 //  Minha conta: próximos horários (remarcar/cancelar), histórico, senha
 // =====================================================================
 (async function () {
@@ -11,7 +11,7 @@
   const CHAVE = 'duo_cli_' + slug;
   let S = null;                      // dados do studio
   let conta = lerConta();            // { token, nome, whatsapp }
-  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null };
+  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null };
 
   function lerConta() { try { return JSON.parse(localStorage.getItem(CHAVE) || 'null'); } catch (e) { return null; } }
   function salvarConta(c) { conta = c; try { c ? localStorage.setItem(CHAVE, JSON.stringify(c)) : localStorage.removeItem(CHAVE); } catch (e) {} atualizarChip(); }
@@ -31,6 +31,48 @@
   const diaMes = (d) => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', { month: 'short' }).replace('.', '');
   const somaDias = (d, n) => { const x = new Date(d + 'T12:00:00'); x.setDate(x.getDate() + n); return D.isoLocal(x); };
   const pn = (n) => (n || '').split(' ')[0];
+
+  // ---------- sinal ----------
+  const modoSinal = () => (S && S.pix && S.sinal_modo) || 'desligado';
+  const sinalDe = (s) => (modoSinal() !== 'desligado' && s && Number(s.sinal) > 0) ? Number(s.sinal) : 0;
+  const prazoTxt = (min) => min >= 1440 ? `${Math.round(min / 1440)} dia(s)` : min >= 60 ? `${Math.round(min / 60)} hora(s)` : `${min} minutos`;
+
+  // bloco do Pix do sinal (QR + copia e cola + "Já paguei")
+  function pixSinalHtml(ag) {
+    if (!S.pix || !window.PIX) return '';
+    const codigo = window.PIX.payload({ tipo: S.pix.tipo, chave: S.pix.chave, nome: S.pix.nome, cidade: S.pix.cidade,
+      valor: ag.sinal, txid: ('SNL' + String(ag.id).replace(/[^a-z0-9]/gi, '')).toUpperCase().slice(0, 25), descricao: 'Sinal ' + ag.servico });
+    return `<div class="sinal-pix" data-pix="${ag.id}">
+      <div class="pix-qr">${window.PIX.qrSvg(codigo)}</div>
+      <div class="muted small mb-2">Abra o app do seu banco → Pix → <b>Ler QR Code</b> ou <b>Pix copia e cola</b></div>
+      <div class="pix-copia">${esc(codigo)}</div>
+      <div class="d-grid gap-2 mt-2">
+        <button class="btn btn-soft" data-copiar-pix="${esc(codigo)}"><i class="bi bi-clipboard me-1"></i>Copiar código Pix</button>
+        <button class="btn btn-rose py-3" data-ja-paguei="${ag.id}"><i class="bi bi-check2-circle me-1"></i>Já paguei o sinal</button>
+      </div>
+      <div class="muted small mt-2">Recebedor: ${esc(S.pix.nome || S.nome)}</div>
+    </div>`;
+  }
+
+  function ligarPix(box, ag, depois) {
+    $$('[data-copiar-pix]', box).forEach(b => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copiarPix); toast('Código Pix copiado! Cole no app do banco.', 'ok'); }
+      catch (e) { toast('Segure o dedo no código acima para copiar.', 'info'); }
+    });
+    $$('[data-ja-paguei]', box).forEach(b => b.onclick = async () => {
+      carregando(b, true, 'Avisando...');
+      const r = await rpc('cliente_informar_sinal', { p_slug: slug, p_token: conta && conta.token, p_agendamento: ag.id }).catch(e => ({ erro: e.message }));
+      if (r.erro) { toast(r.erro, 'erro'); carregando(b, false); return; }
+      funcao('notificar', { agendamento_id: ag.id }).catch(() => {});
+      toast('Obrigada! O studio vai conferir o Pix. 💖', 'ok');
+      if (S.whatsapp) {
+        const txt = `Oi! Paguei o sinal de ${moeda(ag.sinal)} do meu horário de *${ag.servico}* — ${dataLonga(ag.inicio)}, às ${hora(ag.inicio)}. Segue o comprovante:`;
+        box.insertAdjacentHTML('beforeend', `<a class="btn btn-wa w-100 mt-2" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, txt)}"><i class="bi bi-whatsapp me-1"></i>Mandar o comprovante no WhatsApp</a>`);
+      }
+      b.outerHTML = '<div class="faixa ok-faixa mt-1"><i class="bi bi-hourglass-split ic"></i><div class="txt"><b>Pagamento informado</b><br><span class="muted">O studio confere e confirma seu horário.</span></div></div>';
+      if (depois) depois();
+    });
+  }
 
   // =================================================================
   //  CARREGAR O STUDIO
@@ -134,12 +176,13 @@
           <div class="capa" style="${capa}">${s.foto_url ? '' : `<i class="bi ${cat.icone}"></i>`}</div>
           <div class="info"><div class="t">${esc(s.nome)}</div>
             ${s.descricao ? `<div class="d">${esc(s.descricao)}</div>` : ''}
-            <div class="m"><span><i class="bi bi-clock"></i> ${duracaoTxt(s.duracao_min)}</span><b>${moeda(s.preco)}</b></div></div>
+            <div class="m"><span><i class="bi bi-clock"></i> ${duracaoTxt(s.duracao_min)}</span><b>${moeda(s.preco)}</b></div>
+            ${sinalDe(s) ? `<div class="chip-sinal"><i class="bi bi-shield-check"></i>Sinal ${moeda(sinalDe(s))}${modoSinal() === 'opcional' ? ' (opcional)' : ''}</div>` : ''}</div>
           <i class="bi bi-chevron-right seta"></i></button>`;
       }).join('')}</div>`;
     const c = $('#cats'); if (c) c.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.cat = b.dataset.c; telaServicos(); } };
     $$('[data-s]').forEach(b => b.onclick = () => {
-      E.servico = S.servicos.find(s => s.id === b.dataset.s); E.dia = null; E.horario = null; E.diasCarregados = [];
+      E.servico = S.servicos.find(s => s.id === b.dataset.s); E.dia = null; E.horario = null; E.diasCarregados = []; E.pagarSinal = null;
       location.hash = '#horario';
     });
   }
@@ -224,8 +267,39 @@
         ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}${S.cidade ? `<div class="muted small">${esc(S.cidade)}</div>` : ''}</div></div>` : ''}
         <a href="#horario" class="small">Trocar horário</a>
       </div>
+      ${E.remarcar ? '' : blocoSinal(s)}
       <div id="blocoConta"></div>`;
+    ligarBlocoSinal(s);
     desenharBlocoConta();
+  }
+
+  // como fica o pagamento (sinal obrigatório / opcional)
+  function blocoSinal(s) {
+    const v = sinalDe(s);
+    if (!v) return '';
+    const resto = Math.max(0, Number(s.preco) - v);
+    const regras = S.sinal_regras ? `<div class="regras-sinal"><i class="bi bi-info-circle me-1"></i>${esc(S.sinal_regras)}</div>` : '';
+    if (modoSinal() === 'obrigatorio') {
+      return `<div class="card-db sinal-box">
+        <div class="d-flex gap-3 align-items-center">
+          <div class="sinal-ic"><i class="bi bi-shield-check"></i></div>
+          <div class="flex-grow-1"><b style="color:var(--plum)">Sinal para garantir seu horário: ${moeda(v)}</b>
+            <div class="muted small">Pelo Pix, em até ${prazoTxt(S.sinal_prazo_min)} depois de agendar. ${resto ? `O restante (${moeda(resto)}) você paga no dia.` : ''}</div></div>
+        </div>${regras}</div>`;
+    }
+    if (E.pagarSinal === null) E.pagarSinal = true;
+    return `<div class="card-db sinal-box">
+      <div class="fw-600 mb-2" style="color:var(--plum)">Como você prefere pagar?</div>
+      <div class="opcoes-pag" id="opPag">
+        <button type="button" data-p="1"><i class="bi bi-qr-code"></i><span><b>Pagar o sinal agora</b><small>${moeda(v)} no Pix${resto ? ` · ${moeda(resto)} no dia` : ''}</small></span></button>
+        <button type="button" data-p="0"><i class="bi bi-cash-coin"></i><span><b>Pagar tudo no dia</b><small>${moeda(s.preco)} no atendimento</small></span></button>
+      </div>${regras}</div>`;
+  }
+  function ligarBlocoSinal() {
+    const op = $('#opPag'); if (!op) return;
+    const marcar = () => $$('button', op).forEach(b => b.classList.toggle('ativo', (b.dataset.p === '1') === !!E.pagarSinal));
+    marcar();
+    op.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.pagarSinal = b.dataset.p === '1'; marcar(); } };
   }
 
   function desenharBlocoConta() {
@@ -241,7 +315,7 @@
           ${E.remarcar ? '' : '<label class="form-label">Quer deixar um recado? (opcional)</label><input class="form-control mb-3" id="obs" maxlength="200" placeholder="Ex.: é minha primeira vez">'}
           <button class="btn btn-rose w-100 py-3" id="btnConfirmar"><i class="bi bi-calendar-check me-1"></i>${E.remarcar ? 'Confirmar novo horário' : 'Confirmar agendamento'}</button>
         </div>`;
-      $('#naoSouEu').onclick = async (ev) => { ev.preventDefault(); await sb.rpc('cliente_sair', { p_token: conta.token }).catch(() => {}); salvarConta(null); desenharBlocoConta(); };
+      $('#naoSouEu').onclick = async (ev) => { ev.preventDefault(); await Promise.resolve(sb.rpc('cliente_sair', { p_token: conta.token })).catch(() => {}); salvarConta(null); desenharBlocoConta(); };
       $('#btnConfirmar').onclick = confirmar;
     } else {
       box.innerHTML = formularioConta('Para confirmar, entre ou crie sua conta rapidinho');
@@ -254,7 +328,8 @@
     try {
       const r = E.remarcar
         ? await rpc('cliente_remarcar', { p_slug: slug, p_token: conta && conta.token, p_agendamento: E.remarcar.id, p_inicio: E.horario })
-        : await rpc('link_agendar', { p_slug: slug, p_token: conta && conta.token, p_servico: E.servico.id, p_inicio: E.horario, p_obs: ($('#obs') || {}).value || null });
+        : await rpc('link_agendar', { p_slug: slug, p_token: conta && conta.token, p_servico: E.servico.id, p_inicio: E.horario, p_obs: ($('#obs') || {}).value || null,
+            p_pagar_sinal: modoSinal() === 'opcional' ? !!E.pagarSinal : null });
       if (r.erro) {
         toast(r.erro, 'erro');
         if (r.ocupado) { E.horario = null; E.diasCarregados = []; location.hash = '#horario'; }
@@ -262,7 +337,7 @@
         carregando(btn, false); return;
       }
       funcao('notificar', { agendamento_id: r.id }).catch(() => {});   // avisa o celular da profissional
-      E.feito = { ...r, remarcado: !!E.remarcar, duracao: E.servico.duracao_min, preco: E.servico.preco };
+      E.feito = { ...r, sinal: E.remarcar ? 0 : Number(r.sinal || 0), remarcado: !!E.remarcar, duracao: E.servico.duracao_min, preco: E.servico.preco };
       E.remarcar = null;
       location.hash = '#pronto';
     } catch (e) { toast(e.message, 'erro'); carregando(btn, false); }
@@ -335,10 +410,17 @@
     const f = E.feito;
     const ini = new Date(f.inicio), fim = new Date(ini.getTime() + f.duracao * 60000);
     const txtWa = `Oi! Acabei de ${f.remarcado ? 'remarcar' : 'agendar'} pelo link: *${f.servico}* — ${dataLonga(f.inicio)}, às ${hora(f.inicio)}. 💖`;
+    const sinal = Number(f.sinal || 0);
     $('#miolo').innerHTML = `
+      ${sinal ? `<div class="card-db pronto text-center" id="caixaSinal">
+        <div class="check-ok sinal"><i class="bi bi-qr-code"></i></div>
+        <h2 class="h4 mt-3 mb-1">Falta só o sinal!</h2>
+        <p class="muted mb-2">Pague <b>${moeda(sinal)}</b> pelo Pix${f.sinal_ate ? ` até <b>${hora(f.sinal_ate)}</b>${new Date(f.sinal_ate).toDateString() !== new Date().toDateString() ? ' de ' + new Date(f.sinal_ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', timeZone: fuso() }) : ''} para garantir seu horário.<br><span class="small">Depois disso, o horário volta a ficar livre.</span>` : ' para garantir seu horário.'}</p>
+        ${pixSinalHtml({ id: f.id, sinal, servico: f.servico, inicio: f.inicio })}
+      </div>` : ''}
       <div class="card-db pronto text-center">
-        <div class="check-ok"><i class="bi bi-check-lg"></i></div>
-        <h2 class="h4 mt-3 mb-1">${f.remarcado ? 'Remarcado!' : 'Agendado!'} ✨</h2>
+        ${sinal ? '' : '<div class="check-ok"><i class="bi bi-check-lg"></i></div>'}
+        <h2 class="h4 ${sinal ? '' : 'mt-3'} mb-1">${f.remarcado ? 'Remarcado!' : sinal ? 'Seu horário' : 'Agendado!'} ✨</h2>
         <p class="muted">Te esperamos, ${esc(pn(conta && conta.nome))}!</p>
         <div class="resumo text-start">
           <div class="linha-r"><i class="bi bi-magic"></i><div><b>${esc(f.servico)}</b></div></div>
@@ -355,6 +437,7 @@
         </div>
       </div>`;
     $('#btnIcs').onclick = () => baixarIcs(f, ini, fim);
+    if (sinal) ligarPix($('#caixaSinal'), { id: f.id, sinal, servico: f.servico, inicio: f.inicio });
   }
 
   const utc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
@@ -396,6 +479,16 @@
     </div>`;
   }
 
+  // situação do sinal de um horário (Minha conta)
+  function sinalConta(a) {
+    const v = Number(a.sinal || 0);
+    if (!v || !['agendado', 'confirmado'].includes(a.status)) return '';
+    if (a.sinal_pago) return `<div class="sinal-linha ok"><i class="bi bi-shield-check"></i>Sinal de ${moeda(v)} pago</div>`;
+    if (a.sinal_informado) return `<div class="sinal-linha"><i class="bi bi-hourglass-split"></i>Sinal de ${moeda(v)} informado · o studio está conferindo</div>`;
+    return `<div class="sinal-bloco"><div class="sinal-linha pend"><i class="bi bi-exclamation-circle"></i>Sinal de ${moeda(v)} pendente${a.sinal_ate ? ` · pague até ${hora(a.sinal_ate)}` : ''}</div>
+      <button class="btn btn-rose btn-sm w-100 mt-2" data-pagar-sinal="${a.id}"><i class="bi bi-qr-code me-1"></i>Pagar sinal pelo Pix</button></div>`;
+  }
+
   // =================================================================
   //  MINHA CONTA
   // =================================================================
@@ -433,6 +526,7 @@
                 <div class="muted small cap">${new Date(a.inicio).toLocaleDateString('pt-BR', { weekday: 'long', timeZone: fuso() })}, ${hora(a.inicio)}</div></div>
               <span class="selo ${a.status}">${NOME[a.status]}</span>
             </div>
+            ${sinalConta(a)}
             ${a.pode_mexer ? `<div class="d-flex gap-2 mt-2">
                 <button class="btn btn-soft btn-sm flex-fill" data-rem="${a.id}"><i class="bi bi-arrow-repeat me-1"></i>Remarcar</button>
                 <button class="btn btn-ghost btn-sm flex-fill" data-can="${a.id}">Cancelar</button></div>`
@@ -454,8 +548,16 @@
       <button class="btn btn-ghost w-100" id="sairConta"><i class="bi bi-box-arrow-left me-1"></i>Sair da conta</button>`;
 
     $('#novoAg').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+    $$('[data-pagar-sinal]').forEach(b => b.onclick = () => {
+      const a = r.proximos.find(x => x.id === b.dataset.pagarSinal);
+      const box = b.parentElement;
+      b.remove();
+      box.insertAdjacentHTML('beforeend', pixSinalHtml(a));
+      ligarPix(box, a);
+    });
     $$('[data-can]').forEach(b => b.onclick = async () => {
-      if (!confirm('Cancelar este horário?')) return;
+      const ag = r.proximos.find(x => x.id === b.dataset.can);
+      if (!confirm(ag && ag.sinal_pago ? 'Cancelar este horário?\n\nSobre o sinal já pago, combine com o studio pelo WhatsApp.' : 'Cancelar este horário?')) return;
       carregando(b, true, '...');
       const x = await rpc('cliente_cancelar', { p_slug: slug, p_token: conta.token, p_agendamento: b.dataset.can }).catch(e => ({ erro: e.message }));
       if (x.erro) { toast(x.erro, 'erro'); carregando(b, false); return; }
@@ -477,6 +579,6 @@
       if (x.erro) return toast(x.erro, 'erro');
       toast('Senha trocada!', 'ok'); ev.target.reset();
     };
-    $('#sairConta').onclick = async () => { await sb.rpc('cliente_sair', { p_token: conta.token }).catch(() => {}); salvarConta(null); location.hash = ''; };
+    $('#sairConta').onclick = async () => { await Promise.resolve(sb.rpc('cliente_sair', { p_token: conta.token })).catch(() => {}); salvarConta(null); location.hash = ''; };
   }
 })();

@@ -151,8 +151,23 @@
   //  INÍCIO
   // =================================================================
   async function pagInicio(box) {
-    const { data: r, error } = await sb.rpc('resumo_inicio', { eid: empresa.id });
+    await Promise.resolve(sb.rpc('expirar_sinais', { eid: empresa.id })).catch(() => {});
+    const [{ data: r, error }, { data: sinais }] = await Promise.all([
+      sb.rpc('resumo_inicio', { eid: empresa.id }),
+      sb.from('agendamentos').select('id, inicio, servico_nome, sinal_valor, sinal_ate, sinal_informado_em, clientes(nome, whatsapp)')
+        .eq('empresa_id', empresa.id).in('status', ['agendado', 'confirmado']).gt('sinal_valor', 0).eq('sinal_pago', false)
+        .gte('inicio', new Date(Date.now() - 86400000).toISOString()).order('sinal_informado_em', { ascending: true, nullsFirst: false }).order('inicio').limit(10),
+    ]);
     if (error) throw error;
+    const sinaisHtml = (sinais || []).map(a => {
+      const cli = a.clientes || {}; const pnome = (cli.nome || 'Cliente').split(' ')[0];
+      return `<div class="item">
+        <div class="hora" style="color:${a.sinal_informado_em ? 'var(--ok)' : '#B7791F'}"><i class="bi ${a.sinal_informado_em ? 'bi-bell' : 'bi-hourglass-split'}"></i></div>
+        <div class="corpo"><div class="t">${esc(cli.nome || 'Cliente')} · ${moeda(a.sinal_valor)}</div>
+          <div class="s">${esc(a.servico_nome)} ${dataCurta(a.inicio)} ${horaBR(a.inicio)} · ${a.sinal_informado_em ? '<b>disse que pagou</b>' : a.sinal_ate ? 'paga até ' + horaBR(a.sinal_ate) : 'vai pagar pelo Pix'}</div></div>
+        ${!a.sinal_informado_em && cli.whatsapp ? `<a class="btn btn-wa btn-icon" target="_blank" rel="noopener" title="Lembrar do sinal" href="${linkWa(cli.whatsapp, `Oi, ${pnome}! Tudo bem? Seu horário de ${a.servico_nome} ${dataCurta(a.inicio)} às ${horaBR(a.inicio)} está reservado 💖 Para garantir, falta o sinal de ${moeda(a.sinal_valor)} pelo Pix (o QR está no link, em Minha conta).`)}"><i class="bi bi-whatsapp"></i></a>` : ''}
+        <button class="btn btn-rose btn-sm" data-sinal-ok="${a.id}" data-nome="${esc(pnome)}" data-valor="${a.sinal_valor}">Recebi</button>
+      </div>`; }).join('');
 
     const h = new Date().getHours();
     const saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
@@ -221,6 +236,8 @@
             <div class="lista">${proximos || `<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento marcado.<br>
               <button class="btn btn-soft btn-sm mt-3" data-copiar-link><i class="bi bi-link-45deg me-1"></i>Enviar meu link para as clientes</button></div>`}</div>
           </div>
+          ${sinaisHtml ? `<div class="card-db"><div class="card-titulo"><h3><i class="bi bi-shield-check me-1" style="color:var(--gold)"></i> Sinais para conferir</h3>
+            <span class="muted small">confira no app do banco</span></div><div class="lista">${sinaisHtml}</div></div>` : ''}
           ${aniv ? `<div class="card-db"><div class="card-titulo"><h3><i class="bi bi-balloon-heart me-1" style="color:var(--gold)"></i> Aniversariantes do dia</h3></div><div class="lista">${aniv}</div></div>` : ''}
         </div>
         <div class="col-lg-5">
@@ -244,6 +261,14 @@
     const { data: anivCli } = (r.aniversariantes || []).length
       ? await sb.from('clientes').select('*').eq('empresa_id', empresa.id).in('whatsapp', r.aniversariantes.map(c => c.whatsapp).filter(Boolean))
       : { data: [] };
+    $$('[data-sinal-ok]').forEach(b => b.onclick = async () => {
+      if (!confirm(`Confirma que o sinal de ${moeda(b.dataset.valor)} da ${b.dataset.nome} caiu na sua conta?`)) return;
+      carregando(b, true, '...');
+      const { error: er } = await sb.from('agendamentos').update({ sinal_pago: true, sinal_pago_em: new Date().toISOString(), sinal_ate: null, status: 'confirmado' })
+        .eq('id', b.dataset.sinalOk);
+      if (er) { carregando(b, false); return toast(erroPt(er), 'erro'); }
+      toast('Sinal recebido! Horário confirmado ✨', 'ok'); ir();
+    });
     $$('[data-aniv]').forEach(b => b.onclick = () => {
       const a = r.aniversariantes[b.dataset.aniv];
       const c = (anivCli || []).find(x => x.whatsapp === a.whatsapp);
