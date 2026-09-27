@@ -33,19 +33,23 @@
     return s || '';
   };
 
+  // WhatsApp guardado sempre do mesmo jeito: DDD + número (sem o 55)
+  const foneLimpo = (s) => { let n = soNumeros(s); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); return n; };
+
   const linkWa = (fone, texto) =>
     `https://wa.me/${foneWa(fone)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
-  const hojeISO = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+  // datas no fuso do aparelho (a profissional e o studio estão no mesmo lugar)
+  const isoLocal = (d) => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const hojeISO = () => isoLocal(new Date());
 
   const dataBR = (iso) => {
     if (!iso) return '';
     const d = iso.length === 10 ? new Date(iso + 'T12:00:00') : new Date(iso);
-    return d.toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    return d.toLocaleDateString('pt-BR');
   };
 
-  const horaBR = (iso) => new Date(iso).toLocaleTimeString('pt-BR',
-    { hour: '2-digit', minute: '2-digit', timeZone: 'America/Sao_Paulo' });
+  const horaBR = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
   const diasAte = (isoData) => {
     if (!isoData) return null;
@@ -152,7 +156,27 @@
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
   }
 
-  window.DB = { sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+  // categorias de serviço: nome, ícone e cor na agenda
+  const CATEGORIAS = {
+    sobrancelha: { nome: 'Sobrancelhas', icone: 'bi-eye', cor: '#B76E79' },
+    cilios:      { nome: 'Cílios', icone: 'bi-stars', cor: '#8E6C8A' },
+    unhas:       { nome: 'Unhas', icone: 'bi-brush', cor: '#D46A92' },
+    laser:       { nome: 'Laser', icone: 'bi-lightning-charge', cor: '#C07B5E' },
+    estetica:    { nome: 'Estética', icone: 'bi-flower1', cor: '#6B8F71' },
+    cabelo:      { nome: 'Cabelo', icone: 'bi-scissors', cor: '#9C6B53' },
+    maquiagem:   { nome: 'Maquiagem', icone: 'bi-palette', cor: '#C9A45C' },
+    outros:      { nome: 'Outros', icone: 'bi-heart', cor: '#7E8A97' },
+  };
+
+  const duracaoTxt = (min) => {
+    min = Number(min || 0);
+    const h = Math.floor(min / 60), m = min % 60;
+    return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`;
+  };
+
+  const VERSAO = '1.2.1';
+
+  window.DB = { VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };
 })();

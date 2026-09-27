@@ -31,7 +31,8 @@
     document.querySelector('meta[name=theme-color]').content = empresa.cor_principal;
     $('#nomeLateral').textContent = empresa.nome;
     $('#topoSub').textContent = empresa.nome;
-    if (empresa.logo_url) $('#logoLateral').src = empresa.logo_url;
+    $('#logoLateral').src = empresa.logo_url || empresa.foto_url || '/icons/icon-192.png';
+    $('#logoLateral').classList.toggle('redondo', !empresa.logo_url && !!empresa.foto_url);
     const nome = eu.tipo === 'super' ? 'DuoTech' : (empresa.profissional || eu.nome || '');
     $('#avatar').textContent = (nome || '?')[0].toUpperCase();
     if (empresa.foto_url && eu.tipo !== 'super') { $('#avatar').style.backgroundImage = `url('${empresa.foto_url}')`; $('#avatar').textContent = ''; }
@@ -51,7 +52,7 @@
     linkAgendamento: () => linkAgendamento(),
     recarregarEmpresa: () => carregarEmpresa(),
     salvarEmpresa: (campos) => salvarEmpresa(campos),
-    enviarImagem: (arq, prefixo) => enviarImagem(arq, prefixo),
+    enviarImagem: (arq, prefixo, opc) => enviarImagem(arq, prefixo, opc),
     recarregarPagina: () => ir(),
   };
   window.APP = APP;
@@ -103,7 +104,7 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia'].includes(nomePag))));
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
     const box = $('#pagina');
@@ -222,8 +223,9 @@
           <div class="card-db">
             <div class="card-titulo"><h3><i class="bi bi-link-45deg me-1" style="color:var(--rose)"></i> Seu link de agendamento</h3></div>
             <div class="link-studio"><code>${esc(linkAgendamento())}</code>
+              <a class="btn btn-ghost btn-sm" href="${esc(linkAgendamento())}" target="_blank" rel="noopener" title="Ver como a cliente vê"><i class="bi bi-eye"></i></a>
               <button class="btn btn-rose btn-sm" data-copiar-link><i class="bi bi-share me-1"></i>Enviar</button></div>
-            <p class="muted small mt-2 mb-0">Coloque na bio do Instagram e no status do WhatsApp. As clientes agendam sozinhas (liberado no Lote 3).</p>
+            <p class="muted small mt-2 mb-0">Coloque na bio do Instagram e no status do WhatsApp. As clientes escolhem o serviço e o horário livre sozinhas.</p>
           </div>
           ${passosIniciais()}
         </div>
@@ -234,9 +236,10 @@
 
   function passosIniciais() {
     const passos = [
-      { ok: !!empresa.logo_url, txt: 'Colocar sua logo e cores', href: '#config' },
+      { ok: !!(empresa.logo_url || empresa.foto_url), txt: 'Colocar sua logo, foto e cores', href: '#aparencia' },
       { ok: !!empresa.whatsapp, txt: 'Informar o WhatsApp do studio', href: '#config' },
       { ok: false, txt: 'Revisar serviços, preços e horários', href: '#servicos' },
+      { ok: false, txt: 'Ligar os avisos no celular', href: '#avisos' },
       { ok: false, txt: 'Colocar o link na bio do Instagram', href: '#', copiar: true },
     ];
     if (passos.slice(0, 2).every(p => p.ok)) return '';
@@ -291,8 +294,10 @@
     box.innerHTML = `<div class="row g-3">
       ${t('#servicos', 'bi-magic', 'Serviços', 'Preços e horários')}
       ${t('#relatorios', 'bi-bar-chart-line', 'Relatórios', 'Dia, semana e mês')}
-      ${t('#config', 'bi-sliders', 'Configurações', 'Dados, logo e cores')}
+      ${t('#aparencia', 'bi-palette', 'Personalizar', 'Logo, foto e cores')}
+      ${t('#config', 'bi-sliders', 'Configurações', 'Dados do studio')}
       ${t('#assinatura', 'bi-gem', 'Assinatura', 'Plano e pagamento')}
+      ${t('#avisos', 'bi-bell', 'Avisos', 'Celular tocar')}
       ${t('#perfil', 'bi-person', 'Minha conta', 'Senha de acesso')}
       <div class="col-6"><a href="${linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.')}" target="_blank" rel="noopener" class="card-db d-block text-decoration-none h-100" style="padding:1rem">
         <div class="kpi ok p-0 shadow-none" style="background:none"><div class="ic"><i class="bi bi-whatsapp"></i></div></div>
@@ -304,12 +309,6 @@
   // =================================================================
   //  CONFIGURAÇÕES
   // =================================================================
-  const PALETAS = [
-    ['#B76E79', '#C9A45C', 'Rosé e dourado'], ['#8E6C8A', '#D4AF7A', 'Lavanda'], ['#C07B5E', '#E0B48A', 'Terracota'],
-    ['#4A2530', '#C9A45C', 'Vinho'], ['#6B8F71', '#D8B26E', 'Sálvia'], ['#2F3E46', '#CBA35C', 'Grafite'],
-    ['#D46A92', '#F2C14E', 'Pink'], ['#9C6B53', '#E8C39E', 'Nude'],
-  ];
-
   function pagConfig(box) {
     const e = empresa;
     box.innerHTML = `
@@ -332,27 +331,12 @@
         </div>
 
         <div class="col-lg-5">
-          <div class="card-db">
-            <div class="card-titulo"><h3><i class="bi bi-palette me-1" style="color:var(--rose)"></i> Aparência</h3></div>
-            <div class="d-flex gap-3 align-items-center mb-3">
-              <div class="studio p-0 shadow-none" style="background:none"><div class="logo" id="prevLogo" style="width:72px;height:72px;border-radius:20px;${e.logo_url ? `background-image:url('${esc(e.logo_url)}')` : 'background:linear-gradient(135deg,var(--rose),var(--gold))'}">${e.logo_url ? '' : esc(e.nome[0] || '?')}</div></div>
-              <div class="flex-grow-1">
-                <label class="btn btn-soft btn-sm mb-1"><i class="bi bi-upload me-1"></i> Enviar logo<input type="file" id="cLogo" accept="image/*" hidden></label>
-                ${e.logo_url ? '<button class="btn btn-link btn-sm text-danger text-decoration-none d-block px-0" id="btnTirarLogo">Remover logo</button>' : ''}
-                <div class="muted small">Quadrada, de preferência (PNG ou JPG).</div>
-              </div>
-            </div>
-            <label class="form-label">Combinações prontas</label>
-            <div class="d-flex flex-wrap gap-2 mb-3" id="paletas">
-              ${PALETAS.map(([a, b, n]) => `<button type="button" class="btn btn-ghost btn-sm d-flex align-items-center gap-2" data-a="${a}" data-b="${b}" title="${n}">
-                <span class="cores-previa"><span style="background:${a};width:18px;height:18px;border-radius:6px"></span><span style="background:${b};width:18px;height:18px;border-radius:6px"></span></span>${n}</button>`).join('')}
-            </div>
-            <div class="row g-2">
-              <div class="col-6"><label class="form-label">Cor principal</label><input type="color" class="form-control form-control-color" id="cCor1" value="${esc(e.cor_principal)}"></div>
-              <div class="col-6"><label class="form-label">Cor de destaque</label><input type="color" class="form-control form-control-color" id="cCor2" value="${esc(e.cor_destaque)}"></div>
-            </div>
-            <div class="text-end mt-3"><button class="btn btn-rose" id="btnCores"><i class="bi bi-check2 me-1"></i> Salvar aparência</button></div>
-          </div>
+          <a class="card-db d-flex align-items-center gap-3 text-decoration-none" href="#aparencia">
+            <div class="det-ic" style="background:linear-gradient(135deg,var(--rose),var(--gold))"><i class="bi bi-palette"></i></div>
+            <div class="flex-grow-1"><div class="fw-600" style="color:var(--plum)">Personalizar</div>
+              <div class="muted small">Logo, sua foto e as cores do seu studio</div></div>
+            <i class="bi bi-chevron-right muted"></i>
+          </a>
 
           <div class="card-db">
             <div class="card-titulo"><h3><i class="bi bi-link-45deg me-1" style="color:var(--rose)"></i> Link de agendamento</h3></div>
@@ -375,30 +359,6 @@
       carregando(btn, false);
     };
 
-    // prévia ao vivo das cores
-    const previa = () => D.aplicarCores($('#cCor1').value, $('#cCor2').value);
-    $('#cCor1').oninput = previa; $('#cCor2').oninput = previa;
-    $('#paletas').onclick = (ev) => {
-      const b = ev.target.closest('button'); if (!b) return;
-      $('#cCor1').value = b.dataset.a; $('#cCor2').value = b.dataset.b; previa();
-    };
-    $('#btnCores').onclick = async () => {
-      const btn = $('#btnCores'); carregando(btn, true, 'Salvando...');
-      await salvarEmpresa({ cor_principal: $('#cCor1').value, cor_destaque: $('#cCor2').value });
-      carregando(btn, false);
-    };
-
-    $('#cLogo').onchange = async (ev) => {
-      const f = ev.target.files[0]; if (!f) return;
-      toast('Enviando logo...', 'info');
-      try {
-        const url = await enviarImagem(f, `logo`);
-        await salvarEmpresa({ logo_url: url });
-        ir();
-      } catch (e) { toast(erroPt(e), 'erro'); }
-    };
-    const tirar = $('#btnTirarLogo');
-    if (tirar) tirar.onclick = async () => { await salvarEmpresa({ logo_url: null }); ir(); };
   }
 
   async function salvarEmpresa(campos) {
@@ -409,16 +369,22 @@
     return true;
   }
 
-  // reduz a imagem para no máximo 800px e envia para o Storage (pasta do studio)
-  async function enviarImagem(arquivo, prefixo) {
+  // reduz a imagem (máx. 800px; ou recorta quadrada no centro) e envia para o Storage (pasta do studio)
+  async function enviarImagem(arquivo, prefixo, opc = {}) {
     const img = await new Promise((ok, erro) => {
       const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Imagem inválida.'));
       i.src = URL.createObjectURL(arquivo);
     });
-    const max = 800, esc_ = Math.min(1, max / Math.max(img.width, img.height));
     const cv = document.createElement('canvas');
-    cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
-    cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    if (opc.quadrado) {
+      const lado = Math.min(img.width, img.height), t = Math.min(opc.quadrado, lado);
+      cv.width = cv.height = t;
+      cv.getContext('2d').drawImage(img, (img.width - lado) / 2, (img.height - lado) / 2, lado, lado, 0, 0, t, t);
+    } else {
+      const max = opc.max || 800, esc_ = Math.min(1, max / Math.max(img.width, img.height));
+      cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+    }
     const blob = await new Promise(ok => cv.toBlob(ok, 'image/webp', 0.86));
     const caminho = `${empresa.id}/${prefixo}-${Date.now()}.webp`;
     const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/webp', upsert: true });
@@ -508,10 +474,40 @@
     };
   }
 
+  // =================================================================
+  //  TEMPO REAL: chegou agendamento pelo link → aviso na tela + atualiza
+  // =================================================================
+  function tempoReal() {
+    const tocar = () => {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [660, 880].forEach((f, i) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
+          g.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.18);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.25);
+          o.start(ctx.currentTime + i * 0.18); o.stop(ctx.currentTime + i * 0.18 + 0.26);
+        });
+      } catch (e) {}
+    };
+    sb.channel('agenda-' + empresa.id)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'agendamentos', filter: `empresa_id=eq.${empresa.id}` }, (p) => {
+        const n = p.new || {}, v = p.old || {};
+        if (p.eventType === 'INSERT' && n.origem === 'link') { toast('Novo agendamento pelo link! ✨', 'ok'); tocar(); }
+        else if (p.eventType === 'UPDATE' && n.status === 'cancelado' && n.cancelado_por === 'cliente' && v.status !== 'cancelado') { toast('Uma cliente cancelou pelo link.', 'info'); tocar(); }
+        else if (p.eventType === 'UPDATE' && n.aviso_pendente === 'remarcado') { toast('Uma cliente remarcou pelo link.', 'info'); tocar(); }
+        window.dispatchEvent(new CustomEvent('agenda-mudou'));
+        const pag = (location.hash || '#inicio').slice(1).split('?')[0];
+        if (pag === 'inicio' || pag === '') { clearTimeout(tempoReal.t); tempoReal.t = setTimeout(ir, 600); }
+      })
+      .subscribe();
+  }
+
   // ---------- início ----------
   $('#versao').textContent = D.VERSAO;
   $('#menuSuporte').href = linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.');
   if (!(await carregarEmpresa())) return;
   window.addEventListener('hashchange', ir);
+  tempoReal();
   ir();
 })();

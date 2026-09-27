@@ -74,14 +74,15 @@
 
     box.innerHTML = lista.map(e => {
       const ini = esc((e.nome || '?').trim()[0].toUpperCase());
-      const logo = e.logo_url
-        ? `style="background-image:url('${esc(e.logo_url)}')"`
+      const img = e.logo_url || e.foto_url;
+      const logo = img
+        ? `style="background-image:url('${esc(img)}');background-color:#fff;background-size:${e.logo_url ? 'contain' : 'cover'};background-repeat:no-repeat;${e.logo_url ? '' : 'border-radius:50%'}"`
         : `style="background:linear-gradient(135deg, ${esc(e.cor_principal)}, ${esc(e.cor_destaque)})"`;
       return `
       <div class="col-md-6 col-xl-4">
         <div class="studio">
           <div class="cab">
-            <div class="logo" ${logo}>${e.logo_url ? '' : ini}</div>
+            <div class="logo" ${logo}>${img ? '' : ini}</div>
             <div class="flex-grow-1 min-w-0">
               <div class="nome">${esc(e.nome)}</div>
               <div class="link">/${esc(e.slug)}</div>
