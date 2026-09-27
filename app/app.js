@@ -54,13 +54,16 @@
     salvarEmpresa: (campos) => salvarEmpresa(campos),
     enviarImagem: (arq, prefixo, opc) => enviarImagem(arq, prefixo, opc),
     recarregarPagina: () => ir(),
+    situacaoAcesso: () => situacaoAcesso(),
   };
   window.APP = APP;
 
   // mesma regra do banco (empresa_liberada)
   function situacaoAcesso() {
     const hoje = hojeISO();
+    const tol = 5;
     if (['bloqueada', 'cancelada'].includes(empresa.situacao)) return { liberada: false };
+    if (empresa.analise_ate && empresa.analise_ate >= hoje) return { liberada: true, analise: true, dias: diasAte(empresa.analise_ate) };
     if (empresa.situacao === 'teste') return { liberada: empresa.teste_ate >= hoje, dias: diasAte(empresa.teste_ate) };
     const venc = empresa.pago_ate || empresa.teste_ate;
     const d = diasAte(venc);
@@ -82,11 +85,7 @@
   // ---------- roteador ----------
   const PAGINAS = {
     inicio:     { titulo: 'Início', fn: pagInicio },
-    clientes:  { titulo: 'Clientes', fn: () => emBreve('bi-people', 'Clientes', 'Ficha da cliente com histórico, fotos de antes e depois e anamnese chega no Lote 6.') },
-    financeiro: { titulo: 'Financeiro', fn: () => emBreve('bi-wallet2', 'Financeiro', 'Entradas automáticas, despesas, contas a pagar e fechamento do dia chegam no Lote 6.') },
-    relatorios: { titulo: 'Relatórios', fn: () => emBreve('bi-bar-chart-line', 'Relatórios', 'Relatório diário, semanal e mensal, com gráficos e envio pelo WhatsApp, chega no Lote 6.') },
     config:     { titulo: 'Configurações', fn: pagConfig },
-    assinatura: { titulo: 'Minha assinatura', fn: pagAssinatura },
     perfil:     { titulo: 'Minha conta', fn: pagPerfil },
     mais:       { titulo: 'Mais', fn: pagMais },
   };
@@ -104,7 +103,7 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp'].includes(nomePag))));
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
     const box = $('#pagina');
@@ -122,6 +121,12 @@
     if (b) { ev.preventDefault(); toast(b.dataset.embreve, 'info'); }
   });
   $('#btnCopiarLinkTopo').onclick = copiarLink;
+
+  // ---------- menu lateral recolhível (computador) ----------
+  $$('.menu a').forEach(a => { if (!a.title) a.title = a.textContent.trim(); });
+  const recolher = (sim) => { document.body.classList.toggle('menu-recolhido', sim); try { localStorage.setItem('duo_menu', sim ? '1' : '0'); } catch (e) {} };
+  try { recolher(localStorage.getItem('duo_menu') === '1'); } catch (e) {}
+  $('#btnMenu').onclick = () => recolher(!document.body.classList.contains('menu-recolhido'));
 
   async function copiarLink() {
     const url = linkAgendamento();
@@ -156,15 +161,18 @@
 
     const s = situacaoAcesso();
     let faixa = '';
-    if (empresa.situacao === 'teste' && s.liberada) {
+    if (s.analise) {
+      faixa = `<div class="faixa"><i class="bi bi-hourglass-split ic"></i><div class="txt"><b>Pagamento em análise</b><br>
+        <span class="muted">Seu acesso está liberado enquanto a DuoTech confere. Obrigada! 💖</span></div></div>`;
+    } else if (empresa.situacao === 'teste' && s.liberada) {
       faixa = `<div class="faixa"><i class="bi bi-hourglass-split ic"></i>
-        <div class="txt"><b>${s.dias === 0 ? 'Seu teste grátis acaba hoje' : `Faltam ${s.dias} dia(s) do seu teste grátis`}</b><br>
-        <span class="muted">Assine para não perder o acesso.</span></div>
-        <a href="#assinatura" class="btn btn-gold btn-sm">Assinar</a></div>`;
+        <div class="txt"><b>${s.dias === 0 ? 'Seu teste grátis acaba hoje' : `Faltam ${s.dias} dia(s) do seu teste grátis`}</b> · plano ${esc(plano?.nome || '')}<br>
+        <span class="muted">Escolha o plano e pague pelo Pix para não perder o acesso.</span></div>
+        <a href="#assinatura" class="btn btn-gold btn-sm">Ver planos</a></div>`;
     } else if (s.tolerancia != null && s.liberada) {
       faixa = `<div class="faixa bad"><i class="bi bi-exclamation-triangle ic"></i>
         <div class="txt"><b>Mensalidade vencida</b><br><span class="muted">O acesso pausa em ${s.tolerancia} dia(s).</span></div>
-        <a href="#assinatura" class="btn btn-rose btn-sm">Pagar</a></div>`;
+        <a href="#assinatura" class="btn btn-rose btn-sm">Pagar com Pix</a></div>`;
     }
 
     const proximos = (r.proximos || []).map(a => `
@@ -178,11 +186,11 @@
         ${a.whatsapp ? `<a class="btn btn-wa btn-icon" href="${linkWa(a.whatsapp, `Oi, ${(a.cliente || '').split(' ')[0]}! Passando para confirmar seu horário de ${a.servico} ${dataCurta(a.inicio)} às ${horaBR(a.inicio)}. 💖`)}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>` : ''}
       </div>`).join('');
 
-    const aniv = (r.aniversariantes || []).map(c => `
+    const aniv = (r.aniversariantes || []).map((c, i) => `
       <div class="item">
         <div class="hora" style="color:var(--gold)"><i class="bi bi-cake2"></i></div>
-        <div class="corpo"><div class="t">${esc(c.nome)}</div><div class="s">Faz aniversário hoje</div></div>
-        ${c.whatsapp ? `<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(c.whatsapp, `Feliz aniversário, ${c.nome.split(' ')[0]}! 🎉 Que seu dia seja lindo. Um beijo do ${empresa.nome} 💖`)}"><i class="bi bi-whatsapp me-1"></i>Parabéns</a>` : ''}
+        <div class="corpo"><div class="t">${esc(c.nome)}</div><div class="s">Faz aniversário hoje 🎉</div></div>
+        ${c.whatsapp ? `<button class="btn btn-gold btn-sm" data-aniv="${i}"><i class="bi bi-gift me-1"></i>Parabéns + vale</button>` : ''}
       </div>`).join('');
 
     const lucro = Number(r.faturamento_mes) - Number(r.despesas_mes);
@@ -232,6 +240,15 @@
       </div>`;
 
     desenharGrafico(r.semana || []);
+    // parabéns personalizado com vale (tela de Clientes)
+    const { data: anivCli } = (r.aniversariantes || []).length
+      ? await sb.from('clientes').select('*').eq('empresa_id', empresa.id).in('whatsapp', r.aniversariantes.map(c => c.whatsapp).filter(Boolean))
+      : { data: [] };
+    $$('[data-aniv]').forEach(b => b.onclick = () => {
+      const a = r.aniversariantes[b.dataset.aniv];
+      const c = (anivCli || []).find(x => x.whatsapp === a.whatsapp);
+      if (c && window.CLIENTES) window.CLIENTES.parabens(c, () => ir());
+    });
   }
 
   function passosIniciais() {
@@ -287,23 +304,40 @@
   //  MAIS (celular)
   // =================================================================
   function pagMais(box) {
-    const t = (href, ic, txt, sub) => `
-      <div class="col-6"><a href="${href}" class="card-db d-block text-decoration-none h-100" style="padding:1rem">
-        <div class="kpi p-0 shadow-none" style="background:none"><div class="ic"><i class="bi ${ic}"></i></div></div>
-        <div class="fw-600" style="color:var(--plum)">${txt}</div><div class="muted small">${sub}</div></a></div>`;
-    box.innerHTML = `<div class="row g-3">
-      ${t('#servicos', 'bi-magic', 'Serviços', 'Preços e horários')}
-      ${t('#relatorios', 'bi-bar-chart-line', 'Relatórios', 'Dia, semana e mês')}
-      ${t('#aparencia', 'bi-palette', 'Personalizar', 'Logo, foto e cores')}
-      ${t('#config', 'bi-sliders', 'Configurações', 'Dados do studio')}
-      ${t('#assinatura', 'bi-gem', 'Assinatura', 'Plano e pagamento')}
-      ${t('#avisos', 'bi-bell', 'Avisos', 'Celular tocar')}
-      ${t('#perfil', 'bi-person', 'Minha conta', 'Senha de acesso')}
-      <div class="col-6"><a href="${linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.')}" target="_blank" rel="noopener" class="card-db d-block text-decoration-none h-100" style="padding:1rem">
-        <div class="kpi ok p-0 shadow-none" style="background:none"><div class="ic"><i class="bi bi-whatsapp"></i></div></div>
-        <div class="fw-600" style="color:var(--plum)">Suporte</div><div class="muted small">Falar com a DuoTech</div></a></div>
-    </div>
-    <button class="btn btn-ghost w-100 mt-3" data-sair><i class="bi bi-box-arrow-left me-1"></i> Sair</button>`;
+    const linha = (href, ic, cor, txt, sub, extra = '') => `
+      <a class="mais-linha" href="${href}" ${extra}>
+        <span class="mais-ic" style="background:${cor}"><i class="bi ${ic}"></i></span>
+        <span class="mais-txt"><b>${txt}</b><small>${sub}</small></span>
+        <i class="bi bi-chevron-right mais-seta"></i>
+      </a>`;
+    const nome = eu.tipo === 'super' ? 'DuoTech' : (empresa.profissional || eu.nome || '');
+    const foto = empresa.foto_url || empresa.logo_url;
+    box.innerHTML = `
+      <div class="mais-perfil">
+        <div class="mais-avatar" style="${foto ? `background-image:url('${esc(foto)}')` : ''}">${foto ? '' : esc((nome || '?')[0].toUpperCase())}</div>
+        <div class="flex-grow-1 min-w-0"><div class="fw-600" style="color:var(--plum)">${esc(nome)}</div>
+          <div class="muted small text-truncate">${esc(empresa.nome)} · plano ${esc(plano?.nome || '')}</div></div>
+        <a class="btn btn-soft btn-sm" href="#perfil">Conta</a>
+      </div>
+      <div class="mais-grupo-t">Gestão</div>
+      <div class="mais-grupo">
+        ${linha('#servicos', 'bi-magic', '#B76E79', 'Serviços e horários', 'Preços, duração, dias de trabalho e folgas')}
+        ${linha('#fidelidade', 'bi-trophy', '#C9A45C', 'Clube fidelidade', 'Pontos, prêmios e ranking das clientes')}
+        ${linha('#relatorios', 'bi-bar-chart-line', '#6B8F71', 'Relatórios', 'Dia, semana e mês')}
+        ${linha('#whatsapp', 'bi-whatsapp', '#25D366', 'WhatsApp', 'Lembretes, parabéns e retorno')}
+      </div>
+      <div class="mais-grupo-t">Studio</div>
+      <div class="mais-grupo">
+        ${linha('#aparencia', 'bi-palette', '#8E6C8A', 'Personalizar', 'Logo, foto e cores')}
+        ${linha('#avisos', 'bi-bell', '#D9922E', 'Avisos no celular', 'Tocar a cada agendamento')}
+        ${linha('#config', 'bi-sliders', '#7E8A97', 'Configurações', 'Dados do studio e link')}
+        ${linha('#assinatura', 'bi-gem', '#4A2530', 'Minha assinatura', 'Plano e pagamento')}
+      </div>
+      <div class="mais-grupo">
+        ${linha(linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.'), 'bi-headset', '#3E6E8E', 'Suporte DuoTech', 'Falar no WhatsApp', 'target="_blank" rel="noopener"')}
+        <a class="mais-linha" href="#" data-sair><span class="mais-ic" style="background:#C2475A"><i class="bi bi-box-arrow-left"></i></span>
+          <span class="mais-txt"><b>Sair</b><small>Encerrar sessão neste aparelho</small></span></a>
+      </div>`;
   }
 
   // =================================================================
@@ -390,57 +424,6 @@
     const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/webp', upsert: true });
     if (error) throw error;
     return sb.storage.from('fotos').getPublicUrl(caminho).data.publicUrl;
-  }
-
-  // =================================================================
-  //  MINHA ASSINATURA
-  // =================================================================
-  async function pagAssinatura(box) {
-    const { data: planos } = await sb.from('planos').select('*').eq('ativo', true).order('ordem');
-    const s = situacaoAcesso();
-    const NOME_SIT = { teste: 'Teste grátis', ativa: 'Ativa', atrasada: 'Atrasada', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
-    let venc = '';
-    if (empresa.situacao === 'teste') venc = `Teste grátis até <b>${dataBR(empresa.teste_ate)}</b>`;
-    else if (empresa.pago_ate) venc = `Pago até <b>${dataBR(empresa.pago_ate)}</b>`;
-
-    const RECURSOS = {
-      agenda: 'Agenda completa', link: 'Link de agendamento', whatsapp: 'WhatsApp automático',
-      clientes: 'Ficha de clientes', financeiro: 'Financeiro', relatorio_diario: 'Relatório diário',
-      relatorio_semanal: 'Relatório semanal', relatorio_mensal: 'Relatório mensal', anti_falta: 'Sinal anti-falta',
-      retorno: 'Lembrete de retorno', pacotes: 'Pacotes de sessões', anamnese: 'Ficha de anamnese',
-      fidelidade: 'Cartão fidelidade', lista_espera: 'Lista de espera', estoque: 'Estoque',
-    };
-
-    const cardPlano = (p) => {
-      const atual = p.id === empresa.plano_id;
-      const msg = `Olá! Quero ${atual ? 'pagar' : 'mudar para'} o plano ${p.nome} (${moeda(p.preco)}/mês) do studio ${empresa.nome}.`;
-      return `<div class="col-md-6"><div class="card-db h-100 d-flex flex-column" style="${atual ? 'outline:2px solid var(--rose)' : ''}">
-        <div class="d-flex justify-content-between align-items-start">
-          <div><div class="selo ${p.id} mb-2">${p.id === 'pro' ? '<i class="bi bi-stars"></i> ' : ''}${esc(p.nome)}</div>
-          <div class="h3 mb-0" style="color:var(--plum)">${moeda(p.preco)}<span class="muted fs-6 fw-normal">/mês</span></div>
-          ${p.preco_anual ? `<div class="muted small">ou ${moeda(p.preco_anual)} por ano</div>` : ''}</div>
-          ${atual ? '<span class="selo ativa">Seu plano</span>' : ''}
-        </div>
-        <ul class="list-unstyled small my-3">${Object.keys(p.recursos || {}).map(k => `<li class="mb-1"><i class="bi bi-check2 me-1" style="color:var(--ok)"></i>${RECURSOS[k] || k}</li>`).join('')}</ul>
-        <a class="btn ${atual ? 'btn-rose' : 'btn-soft'} mt-auto" target="_blank" rel="noopener" href="${linkWa(C.SUPORTE_WHATSAPP, msg)}">
-          <i class="bi bi-whatsapp me-1"></i>${atual ? 'Pagar este plano' : 'Quero este plano'}</a>
-      </div></div>`;
-    };
-
-    box.innerHTML = `
-      <div class="card-db mb-3">
-        <div class="d-flex flex-wrap gap-3 align-items-center">
-          <div class="kpi gold p-0 shadow-none" style="background:none"><div class="ic mb-0"><i class="bi bi-gem"></i></div></div>
-          <div class="flex-grow-1">
-            <div class="fw-600" style="color:var(--plum)">Plano ${esc(plano?.nome || '')} · <span class="selo ${empresa.situacao}">${NOME_SIT[empresa.situacao]}</span></div>
-            <div class="muted small">${venc}${!s.liberada ? ' · <b class="text-danger">acesso pausado</b>' : ''}</div>
-          </div>
-        </div>
-      </div>
-      <div class="faixa"><i class="bi bi-info-circle ic"></i><div class="txt">
-        O pagamento automático por <b>Pix, boleto ou cartão</b> direto aqui no painel está chegando.
-        Por enquanto, toque no plano e combine o pagamento com a DuoTech pelo WhatsApp.</div></div>
-      <div class="row g-3">${(planos || []).map(cardPlano).join('')}</div>`;
   }
 
   // =================================================================

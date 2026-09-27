@@ -62,9 +62,17 @@
     $('#fabNovo').onclick = () => abrirNovo({ inicio: proximoHorario() });
 
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
-    if (q.get('novo')) { history.replaceState(null, '', '#agenda'); abrirNovo({ inicio: proximoHorario() }); }
+    if (q.get('novo')) {
+      history.replaceState(null, '', '#agenda');
+      let cli = null; try { cli = JSON.parse(sessionStorage.getItem('duo_agendar_cliente') || 'null'); sessionStorage.removeItem('duo_agendar_cliente'); } catch (e) {}
+      abrirNovo({ inicio: proximoHorario(), cliente: cli });
+    }
 
-    return () => { if (cal) { cal.destroy(); cal = null; } };   // ao sair da página
+    // chegou agendamento/cancelamento pelo link → atualiza sozinho
+    const atualizar = () => cal && cal.refetchEvents();
+    window.addEventListener('agenda-mudou', atualizar);
+
+    return () => { window.removeEventListener('agenda-mudou', atualizar); if (cal) { cal.destroy(); cal = null; } };   // ao sair da página
   }
 
   // ---------------------------------------------------------------
@@ -110,7 +118,14 @@
       eventContent: desenharEvento,
       select: (info) => { cal.unselect(); abrirNovo({ inicio: info.start, fim: info.view.type.startsWith('timeGrid') ? info.end : null }); },
       dateClick: (info) => { if (info.view.type === 'dayGridMonth') { cal.changeView('timeGridDay', info.date); } },
-      eventClick: (info) => { if (info.event.extendedProps.tipo === 'ag') abrirDetalhe(info.event.id); },
+      eventClick: async (info) => {
+        if (info.event.extendedProps.tipo === 'ag') return abrirDetalhe(info.event.id);
+        if (info.event.id.startsWith('bt') && confirm(`Liberar este horário? (${info.event.title.replace('🔒 ', '')})`)) {
+          const { error } = await sb.from('bloqueios').delete().eq('id', info.event.id.slice(2));
+          if (error) return toast(erroPt(error), 'erro');
+          toast('Horário liberado.', 'ok'); cal.refetchEvents();
+        }
+      },
       eventDrop: remarcarArrastando,
       eventResize: remarcarArrastando,
       eventAllow: (_, ev) => ev.extendedProps.tipo === 'ag' && ['agendado', 'confirmado'].includes(ev.extendedProps.status),
@@ -247,6 +262,15 @@
           <div class="modal-header"><h5 class="modal-title" id="agTitulo">Novo agendamento</h5>
             <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
           <div class="modal-body">
+            <div class="abas" id="agModo"><button type="button" data-m="cliente"><i class="bi bi-person me-1"></i>Cliente</button>
+              <button type="button" data-m="eu"><i class="bi bi-lock me-1"></i>Reservar para mim</button></div>
+            <div class="so-eu d-none mb-2">
+              <label class="form-label">Motivo (só você vê)</label>
+              <div class="filtros flex-wrap mb-2" id="agMotRap">${['Pessoal', 'Almoço', 'Curso', 'Compromisso', 'Encaixe guardado'].map(m => `<button type="button">${m}</button>`).join('')}</div>
+              <input class="form-control" id="agMotivo" maxlength="60" placeholder="Ex.: Pessoal">
+              <div class="muted small mt-1">Ninguém consegue agendar nesse horário, nem pelo link.</div>
+            </div>
+            <div class="so-cliente">
             <label class="form-label">Cliente</label>
             <div id="agCliEscolhida" class="cli-escolhida d-none"></div>
             <div id="agCliBuscaBox" class="position-relative">
@@ -257,10 +281,13 @@
             <div id="agCliNova" class="row g-2 mt-1 d-none">
               <div class="col-7"><input class="form-control" id="agNovaNome" placeholder="Nome da cliente"></div>
               <div class="col-5"><input class="form-control" id="agNovaWa" inputmode="tel" placeholder="WhatsApp"></div>
+              <div class="col-12"><div class="input-group"><span class="input-group-text">🎂</span><input class="form-control" id="agNovaNasc" type="date" title="Aniversário (opcional)"></div>
+                <div class="muted small">Aniversário (opcional) — para mandar parabéns com presente</div></div>
+            </div>
             </div>
 
             <div class="row g-3 mt-1">
-              <div class="col-12"><label class="form-label">Serviço</label>
+              <div class="col-12 so-cliente"><label class="form-label">Serviço</label>
                 <select class="form-select" id="agServ">
                   <option value="">Escolha…</option>
                   ${Object.entries(grupos).map(([k, lista]) => `<optgroup label="${CATEGORIAS[k]?.nome || k}">${lista.map(s =>
@@ -272,10 +299,10 @@
               <div class="col-6"><label class="form-label">Dia</label><input class="form-control" type="date" id="agData" required></div>
               <div class="col-6"><label class="form-label">Horário</label><input class="form-control" type="time" id="agHora" step="${iv * 60}" required></div>
               <div class="col-6"><label class="form-label">Duração (min)</label><input class="form-control" type="number" id="agDur" min="5" max="600" step="5" required></div>
-              <div class="col-6"><label class="form-label">Valor (R$)</label><input class="form-control" type="number" id="agPreco" min="0" step="0.01" inputmode="decimal"></div>
+              <div class="col-6 so-cliente"><label class="form-label">Valor (R$)</label><input class="form-control" type="number" id="agPreco" min="0" step="0.01" inputmode="decimal"></div>
               <div class="col-12"><div id="agAvisos"></div></div>
-              <div class="col-12"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
-              <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="agAvisar" checked>
+              <div class="col-12 so-cliente"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
+              <div class="col-12 so-cliente"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="agAvisar" checked>
                 <label class="form-check-label" for="agAvisar">Enviar confirmação no WhatsApp da cliente</label></div></div>
             </div>
           </div>
@@ -288,7 +315,16 @@
     </div>`);
   }
 
-  let agEditando = null, agCliente = null, buscaTimer = null;
+  let agEditando = null, agCliente = null, buscaTimer = null, modo = 'cliente';
+
+  function mudarModo(m) {
+    modo = m;
+    $$('#agModo button').forEach(b => b.classList.toggle('ativo', b.dataset.m === m));
+    $$('#mAg .so-cliente').forEach(x => x.classList.toggle('d-none', m !== 'cliente'));
+    $$('#mAg .so-eu').forEach(x => x.classList.toggle('d-none', m !== 'eu'));
+    $('#agSalvar').innerHTML = m === 'eu' ? '<i class="bi bi-lock me-1"></i> Reservar' : agEditando ? '<i class="bi bi-check2 me-1"></i> Salvar' : '<i class="bi bi-calendar-check me-1"></i> Agendar';
+    $('#agTitulo').textContent = m === 'eu' ? 'Reservar horário para mim' : agEditando ? 'Remarcar / editar' : 'Novo agendamento';
+  }
 
   function abrirNovo({ inicio, fim, ag, cliente } = {}) {
     modalAg();
@@ -308,7 +344,10 @@
     $('#agObs').value = ag?.observacoes || '';
     $('#agAvisar').checked = !ag;
     $('#agAvisar').closest('.form-check').querySelector('label').textContent = ag ? 'Avisar a cliente no WhatsApp' : 'Enviar confirmação no WhatsApp da cliente';
-    $('#agNovaNome').value = ''; $('#agNovaWa').value = '';
+    $('#agNovaNome').value = ''; $('#agNovaWa').value = ''; $('#agNovaNasc').value = ''; $('#agMotivo').value = '';
+    $('#agModo').classList.toggle('d-none', !!ag);
+    $('#agModo').onclick = (e) => { const b = e.target.closest('button'); if (b) mudarModo(b.dataset.m); };
+    $('#agMotRap').onclick = (e) => { const b = e.target.closest('button'); if (b) $('#agMotivo').value = b.textContent; };
     $('#agCliBusca').value = '';
     $('#agCliRes').innerHTML = '';
     mostrarCliente();
@@ -325,6 +364,7 @@
     $('#agCliBusca').onfocus = () => { if (!$('#agCliBusca').value) buscarCliente(); };
 
     $('#fAg').onsubmit = salvarAg;
+    mudarModo('cliente');
     bootstrap.Modal.getOrCreateInstance('#mAg').show();
     checar();
     if (!ag && !agCliente) setTimeout(() => $('#agCliBusca').focus(), 350);
@@ -363,6 +403,20 @@
     });
   }
 
+  async function reservarParaMim(btn) {
+    const [ini, fim] = lerHorario();
+    if (isNaN(ini) || !(fim > ini)) return toast('Confira o dia, o horário e a duração.', 'erro');
+    const lista = await checar();
+    if (lista.some(a => a.tipo === 'erro')) return toast('Já tem cliente nesse horário.', 'erro');
+    carregando(btn, true, 'Reservando...');
+    const { error } = await sb.from('bloqueios').insert({ empresa_id: APP.empresa.id, inicio: ini.toISOString(), fim: fim.toISOString(), motivo: $('#agMotivo').value.trim() || 'Reservado' });
+    carregando(btn, false);
+    if (error) return toast(erroPt(error), 'erro');
+    bootstrap.Modal.getInstance('#mAg').hide();
+    toast('Horário reservado para você 🔒', 'ok');
+    if (cal) cal.refetchEvents();
+  }
+
   function lerHorario() {
     const ini = new Date(`${$('#agData').value}T${$('#agHora').value}`);
     const fim = new Date(ini.getTime() + Number($('#agDur').value || 0) * 60000);
@@ -381,6 +435,7 @@
   async function salvarAg(ev) {
     ev.preventDefault();
     const btn = $('#agSalvar');
+    if (modo === 'eu') return reservarParaMim(btn);
     if (!agCliente) return toast('Escolha ou cadastre a cliente.', 'erro');
     const servId = $('#agServ').value;
     const serv = servicos.find(s => s.id === servId);
@@ -403,7 +458,7 @@
         if (wa) ({ data: existente } = await sb.from('clientes').select('id, nome, whatsapp').eq('empresa_id', APP.empresa.id).eq('whatsapp', wa).maybeSingle());
         if (existente) cli = existente;
         else {
-          const { data, error } = await sb.from('clientes').insert({ empresa_id: APP.empresa.id, nome, whatsapp: wa || null, origem: 'balcao' })
+          const { data, error } = await sb.from('clientes').insert({ empresa_id: APP.empresa.id, nome, whatsapp: wa || null, origem: 'balcao', nascimento: $('#agNovaNasc').value || null })
             .select('id, nome, whatsapp').single();
           if (error) throw error;
           cli = data;
@@ -544,6 +599,7 @@
             <div class="col-6"><label class="form-label">Valor do serviço</label><input class="form-control" type="number" id="detPreco" min="0" step="0.01" value="${Number(a.preco).toFixed(2)}"></div>
             <div class="col-6"><label class="form-label">Desconto</label><input class="form-control" type="number" id="detDesc" min="0" step="0.01" value="${Number(a.desconto || 0).toFixed(2)}"></div>
           </div>
+          <div id="detVales" class="mt-2"></div>
           <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="detPago" checked><label class="form-check-label" for="detPago">Já recebi</label></div>
           <div class="d-flex justify-content-between align-items-center mt-3">
             <div>Total: <b id="detTotal" style="color:var(--plum);font-size:1.15rem">${moeda(valor)}</b></div>
@@ -557,6 +613,8 @@
       <div class="modal-footer justify-content-between">
         <div class="d-flex gap-1">
           ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="editar"><i class="bi bi-pencil me-1"></i>Remarcar/editar</button>' : ''}
+          ${a.cliente_id ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="ficha"><i class="bi bi-person-vcard me-1"></i>Ficha</button>' : ''}
+          ${a.cliente_id ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="senha" title="Senha da cliente no link de agendamento"><i class="bi bi-key me-1"></i>Senha do link</button>' : ''}
         </div>
         <div class="d-flex gap-1">
           ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none text-warning" data-acao="faltou">Faltou</button><button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelado">Cancelar</button>'
@@ -565,16 +623,48 @@
       </div>`;
 
     const m = bootstrap.Modal.getOrCreateInstance('#mDet');
-    let forma = a.forma_pagamento || 'pix';
+    let forma = a.forma_pagamento || 'pix', valeUsado = null;
     const marcarForma = () => $$('#detFormas button').forEach(x => x.classList.toggle('ativo', x.dataset.f === forma));
     const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t); };
 
     $$('#detConteudo [data-acao]').forEach(btn => btn.onclick = async () => {
       const acao = btn.dataset.acao;
       if (acao === 'editar') { m.hide(); return abrirNovo({ ag: a }); }
+      if (acao === 'senha') {
+        if (!confirm(`Gerar uma senha nova para ${cli.nome || 'a cliente'} entrar no seu link de agendamento?`)) return;
+        const { data: senha, error } = await sb.rpc('studio_senha_cliente', { p_cliente: a.cliente_id });
+        if (error) return toast(erroPt(error), 'erro');
+        const msg = `Oi, ${pn(cli.nome)}! Sua senha nova para agendar no ${APP.empresa.nome} é: *${senha}*\n\nEntre em ${APP.linkAgendamento()} com seu WhatsApp e essa senha. Depois, se quiser, troque em "Minha conta". 💖`;
+        if (cli.whatsapp) window.open(linkWa(cli.whatsapp, msg), '_blank');
+        else alert('Senha nova: ' + senha);
+        return;
+      }
+      if (acao === 'ficha') { m.hide(); return window.CLIENTES && window.CLIENTES.abrirFicha(a.cliente_id); }
       if (acao === 'concluir') {
         $('#detConcluir').classList.remove('d-none'); $('#detAcoes').classList.add('d-none');
-        marcarForma(); return;
+        marcarForma();
+        if (a.cliente_id) {   // vales ativos da cliente
+          const { data: vs } = await sb.from('vales').select('*').eq('cliente_id', a.cliente_id).eq('status', 'ativo');
+          const validos = (vs || []).filter(v => !v.validade || v.validade >= D.hojeISO());
+          if (validos.length) {
+            $('#detVales').innerHTML = `<div class="small fw-600 mb-1" style="color:var(--plum)">🎁 ${pn(cli.nome)} tem vale-presente:</div>` +
+              validos.map(v => `<button type="button" class="vale-card w-100 text-start mb-1" data-vale="${v.id}" style="padding:.5rem .7rem">
+                <i class="bi bi-circle"></i><div class="flex-grow-1"><b>${esc(v.titulo)}</b><div class="small muted">código <span class="cod">${esc(v.codigo)}</span></div></div></button>`).join('');
+            $$('#detVales [data-vale]').forEach(b => b.onclick = () => {
+              const v = validos.find(x => x.id === b.dataset.vale);
+              const on = valeUsado !== v.id;
+              $$('#detVales [data-vale] i').forEach(i => i.className = 'bi bi-circle');
+              valeUsado = on ? v.id : null;
+              if (on) b.querySelector('i').className = 'bi bi-check-circle-fill';
+              const preco = Number($('#detPreco').value || 0);
+              const extra = !on ? 0 : v.tipo === 'valor' ? Number(v.valor || 0) : v.tipo === 'percentual' ? Math.round(preco * Number(v.valor || 0)) / 100 : 0;
+              $('#detDesc').value = Math.min(preco, Number(a.desconto || 0) + extra).toFixed(2);
+              if (on && v.tipo === 'servico') { $('#detDesc').value = preco.toFixed(2); }
+              total();
+            });
+          }
+        }
+        return;
       }
       if (acao === 'excluir') {
         if (!confirm('Excluir este atendimento de vez? (Isso também tira a entrada do financeiro.)')) return;
@@ -596,6 +686,7 @@
       if (forma === 'cortesia') { $('#detDesc').value = $('#detPreco').value; total(); } });
     ['detPreco', 'detDesc'].forEach(i => $('#' + i).oninput = total);
     $('#detConfirmarConc').onclick = async () => {
+      if (valeUsado) await sb.from('vales').update({ status: 'usado', usado_em: new Date().toISOString(), agendamento_id: a.id }).eq('id', valeUsado);
       await mudar(a.id, {
         status: 'concluido', forma_pagamento: forma, pago: $('#detPago').checked,
         preco: Number($('#detPreco').value || 0), desconto: Math.min(Number($('#detDesc').value || 0), Number($('#detPreco').value || 0)),

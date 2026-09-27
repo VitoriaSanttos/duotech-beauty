@@ -174,9 +174,24 @@
     return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`;
   };
 
-  const VERSAO = '1.2.1';
+  // modelos de mensagem (iguais aos do banco); o studio pode editar em WhatsApp → Modelos
+  const MODELOS = {
+    confirmacao: 'Oi, {nome}! ✨ Seu horário está confirmado:\n\n💅 *{servico}*\n📅 {dia}, às {hora}\n\nQualquer imprevisto, me avise por aqui. Até lá! 💖\n_{studio}_',
+    lembrete: 'Oi, {nome}! Passando para lembrar do seu horário de *{servico}* amanhã ({data}) às {hora}. Posso confirmar? É só me responder aqui 😊',
+    lembrete_dia: 'Oi, {nome}! Te espero hoje às {hora} para o seu *{servico}* 💖',
+    pos: 'Oi, {nome}! Obrigada pela visita hoje 💖 Espero que tenha amado o resultado! Se puder, me marca no Instagram {instagram} ✨',
+    aniversario: 'Feliz aniversário, {nome}! 🎉🎂 Que seu novo ciclo seja lindo e cheio de coisas boas. Obrigada por fazer parte do {studio} 💖{vale}',
+    retorno: 'Oi, {nome}! Já está na hora de renovar seu *{servico}* ✨ Quer que eu reserve um horário? Agende aqui: {link}',
+  };
+  const textoVale = (v) => v ? `\n\n🎁 Seu presente: *${v.titulo}*${v.validade ? ` (válido até ${v.validade.split('-').reverse().slice(0, 2).join('/')})` : ''}\nCódigo: *${v.codigo}* — é só mostrar no atendimento 💕` : '';
+  const idade = (nasc) => { if (!nasc) return null; const n = new Date(nasc + 'T12:00:00'), h = new Date();
+    let i = h.getFullYear() - n.getFullYear(); if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) i--; return i; };
+  const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
+  const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
-  window.DB = { VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+  const VERSAO = '1.3.0 (Lote 4)';
+
+  window.DB = { MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };
 })();

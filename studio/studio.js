@@ -374,6 +374,28 @@
     setTimeout(() => URL.revokeObjectURL(url), 2000);
   }
 
+  // pontos, próximo prêmio e vales da cliente
+  function clubeHtml(r) {
+    const vales = r.vales || [];
+    if (!r.pontos_ativo && !vales.length) return '';
+    const rec = r.recompensas || [];
+    const prox = rec.find(x => x.pontos > r.pontos);
+    const pode = rec.filter(x => x.pontos <= r.pontos);
+    return `<div class="card-db clube">
+      ${r.pontos_ativo ? `<div class="d-flex align-items-center gap-3">
+        <div class="clube-pts"><i class="bi bi-star-fill"></i><b>${r.pontos}</b><small>pontos</small></div>
+        <div class="flex-grow-1 small">
+          ${pode.length ? `<b style="color:var(--plum)">Você já pode trocar por:</b> ${pode.map(x => esc(x.nome)).join(', ')} 🎉<br><span class="muted">Peça no seu próximo atendimento.</span>`
+            : prox ? `Faltam <b>${prox.pontos - r.pontos} pontos</b> para <b>${esc(prox.nome)}</b>
+              <div class="barra-h"><span style="width:${Math.min(100, r.pontos / prox.pontos * 100)}%"></span></div>` : 'Cada atendimento vale pontos no clube 💖'}
+        </div></div>
+        ${rec.length ? `<details class="mt-2"><summary class="small" style="color:var(--rose)">Ver prêmios do clube</summary>
+          <div class="small mt-2">${rec.map(x => `<div class="d-flex justify-content-between py-1"><span>${esc(x.nome)}</span><b>${x.pontos} pts</b></div>`).join('')}</div></details>` : ''}` : ''}
+      ${vales.map(v => `<div class="vale-card mt-2"><i class="bi bi-gift fs-3" style="color:var(--gold)"></i><div class="flex-grow-1">
+        <b style="color:var(--plum)">${esc(v.titulo)}</b><div class="small muted">Código <span class="cod">${esc(v.codigo)}</span>${v.validade ? ` · até ${new Date(v.validade + 'T12:00:00').toLocaleDateString('pt-BR')}` : ''}</div></div></div>`).join('')}
+    </div>`;
+  }
+
   // =================================================================
   //  MINHA CONTA
   // =================================================================
@@ -400,6 +422,7 @@
         <h2 class="titulo-etapa m-0 flex-grow-1">Olá, ${esc(pn(r.nome))}! 💖</h2>
         <a class="btn btn-rose btn-sm" href="#" id="novoAg"><i class="bi bi-plus-lg me-1"></i>Agendar</a>
       </div>
+      ${clubeHtml(r)}
       <div class="card-db">
         <div class="card-titulo"><h3><i class="bi bi-calendar-heart me-1" style="color:var(--rose)"></i> Próximos horários</h3></div>
         <div class="lista">${(r.proximos || []).map(a => `

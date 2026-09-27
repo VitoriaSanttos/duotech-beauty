@@ -24,20 +24,22 @@
       <div><div class="nome">DuoTech</div><div class="sub">Painel da plataforma</div></div>
     </div>
     <ul class="menu">
-      <li><a href="#" class="ativo"><i class="bi bi-shop"></i> Studios</a></li>
-      <li><a href="#" data-novo><i class="bi bi-plus-circle"></i> Novo studio</a></li>
-      <li><a href="#" data-embreve="Faturamento DuoTech (cobranças do Asaas) chega no Lote 5."><i class="bi bi-cash-coin"></i> Faturamento</a></li>
+      <li><a href="#studios" data-view="studios"><i class="bi bi-shop"></i><span>Studios</span></a></li>
+      <li><a href="#" data-novo><i class="bi bi-plus-circle"></i><span>Novo studio</span></a></li>
+      <li><a href="#pagamentos" data-view="pagamentos"><i class="bi bi-cash-coin"></i><span>Pagamentos</span> <span class="badge rounded-pill text-bg-warning ms-auto d-none" id="bPend"></span></a></li>
+      <li><a href="#pix" data-view="pix"><i class="bi bi-qr-code"></i><span>Meu Pix e planos</span></a></li>
       <li class="sep">Conta</li>
-      <li><a href="#" data-sair><i class="bi bi-box-arrow-left"></i> Sair</a></li>
+      <li><a href="#" data-sair><i class="bi bi-box-arrow-left"></i><span>Sair</span></a></li>
     </ul>
     <div class="rodape">DuoTech Sistemas · <span id="versao"></span></div>
   </aside>
 
   <div class="conteudo">
     <header class="topo">
+      <button class="btn btn-ghost btn-icon so-pc" id="btnMenu" title="Esconder/mostrar menu"><i class="bi bi-layout-sidebar"></i></button>
       <div>
         <div class="muted small">DuoTech Sistemas</div>
-        <h1>Studios</h1>
+        <h1 id="tituloView">Studios</h1>
       </div>
       <div class="espaco"></div>
       <button class="btn btn-rose d-none d-sm-inline-flex" data-novo><i class="bi bi-plus-lg me-1"></i> Novo studio</button>
@@ -45,6 +47,7 @@
     </header>
 
     <main class="pagina">
+     <section id="vStudios">
       <!-- números -->
       <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3"><div class="kpi ok"><div class="ic"><i class="bi bi-patch-check"></i></div>
@@ -76,15 +79,19 @@
         <div class="col-md-6 col-xl-4"><div class="esqueleto" style="height:190px"></div></div>
         <div class="col-md-6 col-xl-4"><div class="esqueleto" style="height:190px"></div></div>
       </div>
+     </section>
+     <section id="vPagamentos" class="d-none"></section>
+     <section id="vPix" class="d-none"></section>
     </main>
   </div>
 </div>
 
 <!-- barra inferior (celular) -->
 <nav class="barra-inferior">
-  <a href="#" class="ativo"><i class="bi bi-shop"></i>Studios</a>
+  <a href="#studios" data-view="studios"><i class="bi bi-shop"></i>Studios</a>
   <a href="#" data-novo><i class="bi bi-plus-circle"></i>Novo</a>
-  <a href="#" data-embreve="Faturamento DuoTech (cobranças do Asaas) chega no Lote 5."><i class="bi bi-cash-coin"></i>Faturamento</a>
+  <a href="#pagamentos" data-view="pagamentos"><i class="bi bi-cash-coin"></i>Pagamentos</a>
+  <a href="#pix" data-view="pix"><i class="bi bi-qr-code"></i>Pix</a>
   <a href="#" data-sair><i class="bi bi-box-arrow-left"></i>Sair</a>
 </nav>
 
@@ -252,6 +259,8 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="/js/pix.js"></script>
 <script src="/js/config.js"></script>
 <script src="/js/base.js"></script>
 <script src="/super/super.js"></script>
