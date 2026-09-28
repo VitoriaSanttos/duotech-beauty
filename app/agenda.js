@@ -754,21 +754,62 @@
       $('#detPresOk').disabled = true; $('#detPresCod').disabled = true;
     };
     $('#detConfirmarConc').onclick = async () => {
-      if (clubeUsado) {
-        const { data: r, error: er } = await sb.rpc('clube_usar', { p_agendamento: a.id });
-        if (er || (r && r.erro)) return toast(er ? erroPt(er) : r.erro, 'erro');
-      }
-      if (presenteUsado) {
-        const { data: r, error: er } = await sb.rpc('usar_presente', { p_codigo: presenteUsado, p_agendamento: a.id });
-        if (er || (r && r.erro)) return toast(er ? erroPt(er) : r.erro, 'erro');
-      }
-      if (valeUsado) await sb.from('vales').update({ status: 'usado', usado_em: new Date().toISOString(), agendamento_id: a.id }).eq('id', valeUsado);
-      await mudar(a.id, {
-        status: 'concluido', forma_pagamento: forma, pago: $('#detPago').checked,
-        preco: Number($('#detPreco').value || 0), desconto: Math.min(Number($('#detDesc').value || 0), Number($('#detPreco').value || 0)),
-      }, m);
-      if (cli.whatsapp) toast('Concluído! Toque em "Mensagem" para agradecer 💖', 'info');
-    };
+  const precoFinal = Number($('#detPreco').value || 0);
+  const descontoFinal = Math.min(
+    Number($('#detDesc').value || 0),
+    precoFinal
+  );
+
+  const pago = $('#detPago').checked;
+
+  if (clubeUsado) {
+    const { data: r, error: er } = await sb.rpc('clube_usar', {
+      p_agendamento: a.id
+    });
+
+    if (er || (r && r.erro)) {
+      return toast(er ? erroPt(er) : r.erro, 'erro');
+    }
+  }
+
+  if (presenteUsado) {
+    const { data: r, error: er } = await sb.rpc('usar_presente', {
+      p_codigo: presenteUsado,
+      p_agendamento: a.id
+    });
+
+    if (er || (r && r.erro)) {
+      return toast(er ? erroPt(er) : r.erro, 'erro');
+    }
+  }
+
+  if (valeUsado) {
+    const { error } = await sb
+      .from('vales')
+      .update({
+        status: 'usado',
+        usado_em: new Date().toISOString(),
+        agendamento_id: a.id
+      })
+      .eq('id', valeUsado);
+
+    if (error) {
+      return toast(erroPt(error), 'erro');
+    }
+  }
+
+  await mudar(a.id, {
+    status: 'concluido',
+    forma_pagamento: forma,
+    pago: pago,
+    preco: precoFinal,
+    desconto: descontoFinal
+  }, m);
+
+  if (cli.whatsapp) {
+    toast('Concluído! Toque em "Mensagem" para agradecer 💖', 'info');
+  }
+};
     m.show();
   }
 
