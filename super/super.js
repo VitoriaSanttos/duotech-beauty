@@ -40,7 +40,7 @@
     $('#kAtrasadas').textContent = studios.filter(e => ['atrasada', 'bloqueada', 'cancelada'].includes(sit(e))).length;
     $('#kMrr').textContent = moeda(k.mrr);
     render();
-    contarPendentes();
+    contarPendentes(); contarLeads();
   }
 
   // situação de verdade (ativa com vencimento passado = atrasada; teste acabado = atrasada)
@@ -86,8 +86,8 @@
       const ini = esc((e.nome || '?').trim()[0].toUpperCase());
       const img = e.logo_url || e.foto_url;
       const logo = img
-        ? `style="background-image:url('${esc(img)}');background-color:#fff;background-size:${e.logo_url ? 'contain' : 'cover'};background-repeat:no-repeat;${e.logo_url ? '' : 'border-radius:50%'}"`
-        : `style="background:linear-gradient(135deg, ${esc(e.cor_principal)}, ${esc(e.cor_destaque)})"`;
+        ? `style="background-image:${D.cssUrl(img)};background-color:#fff;background-size:${e.logo_url ? 'contain' : 'cover'};background-repeat:no-repeat;${e.logo_url ? '' : 'border-radius:50%'}"`
+        : `style="background:linear-gradient(135deg, ${D.corSegura(e.cor_principal, '#c2185b')}, ${D.corSegura(e.cor_destaque, '#d4a373')})"`;
       return `
       <div class="col-md-6 col-xl-4">
         <div class="studio">
@@ -100,7 +100,7 @@
             <span class="selo ${esc(sit(e))}">${e.analise_ate && e.analise_ate >= D.hojeISO() ? 'Em análise' : NOME_SIT[sit(e)] || sit(e)}</span>
           </div>
           <div class="info">
-            <span><i class="bi bi-gem me-1"></i>${esc(planos[e.plano_id]?.nome || e.plano_id)}</span>
+            <span><i class="bi bi-gem me-1"></i>${esc(planos[e.plano_id]?.nome || e.plano_id)}${e.lancamento ? ' <b style="color:var(--gold)">· lançamento</b>' : ''}</span>
             <span><i class="bi bi-calendar-event me-1"></i>${vencimentoTexto(e)}</span>
             ${e.cidade ? `<span><i class="bi bi-geo-alt me-1"></i>${esc(e.cidade)}</span>` : ''}
             ${e.whatsapp ? `<span><i class="bi bi-whatsapp me-1"></i>${esc(foneBonito(e.whatsapp))}</span>` : ''}
@@ -141,11 +141,20 @@
 
   // ---------- novo studio ----------
   let slugManual = false;
-  function abrirNovo() {
+  let leadDoNovo = null;
+  function abrirNovo(pre) {
     $('#formNovo').reset();
     $('#nSenha').value = gerarSenha();
     $('#nDias').value = 7;
     slugManual = false;
+    leadDoNovo = pre ? pre.id : null;
+    if (pre) {
+      $('#nNome').value = pre.instagram ? pre.instagram.replace(/[._]/g, ' ') : ('Studio ' + (pre.nome || '').split(' ')[0]);
+      $('#nSlug').value = slugify($('#nNome').value);
+      $('#nProf').value = (pre.nome || '').split(' ')[0];
+      $('#nWhats').value = foneBonito(pre.whatsapp);
+      if ($('#nCidade')) $('#nCidade').value = pre.cidade || '';
+    }
     mNovo.show();
   }
   $('#nNome').oninput = () => { if (!slugManual) $('#nSlug').value = slugify($('#nNome').value); };
@@ -173,6 +182,7 @@
       const r = await funcao('plataforma', dados);
       mNovo.hide();
       toast('Studio criado! 🎉', 'ok');
+      if (leadDoNovo) { await sb.from('leads').update({ status: 'teste', empresa_id: r.empresa?.id || null, atualizado_em: new Date().toISOString() }).eq('id', leadDoNovo); leadDoNovo = null; contarLeads(); }
       await carregar();
       mostrarAcessos(r.empresa, dados.email, dados.senha);
     } catch (e) { toast(erroPt(e), 'erro'); }
@@ -215,7 +225,10 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     $('#eInst').value = e.instancia_whatsapp || '';
     $('#eTeste').value = e.teste_ate || '';
     $('#ePago').value = e.pago_ate || '';
-    $('#eObs').value = e.obs_duotech || '';
+    $('#eObs').value = '';
+    sb.from('empresas_notas').select('obs').eq('empresa_id', e.id).maybeSingle()
+      .then(({ data }) => { if (editando && editando.id === e.id) $('#eObs').value = (data && data.obs) || ''; });
+    $('#eLanc').checked = !!e.lancamento;
     $('#eSenha').value = '';
     mEditar.show();
   }
@@ -249,8 +262,12 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       instancia_whatsapp: $('#eInst').value.trim() || null,
       teste_ate: $('#eTeste').value || editando.teste_ate,
       pago_ate: $('#ePago').value || null,
-      obs_duotech: $('#eObs').value.trim() || null,
+      lancamento: $('#eLanc').checked, lancamento_em: $('#eLanc').checked ? (editando.lancamento_em || new Date().toISOString()) : null,
     }).eq('id', editando.id);
+    if (!error) {   // anotações da DuoTech ficam numa tabela só sua (o studio não enxerga)
+      const { error: en } = await sb.from('empresas_notas').upsert({ empresa_id: editando.id, obs: $('#eObs').value.trim() || null, atualizado_em: new Date().toISOString() });
+      if (en) console.error(en);
+    }
     carregando(btn, false);
     if (error) return toast(erroPt(error), 'erro');
     toast('Studio atualizado!', 'ok');
@@ -260,7 +277,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
 
   $('#btnTrocarSenha').onclick = async () => {
     const senha = $('#eSenha').value.trim();
-    if (senha.length < 6) return toast('Digite ou gere uma senha com pelo menos 6 caracteres.', 'erro');
+    if (senha.length < 8) return toast('Digite ou gere uma senha com pelo menos 8 caracteres.', 'erro');
     const btn = $('#btnTrocarSenha'); carregando(btn, true, 'Trocando...');
     try {
       const r = await funcao('plataforma', { acao: 'trocar_senha', empresa_id: editando.id, senha });
@@ -284,13 +301,14 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   //  NAVEGAÇÃO ENTRE TELAS
   // =================================================================
-  const VIEWS = { studios: ['vStudios', 'Studios'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'] };
+  const VIEWS = { studios: ['vStudios', 'Studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'] };
   function trocarView() {
     const v = VIEWS[(location.hash || '#studios').slice(1)] ? (location.hash || '#studios').slice(1) : 'studios';
     Object.entries(VIEWS).forEach(([k, [id]]) => $('#' + id).classList.toggle('d-none', k !== v));
     $('#tituloView').textContent = VIEWS[v][1];
     $$('[data-view]').forEach(a => a.classList.toggle('ativo', a.dataset.view === v));
     if (v === 'pagamentos') viewPagamentos();
+    if (v === 'leads') viewLeads();
     if (v === 'pix') viewPix();
     window.scrollTo(0, 0);
   }
@@ -301,6 +319,81 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   const recolher = (sim) => { document.body.classList.toggle('menu-recolhido', sim); try { localStorage.setItem('duo_menu', sim ? '1' : '0'); } catch (e) {} };
   try { recolher(localStorage.getItem('duo_menu') === '1'); } catch (e) {}
   $('#btnMenu').onclick = () => recolher(!document.body.classList.contains('menu-recolhido'));
+
+  async function contarLeads() {
+    const { count } = await sb.from('leads').select('id', { count: 'exact', head: true }).eq('status', 'nova');
+    const b = $('#bLeads'); if (!b) return; b.textContent = count || ''; b.classList.toggle('d-none', !count);
+  }
+
+  // =================================================================
+  //  INTERESSADAS (quem preencheu a página de lançamento)
+  // =================================================================
+  const ST_L = { nova: ['Nova', 'bi-star-fill', '#C2475A'], contatada: ['Contatada', 'bi-chat-dots', '#D9922E'], demonstracao: ['Demonstração', 'bi-camera-video', '#8E6C8A'],
+    teste: ['Em teste', 'bi-hourglass-split', '#3E6E8E'], assinou: ['Assinou', 'bi-gem', '#3E9C74'], perdida: ['Perdida', 'bi-x-circle', '#8C7A7E'] };
+  const AREA = { sobrancelha: 'Sobrancelhas', unhas: 'Unhas', cilios: 'Cílios', laser: 'Laser', estetica: 'Estética', outro: 'Outra' };
+  const COMO = { whatsapp: 'agenda pelo WhatsApp', caderno: 'usa caderno', outro_app: 'usa outro app', nao_agenda: 'ainda não atende' };
+  let filtroLead = 'abertas';
+  async function viewLeads() {
+    const box = $('#vLeads');
+    box.innerHTML = '<div class="esqueleto" style="height:260px"></div>';
+    const { data, error } = await sb.from('leads').select('*').order('criado_em', { ascending: false }).limit(500);
+    if (error) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(error))}<br><small>Rodou o atualizacao-1.8.sql?</small></div>`; return; }
+    const l = data || [];
+    const cont = (st) => l.filter(x => x.status === st).length;
+    const abertas = l.filter(x => !['assinou', 'perdida'].includes(x.status));
+    const lista = filtroLead === 'abertas' ? abertas : l.filter(x => x.status === filtroLead);
+    const conv = l.length ? Math.round(cont('assinou') / l.length * 100) : 0;
+    const site = location.origin + '/';
+    const msg = (x) => `Oi, ${x.nome.split(' ')[0]}! Aqui é da DuoTech 💖 Vi que você se cadastrou para testar o DuoTech Beauty${x.area ? ` (${(AREA[x.area] || x.area).toLowerCase()})` : ''}. Posso te mostrar em 10 minutinhos como funciona e já deixar seu studio pronto para o teste de 7 dias?`;
+    box.innerHTML = `
+      <div class="row g-3 mb-3">
+        <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-person-heart"></i></div><div class="valor">${l.length}</div><div class="rotulo">Cadastros na página</div></div></div>
+        <div class="col-6 col-lg-3"><div class="kpi bad"><div class="ic"><i class="bi bi-star"></i></div><div class="valor">${cont('nova')}</div><div class="rotulo">Novas (chamar hoje)</div></div></div>
+        <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-hourglass-split"></i></div><div class="valor">${cont('teste')}</div><div class="rotulo">Em teste</div></div></div>
+        <div class="col-6 col-lg-3"><div class="kpi ok"><div class="ic"><i class="bi bi-gem"></i></div><div class="valor">${cont('assinou')}</div><div class="rotulo">Assinaram · ${conv}% de conversão</div></div></div>
+      </div>
+      <div class="card-db mb-3 d-flex flex-wrap align-items-center gap-2">
+        <div class="flex-grow-1 small"><b style="color:var(--plum)">Sua página:</b> <code>${esc(site)}</code><br>
+          <span class="muted">Para saber de onde veio: <code>${esc(site)}?origem=instagram</code> na bio, <code>?origem=grupo</code> em grupos...</span></div>
+        <a class="btn btn-soft btn-sm" href="${site}" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir</a>
+        <button class="btn btn-rose btn-sm" id="copiarSite"><i class="bi bi-clipboard me-1"></i>Copiar link</button>
+      </div>
+      <div class="filtros mb-3" id="fLeads">
+        <button data-f="abertas">Em aberto (${abertas.length})</button>
+        ${Object.entries(ST_L).map(([k, [n]]) => `<button data-f="${k}">${n} (${cont(k)})</button>`).join('')}
+      </div>
+      <div class="row g-3">${lista.map(x => { const [n, ic, cor] = ST_L[x.status];
+        return `<div class="col-md-6 col-xl-4"><div class="card-db h-100 m-0 lead-card">
+          <div class="d-flex align-items-start gap-2">
+            <div class="flex-grow-1 min-w-0"><div class="fw-600" style="color:var(--plum)">${esc(x.nome)}</div>
+              <div class="small muted">${foneBonito(x.whatsapp)}${x.cidade ? ' · ' + esc(x.cidade) : ''}</div></div>
+            <span class="selo" style="background:${cor}1f;color:${cor}"><i class="bi ${ic}"></i>${n}</span>
+          </div>
+          <div class="small mt-2">
+            ${x.instagram ? `<a href="https://instagram.com/${encodeURIComponent(x.instagram)}" target="_blank" rel="noopener"><i class="bi bi-instagram me-1"></i>@${esc(x.instagram)}</a> · ` : ''}
+            ${x.area ? esc(AREA[x.area] || x.area) : ''}${x.como_agenda ? ' · ' + esc(COMO[x.como_agenda] || x.como_agenda) : ''}
+          </div>
+          ${x.mensagem ? `<div class="small fst-italic mt-1">“${esc(x.mensagem)}”</div>` : ''}
+          <div class="small muted mt-1">${dataBR(x.criado_em)} ${D.horaBR(x.criado_em)}${x.origem ? ' · veio de ' + esc(x.origem) : ''}</div>
+          <textarea class="form-control form-control-sm mt-2" rows="1" placeholder="Anotações (ex.: demo quinta 14h)" data-obs="${x.id}">${esc(x.obs || '')}</textarea>
+          <div class="d-flex flex-wrap gap-1 mt-2">
+            <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(x.whatsapp, msg(x))}" data-chamar="${x.id}"><i class="bi bi-whatsapp me-1"></i>Chamar</a>
+            ${x.empresa_id ? '' : `<button class="btn btn-rose btn-sm" data-criar="${x.id}"><i class="bi bi-shop me-1"></i>Criar studio</button>`}
+            <select class="form-select form-select-sm w-auto ms-auto" data-st="${x.id}">${Object.entries(ST_L).map(([k, [n]]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
+          </div>
+        </div></div>`; }).join('') || `<div class="col-12"><div class="card-db vazio"><i class="bi bi-person-heart"></i>${l.length ? 'Nada neste filtro.' : 'Ninguém se cadastrou ainda. Divulgue sua página na bio do Instagram!'}</div></div>`}</div>`;
+    $$('#fLeads button').forEach(b => b.classList.toggle('ativo', b.dataset.f === filtroLead));
+    $('#fLeads').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { filtroLead = b.dataset.f; viewLeads(); } };
+    $('#copiarSite').onclick = async () => { try { await navigator.clipboard.writeText(site); toast('Link copiado!', 'ok'); } catch (e) { toast(site, 'info'); } };
+    const salvar = async (id, campos) => {
+      const { error: er } = await sb.from('leads').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', id);
+      if (er) toast(erroPt(er), 'erro'); else contarLeads();
+    };
+    $$('[data-st]', box).forEach(s => s.onchange = async () => { await salvar(s.dataset.st, { status: s.value }); toast('Atualizado!', 'ok'); viewLeads(); });
+    $$('[data-obs]', box).forEach(t => t.onchange = () => salvar(t.dataset.obs, { obs: t.value.trim() || null }));
+    $$('[data-chamar]', box).forEach(a => a.addEventListener('click', () => { const x = l.find(y => y.id === a.dataset.chamar); if (x.status === 'nova') salvar(x.id, { status: 'contatada' }).then(viewLeads); }));
+    $$('[data-criar]', box).forEach(b => b.onclick = () => abrirNovo(l.find(y => y.id === b.dataset.criar)));
+  }
 
   async function contarPendentes() {
     const { count } = await sb.from('faturas').select('id', { count: 'exact', head: true }).eq('status', 'em_analise');
@@ -392,7 +485,10 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
             <div class="col-7"><label class="form-label">Chave Pix</label><input class="form-control" id="pxChave" value="${esc(c.pix_chave || '')}" required></div>
             <div class="col-7"><label class="form-label">Nome (igual ao do banco)</label><input class="form-control" id="pxNome" maxlength="25" value="${esc(c.pix_nome || '')}" required></div>
             <div class="col-5"><label class="form-label">Cidade</label><input class="form-control" id="pxCidade" maxlength="15" value="${esc(c.pix_cidade || '')}" required></div>
-            <div class="col-12"><label class="form-label">Seu WhatsApp (recebe comprovantes)</label><input class="form-control" id="pxWa" inputmode="tel" value="${esc(foneBonito(c.whatsapp || ''))}"></div>
+            <div class="col-12"><label class="form-label">Studio de exemplo na página de lançamento (endereço do link)</label>
+              <div class="input-group"><span class="input-group-text">${esc(location.host)}/</span><input class="form-control" id="pxDemo" value="${esc(c.demo_slug || '')}" placeholder="studio-demo"></div>
+              <div class="muted small mt-1">Aparece o botão "Ver um studio de exemplo". Crie um studio só para demonstração.</div></div>
+            <div class="col-12"><label class="form-label">Seu WhatsApp (recebe comprovantes e as interessadas da página)</label><input class="form-control" id="pxWa" inputmode="tel" value="${esc(foneBonito(c.whatsapp || ''))}"></div>
             <div class="col-6"><label class="form-label">Tolerância depois do vencimento</label><div class="input-group"><input class="form-control" id="pxTol" type="number" min="0" max="30" value="${c.tolerancia_dias ?? 5}" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">dias</span></div></div>
             <div class="col-6"><label class="form-label">Liberação após "Já paguei"</label><div class="input-group"><input class="form-control" id="pxAn" type="number" min="1" max="10" value="${c.analise_dias ?? 3}" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">dias</span></div></div>
           </div>
@@ -410,6 +506,22 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
               <div class="col-4 fw-600" style="color:var(--plum)">${esc(p.nome)}</div>
               <div class="col-4"><label class="form-label">Mensal</label><input class="form-control" type="number" step="0.01" data-pm="${p.id}" value="${p.preco}"></div>
               <div class="col-4"><label class="form-label">Anual</label><input class="form-control" type="number" step="0.01" data-pa="${p.id}" value="${p.preco_anual ?? ''}"></div></div>`).join('')}
+            <hr>
+            <div class="d-flex align-items-center mb-2"><b class="flex-grow-1" style="color:var(--plum)"><i class="bi bi-rocket-takeoff me-1" style="color:var(--gold)"></i>Oferta de lançamento</b>
+              <span class="muted small">${studios.filter(x => x.lancamento).length} de ${c.lanc_vagas ?? 10} vagas usadas</span></div>
+            <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="lcAtivo" ${c.lanc_ativo !== false ? 'checked' : ''}>
+              <label class="form-check-label" for="lcAtivo">Oferta aberta (aparece em Minha assinatura)</label></div>
+            <div class="row g-2">
+              <div class="col-4"><label class="form-label">Preço</label><input class="form-control" type="number" step="0.01" id="lcPreco" value="${c.lanc_preco ?? 49.9}"></div>
+              <div class="col-4"><label class="form-label">Meses</label><input class="form-control" type="number" min="1" max="24" id="lcMeses" value="${c.lanc_meses ?? 3}"></div>
+              <div class="col-4"><label class="form-label">Vagas</label><input class="form-control" type="number" min="0" id="lcVagas" value="${c.lanc_vagas ?? 10}"></div>
+            </div>
+            <button type="button" class="btn btn-soft w-100 mt-2" id="lcSalvar">Salvar oferta</button>
+            <p class="muted small mt-2 mb-0">Vale só para o Básico mensal. Depois dos meses da oferta, a mensalidade volta sozinha para o preço normal.</p>
+            <hr>
+            <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pxProLib" ${c.pro_liberado ? 'checked' : ''}>
+              <label class="form-check-label" for="pxProLib"><b>Plano Pro liberado</b> (studios podem escolher)</label></div>
+            <p class="muted small mb-2">Deixe desligado até a Evolution (WhatsApp automático) estar funcionando. Desligado, o Pro aparece como "Em breve".</p>
             <button class="btn btn-soft w-100 mt-2" id="pxPlanos">Salvar preços</button>
             <p class="muted small mt-2 mb-0">Vale para as próximas cobranças de todos os studios.</p>
           </div>
@@ -426,10 +538,24 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       const { error } = await sb.from('plataforma_config').update({ pix_tipo: $('#pxTipo').value, pix_chave: $('#pxChave').value.trim(),
         pix_nome: $('#pxNome').value.trim(), pix_cidade: $('#pxCidade').value.trim(), whatsapp: D.soNumeros($('#pxWa').value) || null,
         tolerancia_dias: Number($('#pxTol').value || 5), analise_dias: Number($('#pxAn').value || 3), site_url: location.origin,
+        demo_slug: slugify($('#pxDemo').value) || null,
         atualizado_em: new Date().toISOString() }).eq('id', 1);
       carregando(b, false);
       if (error) return toast(erroPt(error), 'erro');
       toast('Pix salvo! Os studios já veem o QR com o valor. ✅', 'ok');
+    };
+    $('#lcSalvar').onclick = async () => {
+      const dados = { lanc_ativo: $('#lcAtivo').checked, lanc_preco: Number($('#lcPreco').value || 0), lanc_meses: Number($('#lcMeses').value || 3),
+        lanc_vagas: Number($('#lcVagas').value || 0), atualizado_em: new Date().toISOString() };
+      if (!(dados.lanc_preco > 0)) return toast('Informe o preço da oferta.', 'erro');
+      const { error } = await sb.from('plataforma_config').update(dados).eq('id', 1);
+      if (error) return toast(erroPt(error), 'erro');
+      toast('Oferta de lançamento salva! 🚀', 'ok');
+    };
+    $('#pxProLib').onchange = async (ev) => {
+      const { error } = await sb.from('plataforma_config').update({ pro_liberado: ev.target.checked, atualizado_em: new Date().toISOString() }).eq('id', 1);
+      if (error) { ev.target.checked = !ev.target.checked; return toast(erroPt(error), 'erro'); }
+      toast(ev.target.checked ? 'Plano Pro liberado para os studios ✨' : 'Plano Pro voltou para "Em breve".', 'ok');
     };
     $('#pxPlanos').onclick = async () => {
       for (const p of lp) {

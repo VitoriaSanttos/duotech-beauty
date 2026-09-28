@@ -35,7 +35,7 @@
     $('#logoLateral').classList.toggle('redondo', !empresa.logo_url && !!empresa.foto_url);
     const nome = eu.tipo === 'super' ? 'DuoTech' : (empresa.profissional || eu.nome || '');
     $('#avatar').textContent = (nome || '?')[0].toUpperCase();
-    if (empresa.foto_url && eu.tipo !== 'super') { $('#avatar').style.backgroundImage = `url('${empresa.foto_url}')`; $('#avatar').textContent = ''; }
+    if (empresa.foto_url && eu.tipo !== 'super') { $('#avatar').style.backgroundImage = `${D.cssUrl(empresa.foto_url)}`; $('#avatar').textContent = ''; }
     $('#menuNome').textContent = nome;
     if (eu.tipo === 'super') { $('#faixaSuper').classList.remove('d-none'); $('#faixaSuper').style.display = 'flex'; $('#superNome').textContent = empresa.nome; }
     return true;
@@ -152,12 +152,27 @@
   // =================================================================
   async function pagInicio(box) {
     await Promise.resolve(sb.rpc('expirar_sinais', { eid: empresa.id })).catch(() => {});
-    const [{ data: r, error }, { data: sinais }] = await Promise.all([
+    const [{ data: r, error }, { data: sinais }, { data: prods }, { data: pres }, { data: clubes }, { data: chamados }] = await Promise.all([
       sb.rpc('resumo_inicio', { eid: empresa.id }),
       sb.from('agendamentos').select('id, inicio, servico_nome, sinal_valor, sinal_ate, sinal_informado_em, clientes(nome, whatsapp)')
         .eq('empresa_id', empresa.id).in('status', ['agendado', 'confirmado']).gt('sinal_valor', 0).eq('sinal_pago', false)
         .gte('inicio', new Date(Date.now() - 86400000).toISOString()).order('sinal_informado_em', { ascending: true, nullsFirst: false }).order('inicio').limit(10),
+      sb.from('produtos').select('id, nome, saldo, minimo, unidade').eq('empresa_id', empresa.id).eq('ativo', true),
+      sb.from('presentes').select('id').eq('empresa_id', empresa.id).eq('status', 'informado'),
+      sb.from('clube_assinaturas').select('id').eq('empresa_id', empresa.id).neq('status', 'cancelada').not('informado_em', 'is', null),
+      sb.from('ia_pausas').select('telefone, motivo').eq('empresa_id', empresa.id).not('motivo', 'is', null).gt('ate', new Date().toISOString()),
     ]);
+    const repor = (prods || []).filter(p => Number(p.saldo) <= Number(p.minimo));
+    const conferir = [
+      (pres || []).length ? `<a class="item text-decoration-none" href="#vendas?aba=presentes"><div class="hora" style="color:var(--gold)"><i class="bi bi-gift"></i></div>
+        <div class="corpo"><div class="t">${pres.length} vale(s)-presente pago(s) para conferir</div><div class="s">Confira o Pix e libere o vale</div></div><i class="bi bi-chevron-right muted"></i></a>` : '',
+      (clubes || []).length ? `<a class="item text-decoration-none" href="#vendas?aba=clube"><div class="hora" style="color:var(--rose)"><i class="bi bi-gem"></i></div>
+        <div class="corpo"><div class="t">${clubes.length} mensalidade(s) do clube para conferir</div><div class="s">A cliente disse que pagou</div></div><i class="bi bi-chevron-right muted"></i></a>` : '',
+      (chamados || []).length ? `<a class="item text-decoration-none" href="#whatsapp"><div class="hora" style="color:#25D366"><i class="bi bi-stars"></i></div>
+        <div class="corpo"><div class="t">${chamados.length} cliente(s) pediram para falar com você</div><div class="s">${esc(chamados[0].motivo || '')}</div></div><i class="bi bi-chevron-right muted"></i></a>` : '',
+      repor.length ? `<a class="item text-decoration-none" href="#estoque"><div class="hora text-danger"><i class="bi bi-box-seam"></i></div>
+        <div class="corpo"><div class="t">${repor.length} produto(s) para repor</div><div class="s">${repor.slice(0, 3).map(p => esc(p.nome)).join(', ')}${repor.length > 3 ? '...' : ''}</div></div><i class="bi bi-chevron-right muted"></i></a>` : '',
+    ].join('');
     if (error) throw error;
     const sinaisHtml = (sinais || []).map(a => {
       const cli = a.clientes || {}; const pnome = (cli.nome || 'Cliente').split(' ')[0];
@@ -236,6 +251,7 @@
             <div class="lista">${proximos || `<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento marcado.<br>
               <button class="btn btn-soft btn-sm mt-3" data-copiar-link><i class="bi bi-link-45deg me-1"></i>Enviar meu link para as clientes</button></div>`}</div>
           </div>
+          ${conferir ? `<div class="card-db"><div class="card-titulo"><h3><i class="bi bi-bell me-1" style="color:var(--rose)"></i> Precisa da sua atenção</h3></div><div class="lista">${conferir}</div></div>` : ''}
           ${sinaisHtml ? `<div class="card-db"><div class="card-titulo"><h3><i class="bi bi-shield-check me-1" style="color:var(--gold)"></i> Sinais para conferir</h3>
             <span class="muted small">confira no app do banco</span></div><div class="lista">${sinaisHtml}</div></div>` : ''}
           ${aniv ? `<div class="card-db"><div class="card-titulo"><h3><i class="bi bi-balloon-heart me-1" style="color:var(--gold)"></i> Aniversariantes do dia</h3></div><div class="lista">${aniv}</div></div>` : ''}
@@ -339,7 +355,7 @@
     const foto = empresa.foto_url || empresa.logo_url;
     box.innerHTML = `
       <div class="mais-perfil">
-        <div class="mais-avatar" style="${foto ? `background-image:url('${esc(foto)}')` : ''}">${foto ? '' : esc((nome || '?')[0].toUpperCase())}</div>
+        <div class="mais-avatar" style="${foto ? `background-image:${D.cssUrl(foto)}` : ''}">${foto ? '' : esc((nome || '?')[0].toUpperCase())}</div>
         <div class="flex-grow-1 min-w-0"><div class="fw-600" style="color:var(--plum)">${esc(nome)}</div>
           <div class="muted small text-truncate">${esc(empresa.nome)} · plano ${esc(plano?.nome || '')}</div></div>
         <a class="btn btn-soft btn-sm" href="#perfil">Conta</a>
@@ -349,7 +365,13 @@
         ${linha('#servicos', 'bi-magic', '#B76E79', 'Serviços e horários', 'Preços, duração, dias de trabalho e folgas')}
         ${linha('#fidelidade', 'bi-trophy', '#C9A45C', 'Clube fidelidade', 'Pontos, prêmios e ranking das clientes')}
         ${linha('#relatorios', 'bi-bar-chart-line', '#6B8F71', 'Relatórios', 'Dia, semana e mês')}
-        ${linha('#whatsapp', 'bi-whatsapp', '#25D366', 'WhatsApp', 'Lembretes, parabéns e retorno')}
+        ${linha('#whatsapp', 'bi-whatsapp', '#25D366', 'WhatsApp', 'Lembretes, parabéns, retorno e assistente IA')}
+        ${linha('#estoque', 'bi-box-seam', '#8C6A4F', 'Estoque', 'Produtos, compras, vendas e reposição')}
+      </div>
+      <div class="mais-grupo-t">Vender mais</div>
+      <div class="mais-grupo">
+        ${linha('#vitrine', 'bi-shop-window', '#C9A45C', 'Vitrine do link', 'Galeria, avaliações e horário relâmpago')}
+        ${linha('#vendas', 'bi-bag-heart', '#B76E79', 'Vendas online', 'Vale-presente e clube de assinatura')}
       </div>
       <div class="mais-grupo-t">Studio</div>
       <div class="mais-grupo">
@@ -363,6 +385,30 @@
         <a class="mais-linha" href="#" data-sair><span class="mais-ic" style="background:#C2475A"><i class="bi bi-box-arrow-left"></i></span>
           <span class="mais-txt"><b>Sair</b><small>Encerrar sessão neste aparelho</small></span></a>
       </div>`;
+  }
+
+  // link secreto (.ics) que o Google Agenda assina
+  function desenharGoogleAgenda() {
+    const box = $('#gAgenda'); if (!box) return;
+    const url = empresa.agenda_token ? `${C.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/agenda-ics?t=${empresa.agenda_token}` : null;
+    box.innerHTML = url ? `
+      <div class="link-studio"><code class="text-truncate">${esc(url)}</code>
+        <button class="btn btn-rose btn-sm" id="gaCopiar" title="Copiar"><i class="bi bi-clipboard"></i></button></div>
+      <details class="small mt-2"><summary style="color:var(--rose)">Como colocar no Google Agenda</summary>
+        <ol class="mt-2 ps-3 mb-2"><li>No <b>computador</b>, abra <b>calendar.google.com</b> (pelo celular o Google não deixa adicionar).</li>
+          <li>Na lateral, em <b>Outras agendas</b>, toque no <b>+</b> → <b>Do URL</b>.</li>
+          <li>Cole o link acima → <b>Adicionar agenda</b>. Pronto: aparece no celular também.</li></ol>
+        <span class="muted">iPhone: Ajustes → Calendário → Contas → Adicionar conta → Outra → Calendário assinado → cole o link.</span></details>
+      <button class="btn btn-link btn-sm px-0 text-danger text-decoration-none" id="gaNovo">Gerar um link novo (o antigo para de funcionar)</button>`
+      : '<button class="btn btn-soft w-100" id="gaGerar"><i class="bi bi-link-45deg me-1"></i>Gerar meu link do Google Agenda</button>';
+    const gerar = async () => {
+      const { data, error } = await sb.rpc('gerar_token_agenda');
+      if (error) return toast(erroPt(error), 'erro');
+      empresa.agenda_token = data; desenharGoogleAgenda(); toast('Link gerado! Agora cole no Google Agenda.', 'ok');
+    };
+    if ($('#gaGerar')) $('#gaGerar').onclick = gerar;
+    if ($('#gaNovo')) $('#gaNovo').onclick = () => { if (confirm('Gerar um link novo? Quem usa o link antigo para de ver a agenda.')) gerar(); };
+    if ($('#gaCopiar')) $('#gaCopiar').onclick = async () => { try { await navigator.clipboard.writeText(url); toast('Link copiado!', 'ok'); } catch (e) { toast('Selecione e copie o link.', 'info'); } };
   }
 
   // =================================================================
@@ -403,8 +449,15 @@
               <button class="btn btn-rose btn-sm" data-copiar-link><i class="bi bi-share"></i></button></div>
             <p class="muted small mt-2 mb-0">Para trocar o endereço do link, fale com a DuoTech.</p>
           </div>
+
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-google me-1" style="color:var(--rose)"></i> Ver a agenda no Google Agenda</h3></div>
+            <p class="small muted">Seus atendimentos aparecem no Google Agenda do celular, junto com seus compromissos. O Google atualiza sozinho algumas vezes por dia (só leitura: para marcar e mudar, use o DuoTech).</p>
+            <div id="gAgenda"></div>
+          </div>
         </div>
       </div>`;
+    desenharGoogleAgenda();
 
     $('#fDados').onsubmit = async (ev) => {
       ev.preventDefault();
@@ -461,8 +514,8 @@
         <form class="card-db" id="fSenha">
           <div class="card-titulo"><h3><i class="bi bi-person-circle me-1" style="color:var(--rose)"></i> Minha conta</h3></div>
           <div class="mb-3"><label class="form-label">E-mail de acesso</label><input class="form-control" value="${esc(u?.user?.email || '')}" disabled></div>
-          <div class="mb-3"><label class="form-label">Nova senha</label><input class="form-control" id="pSenha" type="password" minlength="6" required autocomplete="new-password"></div>
-          <div class="mb-3"><label class="form-label">Repita a nova senha</label><input class="form-control" id="pSenha2" type="password" minlength="6" required autocomplete="new-password"></div>
+          <div class="mb-3"><label class="form-label">Nova senha</label><input class="form-control" id="pSenha" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></div>
+          <div class="mb-3"><label class="form-label">Repita a nova senha</label><input class="form-control" id="pSenha2" type="password" minlength="8" maxlength="72" required autocomplete="new-password"></div>
           <button class="btn btn-rose w-100" id="btnSenha"><i class="bi bi-key me-1"></i> Trocar senha</button>
         </form>
       </div>

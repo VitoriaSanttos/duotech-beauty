@@ -1,5 +1,5 @@
 // DuoTech Beauty — service worker (app instalável + funciona com internet fraca)
-const VERSAO = 'beauty-v1.4.0';
+const VERSAO = 'beauty-v1.9.0';
 const BASE = [
   '/css/beauty.css', '/js/config.js', '/js/base.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon.png', '/manifest.webmanifest'
@@ -22,7 +22,11 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
     fetch(e.request)
-      .then(r => { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); return r; })
+      .then(r => {
+        // só guarda respostas boas do próprio site (nunca erros nem redirecionamentos)
+        if (r.ok && r.type === 'basic') { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
+        return r;
+      })
       .catch(() => caches.match(e.request))
   );
 });
@@ -39,7 +43,9 @@ self.addEventListener('push', (e) => {
 
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  const url = (e.notification.data && e.notification.data.url) || '/app/';
+  let url = (e.notification.data && e.notification.data.url) || '/app/';
+  // só abre páginas do próprio site
+  try { const u = new URL(url, self.location.origin); url = u.origin === self.location.origin ? u.pathname + u.search + u.hash : '/app/'; } catch (err) { url = '/app/'; }
   e.waitUntil(clients.matchAll({ type: 'window', includeUncontrolled: true }).then(ws => {
     for (const w of ws) { if (w.url.includes(url) && 'focus' in w) return w.focus(); }
     return clients.openWindow(url);

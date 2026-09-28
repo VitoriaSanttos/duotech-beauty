@@ -1,7 +1,8 @@
 // =====================================================================
 //  Link de agendamento da cliente final  — seusite.com/nome-do-studio
 //  Etapas: serviço → dia e horário → confirmar (entrar/criar conta) → pronto (+ sinal pelo Pix)
-//  Minha conta: próximos horários (remarcar/cancelar), histórico, senha
+//  Minha conta: próximos horários (remarcar/cancelar), histórico, senha, clube, avaliar
+//  Vitrine: galeria, avaliações, vale-presente, clube de assinatura, horário relâmpago
 // =====================================================================
 (async function () {
   const D = window.DB;
@@ -11,7 +12,7 @@
   const CHAVE = 'duo_cli_' + slug;
   let S = null;                      // dados do studio
   let conta = lerConta();            // { token, nome, whatsapp }
-  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null };
+  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null, relampago: null };
 
   function lerConta() { try { return JSON.parse(localStorage.getItem(CHAVE) || 'null'); } catch (e) { return null; } }
   function salvarConta(c) { conta = c; try { c ? localStorage.setItem(CHAVE, JSON.stringify(c)) : localStorage.removeItem(CHAVE); } catch (e) {} atualizarChip(); }
@@ -93,20 +94,22 @@
   function desenharCapa() {
     $('#nomeStudio').textContent = S.nome;
     $('#subStudio').innerHTML = [S.profissional ? esc(S.profissional) : '', S.cidade ? `<i class="bi bi-geo-alt"></i> ${esc(S.cidade)}` : '']
-      .filter(Boolean).join(' · ');
+      .filter(Boolean).join(' · ') + (S.avaliacao && S.avaliacao.qtd > 0 ? `<a href="#avaliacoes" class="nota-capa"><i class="bi bi-star-fill"></i> ${String(S.avaliacao.media).replace('.', ',')} <span>(${S.avaliacao.qtd} ${S.avaliacao.qtd === 1 ? 'avaliação' : 'avaliações'})</span></a>` : '');
     const lg = $('#logoStudio');
     // logo + foto no cantinho · só logo · só foto (redonda) · inicial do nome
     if (S.logo_url) {
-      lg.style.backgroundImage = `url('${S.logo_url}')`; lg.classList.add('contem');
-      if (S.foto_url) lg.innerHTML = `<span class="foto-canto" style="background-image:url('${S.foto_url}')"></span>`;
+      lg.style.backgroundImage = D.cssUrl(S.logo_url); lg.classList.add('contem');
+      if (S.foto_url) { const sp = document.createElement('span'); sp.className = 'foto-canto'; sp.style.backgroundImage = D.cssUrl(S.foto_url); lg.replaceChildren(sp); }
     } else if (S.foto_url) {
-      lg.style.backgroundImage = `url('${S.foto_url}')`; lg.classList.add('redondo');
+      lg.style.backgroundImage = D.cssUrl(S.foto_url); lg.classList.add('redondo');
     } else lg.textContent = (S.nome || '?').trim()[0].toUpperCase();
-    const fav = document.querySelector('link[rel=icon]'); if (fav && (S.logo_url || S.foto_url)) fav.href = S.logo_url || S.foto_url;
+    const fav = document.querySelector('link[rel=icon]'); if (fav && (S.logo_url || S.foto_url)) fav.href = D.urlSegura(S.logo_url || S.foto_url) || fav.href;
     const b = [];
     if (S.whatsapp) b.push(`<a class="btn-capa" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, 'Oi! Vim pelo seu link de agendamento 💖')}"><i class="bi bi-whatsapp"></i> WhatsApp</a>`);
     if (S.instagram) b.push(`<a class="btn-capa" target="_blank" rel="noopener" href="https://instagram.com/${encodeURIComponent(S.instagram)}"><i class="bi bi-instagram"></i> Instagram</a>`);
     if (S.endereco) b.push(`<a class="btn-capa" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(S.endereco + (S.cidade ? ', ' + S.cidade : ''))}"><i class="bi bi-geo-alt"></i> Como chegar</a>`);
+    if (S.presente) b.push(`<a class="btn-capa" href="#presente"><i class="bi bi-gift"></i> Vale-presente</a>`);
+    if ((S.clube || []).length) b.push(`<a class="btn-capa" href="#clube"><i class="bi bi-gem"></i> Clube</a>`);
     $('#botoesStudio').innerHTML = b.join('');
     $('#btnConta').onclick = () => { location.hash = '#conta'; };
   }
@@ -134,12 +137,21 @@
   function rotear() {
     const r = location.hash.slice(1);
     window.scrollTo({ top: r ? Math.max(0, $('#miolo').offsetTop - 12) : 0, behavior: 'smooth' });
+    if (r.startsWith('vale/')) return telaValeVer(decodeURIComponent(r.slice(5)));
     if (!S.aberto) return telaFechada();
-    if (r === 'conta') return telaConta();
+    if (r.startsWith('s=')) {                                   // link direto de um serviço (galeria, IA, Instagram)
+      const sv = (S.servicos || []).find(x => x.id === r.slice(2));
+      if (sv) { E.servico = sv; E.dia = null; E.horario = null; E.diasCarregados = []; E.pagarSinal = null; E.relampago = null; history.replaceState(null, '', '#horario'); return telaHorario(); }
+    }
+    if (r === 'conta' || r === 'avaliar') return telaConta(r === 'avaliar');
+    if (r === 'galeria') return telaGaleria();
+    if (r === 'avaliacoes') return telaAvaliacoes();
+    if (r === 'presente') return telaPresente();
+    if (r === 'clube') return telaClube();
     if (r === 'pronto' && E.feito) return telaPronto();
     if (r === 'confirmar' && E.servico && E.horario) return telaConfirmar();
     if (r === 'horario' && E.servico) return telaHorario();
-    E.remarcar = null;
+    E.remarcar = null; E.relampago = null;
     return telaServicos();
   }
 
@@ -165,13 +177,14 @@
     const cats = [...new Set(lista.map(s => s.categoria))];
     const filtrada = lista.filter(s => E.cat === 'todas' || s.categoria === E.cat);
     $('#miolo').innerHTML = `
+      ${blocoRelampago()}
       ${etapas(1)}
       <h2 class="titulo-etapa">Qual serviço você quer?</h2>
       ${cats.length > 1 ? `<div class="filtros mb-3" id="cats"><button data-c="todas" class="${E.cat === 'todas' ? 'ativo' : ''}">Todos</button>
         ${cats.map(c => `<button data-c="${c}" class="${E.cat === c ? 'ativo' : ''}"><i class="bi ${CATEGORIAS[c]?.icone || 'bi-heart'} me-1"></i>${CATEGORIAS[c]?.nome || c}</button>`).join('')}</div>` : ''}
       <div class="lista-serv">${filtrada.map(s => {
         const cat = CATEGORIAS[s.categoria] || CATEGORIAS.outros;
-        const capa = s.foto_url ? `background-image:url('${esc(s.foto_url)}')` : 'background:linear-gradient(135deg, var(--rose), color-mix(in srgb, var(--rose) 45%, white))';   // cor do studio
+        const capa = s.foto_url ? `background-image:${D.cssUrl(s.foto_url)}` : 'background:linear-gradient(135deg, var(--rose), color-mix(in srgb, var(--rose) 45%, white))';   // cor do studio
         return `<button class="serv-card" data-s="${s.id}">
           <div class="capa" style="${capa}">${s.foto_url ? '' : `<i class="bi ${cat.icone}"></i>`}</div>
           <div class="info"><div class="t">${esc(s.nome)}</div>
@@ -180,9 +193,11 @@
             ${sinalDe(s) ? `<div class="chip-sinal"><i class="bi bi-shield-check"></i>Sinal ${moeda(sinalDe(s))}${modoSinal() === 'opcional' ? ' (opcional)' : ''}</div>` : ''}</div>
           <i class="bi bi-chevron-right seta"></i></button>`;
       }).join('')}</div>`;
+    $('#miolo').insertAdjacentHTML('beforeend', blocoVitrine());
+    ligarRelampago(); ligarGaleria($('#miolo'));
     const c = $('#cats'); if (c) c.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.cat = b.dataset.c; telaServicos(); } };
     $$('[data-s]').forEach(b => b.onclick = () => {
-      E.servico = S.servicos.find(s => s.id === b.dataset.s); E.dia = null; E.horario = null; E.diasCarregados = []; E.pagarSinal = null;
+      E.servico = S.servicos.find(s => s.id === b.dataset.s); E.dia = null; E.horario = null; E.diasCarregados = []; E.pagarSinal = null; E.relampago = null;
       location.hash = '#horario';
     });
   }
@@ -262,22 +277,25 @@
       ${E.remarcar ? '' : etapas(3)}
       <h2 class="titulo-etapa">${E.remarcar ? 'Confirmar remarcação' : 'Confira e confirme'}</h2>
       <div class="card-db resumo">
-        <div class="linha-r"><i class="bi bi-magic"></i><div><b>${esc(s.nome)}</b><div class="muted small">${moeda(s.preco)}</div></div></div>
+        <div class="linha-r"><i class="bi bi-magic"></i><div><b>${esc(s.nome)}</b><div class="muted small">${E.relampago
+          ? `<s>${moeda(s.preco)}</s> <b style="color:var(--rose)">${moeda(E.relampago.preco_final)}</b> <span class="chip-relampago"><i class="bi bi-lightning-charge-fill"></i>-${E.relampago.desconto_pct}%</span>` : moeda(s.preco)}</div></div></div>
         <div class="linha-r"><i class="bi bi-calendar-heart"></i><div><b class="cap">${dataLonga(E.horario)}</b><div class="muted small">${hora(E.horario)} às ${hora(fim)}</div></div></div>
         ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}${S.cidade ? `<div class="muted small">${esc(S.cidade)}</div>` : ''}</div></div>` : ''}
-        <a href="#horario" class="small">Trocar horário</a>
+        ${E.relampago ? '<a href="#" class="small" id="sairRelampago">Escolher outro horário</a>' : '<a href="#horario" class="small">Trocar horário</a>'}
       </div>
       ${E.remarcar ? '' : blocoSinal(s)}
       <div id="blocoConta"></div>`;
     ligarBlocoSinal(s);
+    const sr = $('#sairRelampago'); if (sr) sr.onclick = (ev) => { ev.preventDefault(); E.relampago = null; E.horario = null; location.hash = '#horario'; };
     desenharBlocoConta();
   }
 
   // como fica o pagamento (sinal obrigatório / opcional)
   function blocoSinal(s) {
-    const v = sinalDe(s);
+    const precoFinal = E.relampago ? Number(E.relampago.preco_final) : Number(s.preco);
+    const v = Math.min(sinalDe(s), precoFinal);
     if (!v) return '';
-    const resto = Math.max(0, Number(s.preco) - v);
+    const resto = Math.max(0, precoFinal - v);
     const regras = S.sinal_regras ? `<div class="regras-sinal"><i class="bi bi-info-circle me-1"></i>${esc(S.sinal_regras)}</div>` : '';
     if (modoSinal() === 'obrigatorio') {
       return `<div class="card-db sinal-box">
@@ -292,7 +310,7 @@
       <div class="fw-600 mb-2" style="color:var(--plum)">Como você prefere pagar?</div>
       <div class="opcoes-pag" id="opPag">
         <button type="button" data-p="1"><i class="bi bi-qr-code"></i><span><b>Pagar o sinal agora</b><small>${moeda(v)} no Pix${resto ? ` · ${moeda(resto)} no dia` : ''}</small></span></button>
-        <button type="button" data-p="0"><i class="bi bi-cash-coin"></i><span><b>Pagar tudo no dia</b><small>${moeda(s.preco)} no atendimento</small></span></button>
+        <button type="button" data-p="0"><i class="bi bi-cash-coin"></i><span><b>Pagar tudo no dia</b><small>${moeda(precoFinal)} no atendimento</small></span></button>
       </div>${regras}</div>`;
   }
   function ligarBlocoSinal() {
@@ -329,15 +347,16 @@
       const r = E.remarcar
         ? await rpc('cliente_remarcar', { p_slug: slug, p_token: conta && conta.token, p_agendamento: E.remarcar.id, p_inicio: E.horario })
         : await rpc('link_agendar', { p_slug: slug, p_token: conta && conta.token, p_servico: E.servico.id, p_inicio: E.horario, p_obs: ($('#obs') || {}).value || null,
-            p_pagar_sinal: modoSinal() === 'opcional' ? !!E.pagarSinal : null });
+            p_pagar_sinal: modoSinal() === 'opcional' ? !!E.pagarSinal : null, p_relampago: E.relampago ? E.relampago.id : null });
       if (r.erro) {
         toast(r.erro, 'erro');
-        if (r.ocupado) { E.horario = null; E.diasCarregados = []; location.hash = '#horario'; }
+        if (r.ocupado) { E.horario = null; E.diasCarregados = []; if (E.relampago) { E.relampago = null; S.relampago = []; location.hash = ''; } else location.hash = '#horario'; }
         else if (r.sair) desenharBlocoConta();
         carregando(btn, false); return;
       }
       funcao('notificar', { agendamento_id: r.id }).catch(() => {});   // avisa o celular da profissional
       E.feito = { ...r, sinal: E.remarcar ? 0 : Number(r.sinal || 0), remarcado: !!E.remarcar, duracao: E.servico.duracao_min, preco: E.servico.preco };
+      if (E.relampago) { S.relampago = (S.relampago || []).filter(x => x.id !== E.relampago.id); E.relampago = null; }
       E.remarcar = null;
       location.hash = '#pronto';
     } catch (e) { toast(e.message, 'erro'); carregando(btn, false); }
@@ -356,7 +375,8 @@
           <div class="mb-3 so-nova"><label class="form-label">Seu nome</label><input class="form-control" id="cNome" autocomplete="name" maxlength="80"></div>
           <div class="mb-3"><label class="form-label">WhatsApp</label><input class="form-control" id="cWa" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(44) 99999-9999" required></div>
           <div class="mb-3"><label class="form-label"><span class="so-nova">Crie uma senha</span><span class="so-entrar d-none">Senha</span></label>
-            <input class="form-control" id="cSenha" type="password" minlength="4" required autocomplete="current-password" placeholder="mínimo 4 caracteres"></div>
+            <input class="form-control" id="cSenha" type="password" minlength="6" maxlength="72" required autocomplete="new-password" placeholder="mínimo 6 caracteres"></div>
+          <div class="alert alert-warning small d-none" id="avisoSenha"></div>
           <div class="mb-3 so-nova"><label class="form-label">Aniversário (opcional — tem mimo 🎁)</label><input class="form-control" id="cNasc" type="date"></div>
           <button class="btn btn-rose w-100 py-3" id="btnConta2">Continuar</button>
           <div class="text-center mt-3 so-entrar d-none"><a href="#" id="esqueci" class="small">Esqueci minha senha</a></div>
@@ -372,6 +392,9 @@
       $$('.so-nova').forEach(x => x.classList.toggle('d-none', a !== 'nova'));
       $$('.so-entrar').forEach(x => x.classList.toggle('d-none', a !== 'entrar'));
       $('#cSenha').autocomplete = a === 'nova' ? 'new-password' : 'current-password';
+      $('#cSenha').minLength = a === 'nova' ? 6 : 1;
+      $('#cSenha').placeholder = a === 'nova' ? 'mínimo 6 caracteres' : '';
+      $('#avisoSenha').classList.add('d-none');
     };
     $('#abasConta').onclick = (ev) => { const b = ev.target.closest('button'); if (b) mudar(b.dataset.a); };
     $('#esqueci').onclick = (ev) => {
@@ -394,6 +417,13 @@
           toast(r.erro, 'erro');
           if (r.tem_conta) mudar('entrar');
           if (r.sem_conta) mudar('nova');
+          if (r.pedir_senha) {
+            mudar('entrar');
+            const av = $('#avisoSenha');
+            av.innerHTML = `<b>Você já é cliente do studio 💖</b><br>Por segurança, a senha é entregue pelo studio. Peça a sua pelo WhatsApp e depois entre em "Já tenho conta".`
+              + (S.whatsapp ? `<a class="btn btn-wa btn-sm w-100 mt-2" target="_blank" rel="noopener" href="${esc(linkWa(S.whatsapp, 'Oi! Quero agendar pelo link e preciso da minha senha 🙏 Meu WhatsApp é ' + $('#cWa').value))}"><i class="bi bi-whatsapp me-1"></i>Pedir minha senha</a>` : '');
+            av.classList.remove('d-none');
+          }
           carregando(btn, false); return;
         }
         salvarConta({ token: r.token, nome: r.nome, whatsapp: r.whatsapp });
@@ -446,10 +476,11 @@
       details: `Agendado pelo link ${location.origin}/${slug}`, location: [S.endereco, S.cidade].filter(Boolean).join(', ') });
     return 'https://calendar.google.com/calendar/render?' + p.toString();
   }
+  const icsTxt = (t) => String(t || '').replace(/[\r\n]+/g, ' ').replace(/([,;\\])/g, '\\$1');
   function baixarIcs(f, ini, fim) {
     const txt = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DuoTech Beauty//PT-BR', 'BEGIN:VEVENT',
       `UID:${f.id}@duotechbeauty`, `DTSTAMP:${utc(new Date())}`, `DTSTART:${utc(ini)}`, `DTEND:${utc(fim)}`,
-      `SUMMARY:${f.servico} — ${S.nome}`, `LOCATION:${[S.endereco, S.cidade].filter(Boolean).join(', ').replace(/,/g, '\\,')}`,
+      `SUMMARY:${icsTxt(f.servico + ' — ' + S.nome)}`, `LOCATION:${icsTxt([S.endereco, S.cidade].filter(Boolean).join(', '))}`,
       'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Seu horário é daqui a 2 horas', 'END:VALARM',
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const url = URL.createObjectURL(new Blob([txt], { type: 'text/calendar;charset=utf-8' }));
@@ -492,12 +523,12 @@
   // =================================================================
   //  MINHA CONTA
   // =================================================================
-  async function telaConta() {
+  async function telaConta(focoAvaliar) {
     if (!conta) {
       $('#miolo').innerHTML = `${formularioConta('Entre para ver e mudar seus horários')}
         <div class="text-center mt-3"><a href="#" class="small" id="voltarAg"><i class="bi bi-arrow-left me-1"></i>Voltar para agendar</a></div>`;
       $('#abasConta [data-a=entrar]').click();
-      ligarFormularioConta(() => telaConta());
+      ligarFormularioConta(() => telaConta(focoAvaliar));
       $('#abasConta [data-a=entrar]').click();
       $('#voltarAg').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
       return;
@@ -515,6 +546,8 @@
         <h2 class="titulo-etapa m-0 flex-grow-1">Olá, ${esc(pn(r.nome))}! 💖</h2>
         <a class="btn btn-rose btn-sm" href="#" id="novoAg"><i class="bi bi-plus-lg me-1"></i>Agendar</a>
       </div>
+      ${avaliarHtml(r)}
+      ${clubeAssinaturaHtml(r)}
       ${clubeHtml(r)}
       <div class="card-db">
         <div class="card-titulo"><h3><i class="bi bi-calendar-heart me-1" style="color:var(--rose)"></i> Próximos horários</h3></div>
@@ -541,13 +574,15 @@
         <details><summary class="fw-600" style="color:var(--plum)"><i class="bi bi-key me-1"></i>Trocar minha senha</summary>
           <form id="fSenhaCli" class="mt-3">
             <input class="form-control mb-2" type="password" id="sAtual" placeholder="Senha atual" required autocomplete="current-password">
-            <input class="form-control mb-2" type="password" id="sNova" placeholder="Senha nova (mín. 4)" minlength="4" required autocomplete="new-password">
+            <input class="form-control mb-2" type="password" id="sNova" placeholder="Senha nova (mín. 6)" minlength="6" maxlength="72" required autocomplete="new-password">
             <button class="btn btn-rose w-100" id="btnSenhaCli">Salvar senha</button>
           </form></details>
       </div>
       <button class="btn btn-ghost w-100" id="sairConta"><i class="bi bi-box-arrow-left me-1"></i>Sair da conta</button>`;
 
     $('#novoAg').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+    ligarAvaliar(r); ligarClubeConta(r);
+    if (focoAvaliar && $('#caixaAvaliar')) $('#caixaAvaliar').scrollIntoView({ behavior: 'smooth', block: 'center' });
     $$('[data-pagar-sinal]').forEach(b => b.onclick = () => {
       const a = r.proximos.find(x => x.id === b.dataset.pagarSinal);
       const box = b.parentElement;
@@ -580,5 +615,326 @@
       toast('Senha trocada!', 'ok'); ev.target.reset();
     };
     $('#sairConta').onclick = async () => { await Promise.resolve(sb.rpc('cliente_sair', { p_token: conta.token })).catch(() => {}); salvarConta(null); location.hash = ''; };
+  }
+
+  // =================================================================
+  //  PIX genérico (vale-presente, clube)
+  // =================================================================
+  function pixHtml(valor, txid, descricao, rotulo) {
+    if (!S.pix || !window.PIX) return '<div class="muted small">Fale com o studio para pagar.</div>';
+    const codigo = window.PIX.payload({ tipo: S.pix.tipo, chave: S.pix.chave, nome: S.pix.nome, cidade: S.pix.cidade,
+      valor, txid: String(txid).replace(/[^a-z0-9]/gi, '').toUpperCase().slice(0, 25) || 'DUOTECH', descricao });
+    return `<div class="sinal-pix">
+      <div class="pix-qr">${window.PIX.qrSvg(codigo)}</div>
+      <div class="muted small mb-2">Abra o app do seu banco → Pix → <b>Ler QR Code</b> ou <b>Pix copia e cola</b></div>
+      <div class="pix-copia">${esc(codigo)}</div>
+      <div class="d-grid gap-2 mt-2">
+        <button class="btn btn-soft" data-copiar-pix="${esc(codigo)}"><i class="bi bi-clipboard me-1"></i>Copiar código Pix</button>
+        <button class="btn btn-rose py-3" data-paguei><i class="bi bi-check2-circle me-1"></i>${rotulo || 'Já paguei'}</button>
+      </div>
+      <div class="muted small mt-2">Recebedor: ${esc(S.pix.nome || S.nome)}</div></div>`;
+  }
+  function ligarPixGen(box, aoPagar) {
+    $$('[data-copiar-pix]', box).forEach(b => b.onclick = async () => {
+      try { await navigator.clipboard.writeText(b.dataset.copiarPix); toast('Código Pix copiado! Cole no app do banco.', 'ok'); }
+      catch (e) { toast('Segure o dedo no código acima para copiar.', 'info'); }
+    });
+    $$('[data-paguei]', box).forEach(b => b.onclick = async () => { carregando(b, true, 'Avisando...'); try { await aoPagar(b); } catch (e) { toast(e.message, 'erro'); carregando(b, false); } });
+  }
+  function estrelas(n) { return '★★★★★'.slice(0, n) + '☆☆☆☆☆'.slice(0, 5 - n); }
+  function quandoCurto(iso) {
+    const hoje = S.hoje, dia = new Date(iso).toLocaleDateString('en-CA', { timeZone: fuso() });
+    const pre = dia === hoje ? 'Hoje' : dia === somaDias(hoje, 1) ? 'Amanhã' : new Date(dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
+    return `${pre} ${hora(iso)}`;
+  }
+
+  // =================================================================
+  //  HORÁRIO RELÂMPAGO
+  // =================================================================
+  function blocoRelampago() {
+    const lista = S.relampago || [];
+    if (!lista.length) return '';
+    return `<div class="card-db relampago-box">
+      <div class="d-flex align-items-center gap-2 mb-2"><span class="relampago-ic"><i class="bi bi-lightning-charge-fill"></i></span>
+        <div><b style="color:var(--plum)">Horários relâmpago</b><div class="muted small">Vagas de última hora com desconto. Corre!</div></div></div>
+      <div class="relampago-lista">${lista.map(x => `
+        <button class="relampago-item" data-rel="${x.id}">
+          <span class="rq">${quandoCurto(x.inicio)}</span>
+          <span class="rs">${esc(x.servico)}</span>
+          <span class="rp"><s>${moeda(x.preco)}</s> <b>${moeda(x.preco_final)}</b></span>
+          <span class="chip-relampago">-${x.desconto_pct}%</span>
+        </button>`).join('')}</div></div>`;
+  }
+  function ligarRelampago() {
+    $$('[data-rel]').forEach(b => b.onclick = () => {
+      const x = S.relampago.find(r => r.id === b.dataset.rel);
+      const sv = (S.servicos || []).find(s => s.id === x.servico_id);
+      if (!sv) return;
+      E.servico = sv; E.horario = x.inicio; E.relampago = x; E.pagarSinal = null; E.remarcar = null;
+      location.hash = '#confirmar';
+    });
+  }
+
+  // =================================================================
+  //  VITRINE: trabalhos e avaliações (embaixo dos serviços)
+  // =================================================================
+  function gradeGaleria(lista) {
+    return `<div class="galeria">${lista.map(g => `<button class="gal-item" data-gal="${g.id}" style="background-image:${D.cssUrl(g.foto)}">
+      ${g.antes ? '<span class="gal-tag">antes e depois</span>' : ''}</button>`).join('')}</div>`;
+  }
+  function cartaoDepo(d) {
+    return `<div class="depo"><div class="depo-est">${estrelas(d.nota)}</div>
+      <div class="depo-txt">“${esc(d.comentario)}”</div>
+      <div class="depo-nome">${esc(d.nome)}${d.servico ? ` · <span>${esc(d.servico)}</span>` : ''}</div></div>`;
+  }
+  function blocoVitrine() {
+    const gal = S.galeria || [], dep = S.depoimentos || [];
+    let h = '';
+    if (gal.length) h += `<div class="vitrine-sec"><div class="d-flex align-items-center mb-2"><h2 class="titulo-etapa m-0 flex-grow-1">Nossos trabalhos</h2>
+      ${gal.length > 6 ? '<a href="#galeria" class="small">Ver todos</a>' : ''}</div>${gradeGaleria(gal.slice(0, 6))}</div>`;
+    if (dep.length) h += `<div class="vitrine-sec"><div class="d-flex align-items-center mb-2"><h2 class="titulo-etapa m-0 flex-grow-1">O que dizem</h2>
+      <a href="#avaliacoes" class="small">${S.avaliacao ? `★ ${String(S.avaliacao.media).replace('.', ',')}` : 'Ver todas'}</a></div>
+      <div class="depos">${dep.slice(0, 6).map(cartaoDepo).join('')}</div></div>`;
+    return h;
+  }
+  function ligarGaleria(box) {
+    $$('[data-gal]', box).forEach(b => b.onclick = () => abrirFoto(S.galeria.find(g => g.id === b.dataset.gal)));
+  }
+  function abrirFoto(g) {
+    const sv = g.servico_id && (S.servicos || []).find(s => s.id === g.servico_id);
+    const el = document.createElement('div');
+    el.className = 'lightbox';
+    el.innerHTML = `<div class="lb-corpo">
+      <button class="lb-x" aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
+      ${g.antes ? `<div class="lb-duas"><figure><img src="${esc(D.urlSegura(g.antes))}" alt=""><figcaption>Antes</figcaption></figure><figure><img src="${esc(D.urlSegura(g.foto))}" alt=""><figcaption>Depois</figcaption></figure></div>`
+               : `<img src="${esc(D.urlSegura(g.foto))}" alt="">`}
+      ${g.legenda ? `<div class="lb-leg">${esc(g.legenda)}</div>` : ''}
+      ${sv && S.aberto ? `<a class="btn btn-rose w-100 mt-2" href="#s=${sv.id}"><i class="bi bi-calendar-heart me-1"></i>Agendar ${esc(sv.nome)}</a>` : ''}
+    </div>`;
+    const fechar = () => el.remove();
+    el.onclick = (ev) => { if (ev.target === el || ev.target.closest('.lb-x') || ev.target.closest('a')) fechar(); };
+    document.body.appendChild(el);
+  }
+  function telaGaleria() {
+    $('#miolo').innerHTML = `<div class="topo-conta d-flex align-items-center"><a href="#" class="me-2" id="voltarG"><i class="bi bi-arrow-left"></i></a>
+      <h2 class="titulo-etapa m-0">Nossos trabalhos</h2></div>${gradeGaleria(S.galeria || [])}`;
+    $('#voltarG').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+    ligarGaleria($('#miolo'));
+  }
+  function telaAvaliacoes() {
+    const dep = S.depoimentos || [];
+    $('#miolo').innerHTML = `<div class="topo-conta d-flex align-items-center"><a href="#" class="me-2" id="voltarA"><i class="bi bi-arrow-left"></i></a>
+      <h2 class="titulo-etapa m-0 flex-grow-1">Avaliações</h2>${S.avaliacao && S.avaliacao.qtd ? `<b style="color:var(--gold)">★ ${String(S.avaliacao.media).replace('.', ',')}</b><span class="muted small ms-1">(${S.avaliacao.qtd})</span>` : ''}</div>
+      ${dep.length ? `<div class="d-grid gap-2">${dep.map(cartaoDepo).join('')}</div>` : '<div class="card-db vazio"><i class="bi bi-star"></i>Ainda não há avaliações com comentário.</div>'}
+      ${D.urlSegura(S.google_url) ? `<a class="btn btn-soft w-100 mt-3" target="_blank" rel="noopener" href="${esc(D.urlSegura(S.google_url))}"><i class="bi bi-google me-1"></i>Ver no Google</a>` : ''}`;
+    $('#voltarA').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+  }
+
+  // =================================================================
+  //  AVALIAR (Minha conta)
+  // =================================================================
+  function avaliarHtml(r) {
+    const l = r.avaliar || [];
+    if (!l.length) return '';
+    return `<div class="card-db avaliar-box" id="caixaAvaliar">
+      <div class="card-titulo"><h3><i class="bi bi-star me-1" style="color:var(--gold)"></i> Como foi seu atendimento?</h3></div>
+      ${l.map(a => `<div class="avaliar-item" data-av="${a.id}">
+        <div class="fw-600" style="color:var(--plum)">${esc(a.servico)} <span class="muted small fw-normal">· ${new Date(a.inicio).toLocaleDateString('pt-BR', { timeZone: fuso() })}</span></div>
+        <div class="estrelas-in" role="radiogroup">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" aria-label="${n} estrelas"><i class="bi bi-star"></i></button>`).join('')}</div>
+        <textarea class="form-control mt-2 d-none" rows="2" maxlength="500" placeholder="Conte o que achou (opcional)"></textarea>
+        <button class="btn btn-rose w-100 mt-2 d-none" data-enviar>Enviar avaliação</button>
+      </div>`).join('')}</div>`;
+  }
+  function ligarAvaliar() {
+    $$('[data-av]').forEach(box => {
+      let nota = 0;
+      $$('[data-n]', box).forEach(b => b.onclick = () => {
+        nota = +b.dataset.n;
+        $$('[data-n] i', box).forEach((i, k) => i.className = k < nota ? 'bi bi-star-fill' : 'bi bi-star');
+        $('textarea', box).classList.remove('d-none'); $('[data-enviar]', box).classList.remove('d-none');
+      });
+      $('[data-enviar]', box).onclick = async (ev) => {
+        const b = ev.currentTarget; carregando(b, true, 'Enviando...');
+        const x = await rpc('cliente_avaliar', { p_slug: slug, p_token: conta.token, p_agendamento: box.dataset.av, p_nota: nota, p_comentario: $('textarea', box).value || null }).catch(e => ({ erro: e.message }));
+        if (x.erro) { toast(x.erro, 'erro'); carregando(b, false); return; }
+        box.innerHTML = `<div class="text-center py-2"><div style="font-size:1.6rem;color:var(--gold)">${estrelas(nota)}</div><b style="color:var(--plum)">Obrigada! 💖</b>
+          ${D.urlSegura(x.google_url) ? `<p class="small muted mt-1 mb-2">Pode deixar essa avaliação no Google também? Ajuda muito o studio.</p>
+            <a class="btn btn-soft w-100" target="_blank" rel="noopener" href="${esc(D.urlSegura(x.google_url))}"><i class="bi bi-google me-1"></i>Avaliar no Google</a>` : ''}</div>`;
+      };
+    });
+  }
+
+  // =================================================================
+  //  VALE-PRESENTE
+  // =================================================================
+  var presenteFeito = null;   // var: a tela pode abrir antes desta linha rodar
+  function telaPresente() {
+    if (!S.presente) { location.hash = ''; return; }
+    if (presenteFeito) return telaPresentePagar();
+    const valores = (S.presente.valores || []).map(Number);
+    const servs = S.servicos || [];
+    let escolha = { tipo: 'valor', valor: valores[1] || valores[0], servico: null };
+    $('#miolo').innerHTML = `
+      <div class="card-db presente-topo text-center">
+        <div class="presente-ic"><i class="bi bi-gift"></i></div>
+        <h2 class="h5 mt-2 mb-1" style="color:var(--plum)">Dê um vale-presente</h2>
+        <p class="muted small mb-0">Um mimo do ${esc(S.nome)} para quem você ama. Vale por ${Math.round(S.presente.validade_dias / 30)} meses.</p>
+      </div>
+      <div class="card-db">
+        <div class="filtros mb-3" id="presTipo"><button data-t="valor" class="ativo">Valor</button>${servs.length ? '<button data-t="servico">Um serviço</button>' : ''}</div>
+        <div id="presValores" class="valores-pres">${valores.map(v => `<button type="button" data-v="${v}">${moeda(v)}</button>`).join('')}</div>
+        <select class="form-select d-none" id="presServ">${servs.map(s => `<option value="${s.id}">${esc(s.nome)} · ${moeda(s.preco)}</option>`).join('')}</select>
+        <hr>
+        <div class="mb-3"><label class="form-label">Para quem é?</label><input class="form-control" id="pPara" maxlength="80" placeholder="Nome de quem vai ganhar"></div>
+        <div class="mb-3"><label class="form-label">Mensagem (opcional)</label><textarea class="form-control" id="pMsg" rows="2" maxlength="300" placeholder="Ex.: Feliz aniversário, mãe! Você merece 💖"></textarea></div>
+        <div class="row g-2 mb-3">
+          <div class="col-7"><label class="form-label">Seu nome</label><input class="form-control" id="pDe" maxlength="80" value="${esc(conta ? conta.nome : '')}"></div>
+          <div class="col-5"><label class="form-label">Seu WhatsApp</label><input class="form-control" id="pWa" type="tel" inputmode="tel" value="${esc(conta ? foneBonito(conta.whatsapp) : '')}" placeholder="(44) 99999-9999"></div>
+        </div>
+        <button class="btn btn-rose w-100 py-3" id="pComprar"><i class="bi bi-qr-code me-1"></i>Continuar para o Pix</button>
+        <div class="muted small text-center mt-2">Depois do pagamento o studio confirma e você recebe o vale para enviar.</div>
+      </div>`;
+    const marcar = () => {
+      $$('#presTipo button').forEach(b => b.classList.toggle('ativo', b.dataset.t === escolha.tipo));
+      $('#presValores').classList.toggle('d-none', escolha.tipo !== 'valor');
+      $('#presServ').classList.toggle('d-none', escolha.tipo !== 'servico');
+      $$('#presValores button').forEach(b => b.classList.toggle('ativo', +b.dataset.v === escolha.valor));
+    };
+    marcar();
+    $('#presTipo').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { escolha.tipo = b.dataset.t; marcar(); } };
+    $('#presValores').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { escolha.valor = +b.dataset.v; marcar(); } };
+    $('#pComprar').onclick = async () => {
+      const b = $('#pComprar'); carregando(b, true, 'Gerando o Pix...');
+      const r = await rpc('link_presente_criar', { p_slug: slug, p_tipo: escolha.tipo, p_valor: escolha.tipo === 'valor' ? escolha.valor : null,
+        p_servico: escolha.tipo === 'servico' ? $('#presServ').value : null, p_de_nome: $('#pDe').value, p_de_whatsapp: $('#pWa').value,
+        p_para_nome: $('#pPara').value, p_mensagem: $('#pMsg').value || null }).catch(e => ({ erro: e.message }));
+      if (r.erro) { toast(r.erro, 'erro'); carregando(b, false); return; }
+      presenteFeito = { ...r, para: $('#pPara').value, de: $('#pDe').value };
+      telaPresentePagar();
+    };
+  }
+  function telaPresentePagar() {
+    const p = presenteFeito;
+    $('#miolo').innerHTML = `<div class="card-db pronto text-center" id="caixaPres">
+      <div class="check-ok sinal"><i class="bi bi-gift"></i></div>
+      <h2 class="h4 mt-3 mb-1">Falta só o Pix!</h2>
+      <p class="muted mb-2">Vale-presente de <b>${moeda(p.valor)}</b> para <b>${esc(p.para)}</b></p>
+      ${pixHtml(p.valor, 'VP' + p.codigo, 'Vale-presente ' + p.codigo, 'Já paguei o vale')}
+    </div>`;
+    ligarPixGen($('#caixaPres'), async (b) => {
+      await rpc('link_presente_informar', { p_slug: slug, p_codigo: p.codigo });
+      const url = `${location.origin}/${slug}#vale/${p.codigo}`;
+      const txt = `Oi! Comprei um vale-presente de ${moeda(p.valor)} para ${p.para} (código ${p.codigo}). Segue o comprovante do Pix:`;
+      b.outerHTML = `<div class="faixa ok-faixa mt-1"><i class="bi bi-hourglass-split ic"></i><div class="txt"><b>Pagamento informado!</b><br>
+        <span class="muted">Assim que o studio confirmar, o vale fica valendo. Guarde o link do vale:</span></div></div>
+        <div class="pix-copia mt-2">${esc(url)}</div>
+        <div class="d-grid gap-2 mt-2">
+          ${S.whatsapp ? `<a class="btn btn-wa" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, txt)}"><i class="bi bi-whatsapp me-1"></i>Mandar o comprovante ao studio</a>` : ''}
+          <a class="btn btn-soft" href="#vale/${p.codigo}"><i class="bi bi-eye me-1"></i>Ver o vale</a>
+        </div>`;
+      presenteFeito = null;
+    });
+  }
+  async function telaValeVer(codigo) {
+    $('#miolo').innerHTML = '<div class="esqueleto" style="height:320px"></div>';
+    const v = await rpc('link_presente_ver', { p_slug: slug, p_codigo: codigo }).catch(e => ({ erro: e.message }));
+    if (v.erro) { $('#miolo').innerHTML = `<div class="card-db vazio"><i class="bi bi-gift"></i>${esc(v.erro)}</div>`; return; }
+    const valendo = v.status === 'pago';
+    const titulo = v.tipo === 'servico' ? esc(v.servico) : moeda(v.valor);
+    const url = `${location.origin}/${slug}#vale/${v.codigo}`;
+    $('#miolo').innerHTML = `
+      <div class="vale-presente-card ${valendo ? '' : 'pendente'}">
+        <div class="vp-topo"><i class="bi bi-gift"></i> Vale-presente</div>
+        <div class="vp-para">Para <b>${esc(v.para)}</b></div>
+        <div class="vp-valor">${titulo}</div>
+        <div class="vp-studio">no ${esc(S.nome)}</div>
+        ${v.mensagem ? `<div class="vp-msg">“${esc(v.mensagem)}”</div>` : ''}
+        <div class="vp-de">Com carinho, ${esc(v.de)}</div>
+        <div class="vp-rodape"><span>Código <b>${esc(v.codigo)}</b></span>${v.validade ? `<span>Válido até ${new Date(v.validade + 'T12:00:00').toLocaleDateString('pt-BR')}</span>` : ''}</div>
+      </div>
+      ${v.status === 'usado' ? '<div class="faixa mt-3"><i class="bi bi-check2-all ic"></i><div class="txt">Este vale já foi usado. 💖</div></div>'
+        : !valendo ? '<div class="faixa mt-3"><i class="bi bi-hourglass-split ic"></i><div class="txt"><b>Aguardando a confirmação do pagamento</b> pelo studio.</div></div>'
+        : `<div class="d-grid gap-2 mt-3">
+            ${navigator.share ? '<button class="btn btn-rose" id="vpEnviar"><i class="bi bi-share me-1"></i>Enviar o vale</button>' : ''}
+            <a class="btn btn-wa" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(`🎁 Você ganhou um vale-presente de ${v.tipo === 'servico' ? v.servico : moeda(v.valor)} no ${S.nome}! Veja: ${url}`)}"><i class="bi bi-whatsapp me-1"></i>Enviar pelo WhatsApp</a>
+            ${S.aberto ? '<a class="btn btn-soft" href="#">Agendar e usar o vale</a>' : ''}
+            <div class="muted small text-center">Na hora do atendimento, é só falar o código.</div>
+          </div>`}`;
+    const b = $('#vpEnviar'); if (b) b.onclick = () => navigator.share({ title: 'Vale-presente', text: `🎁 Você ganhou um vale-presente no ${S.nome}!`, url }).catch(() => {});
+  }
+
+  // =================================================================
+  //  CLUBE DE ASSINATURA
+  // =================================================================
+  function telaClube() {
+    const planos = S.clube || [];
+    if (!planos.length) { location.hash = ''; return; }
+    $('#miolo').innerHTML = `
+      <div class="card-db presente-topo text-center">
+        <div class="presente-ic"><i class="bi bi-gem"></i></div>
+        <h2 class="h5 mt-2 mb-1" style="color:var(--plum)">Clube ${esc(S.nome)}</h2>
+        <p class="muted small mb-0">Assine e tenha seus serviços garantidos todo mês, pagando menos.</p>
+      </div>
+      ${planos.map(p => `<div class="card-db clube-plano">
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div><b style="color:var(--plum);font-size:1.05rem">${esc(p.nome)}</b>${p.descricao ? `<div class="muted small">${esc(p.descricao)}</div>` : ''}</div>
+          <div class="text-end"><div class="clube-preco">${moeda(p.preco)}</div><div class="muted small">por mês</div></div>
+        </div>
+        <ul class="list-unstyled small my-3">${p.itens.map(i => `<li><i class="bi bi-check2 me-1" style="color:var(--ok)"></i>${i.qtd}x ${esc(i.servico)} por mês</li>`).join('')}</ul>
+        <button class="btn btn-rose w-100" data-assinar="${p.id}">Quero assinar</button>
+      </div>`).join('')}
+      <div id="clubeConta"></div>`;
+    $$('[data-assinar]').forEach(b => b.onclick = () => assinarClube(b.dataset.assinar));
+  }
+  async function assinarClube(planoId) {
+    if (!conta) {
+      $('#clubeConta').innerHTML = formularioConta('Para assinar, entre ou crie sua conta rapidinho');
+      ligarFormularioConta(() => assinarClube(planoId));
+      $('#clubeConta').scrollIntoView({ behavior: 'smooth' });
+      return;
+    }
+    const r = await rpc('cliente_clube_assinar', { p_slug: slug, p_token: conta.token, p_plano: planoId }).catch(e => ({ erro: e.message }));
+    if (r.erro) { toast(r.erro, 'erro'); if (r.sair) assinarClube(planoId); return; }
+    $('#miolo').innerHTML = `<div class="card-db pronto text-center" id="caixaClube">
+      <div class="check-ok sinal"><i class="bi bi-gem"></i></div>
+      <h2 class="h4 mt-3 mb-1">Bem-vinda ao clube!</h2>
+      <p class="muted mb-2">Pague a 1ª mensalidade do <b>${esc(r.plano)}</b> (${moeda(r.preco)}) para ativar.</p>
+      ${pixHtml(r.preco, 'CL' + r.id, 'Clube ' + r.plano, 'Já paguei a mensalidade')}
+    </div>`;
+    ligarPixGen($('#caixaClube'), async (b) => {
+      await rpc('cliente_clube_informar', { p_slug: slug, p_token: conta.token });
+      b.outerHTML = `<div class="faixa ok-faixa mt-1"><i class="bi bi-hourglass-split ic"></i><div class="txt"><b>Pagamento informado!</b><br>
+        <span class="muted">O studio confirma e seu clube fica ativo. Acompanhe em Minha conta.</span></div></div>
+        ${S.whatsapp ? `<a class="btn btn-wa w-100 mt-2" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, `Oi! Assinei o clube ${r.plano} (${moeda(r.preco)}). Segue o comprovante:`)}"><i class="bi bi-whatsapp me-1"></i>Mandar o comprovante</a>` : ''}`;
+    });
+  }
+  function clubeAssinaturaHtml(r) {
+    const c = r.clube; if (!c) return '';
+    const hojeIso = S.hoje;
+    const vencido = !c.valido_ate || c.valido_ate < hojeIso;
+    const perto = c.valido_ate && !vencido && (new Date(c.valido_ate) - new Date(hojeIso)) / 864e5 <= 5;
+    const situacao = c.status === 'aguardando' ? (c.informado ? 'Pagamento informado · aguardando o studio' : 'Aguardando o 1º pagamento')
+      : vencido ? 'Mensalidade vencida' : `Ativo até ${new Date(c.valido_ate + 'T12:00:00').toLocaleDateString('pt-BR')}`;
+    const podePagar = !c.informado && (c.status === 'aguardando' || vencido || perto);
+    return `<div class="card-db clube-conta" id="caixaClubeConta">
+      <div class="d-flex align-items-center gap-3">
+        <div class="clube-pts"><i class="bi bi-gem"></i><b style="font-size:1rem">Clube</b></div>
+        <div class="flex-grow-1"><b style="color:var(--plum)">${esc(c.plano)}</b><div class="small ${vencido && c.status === 'ativa' ? 'text-danger' : 'muted'}">${situacao}</div></div>
+      </div>
+      ${c.status === 'ativa' ? `<div class="small mt-2">${(c.saldo || []).map(i => `<div class="d-flex justify-content-between py-1"><span>${esc(i.servico)}</span>
+        <b>${Math.max(0, i.qtd - i.usados)} de ${i.qtd} este mês</b></div>`).join('')}</div>` : ''}
+      ${podePagar ? `<button class="btn btn-rose btn-sm w-100 mt-2" id="pagarClube"><i class="bi bi-qr-code me-1"></i>Pagar mensalidade (${moeda(c.preco)})</button>` : ''}
+    </div>`;
+  }
+  function ligarClubeConta(r) {
+    const b = $('#pagarClube'); if (!b) return;
+    b.onclick = () => {
+      const box = $('#caixaClubeConta'); b.remove();
+      box.insertAdjacentHTML('beforeend', `<div class="mt-2">${pixHtml(r.clube.preco, 'CL' + r.clube.id, 'Clube ' + r.clube.plano, 'Já paguei a mensalidade')}</div>`);
+      ligarPixGen(box, async (bt) => {
+        await rpc('cliente_clube_informar', { p_slug: slug, p_token: conta.token });
+        bt.outerHTML = '<div class="faixa ok-faixa mt-1"><i class="bi bi-hourglass-split ic"></i><div class="txt"><b>Pagamento informado!</b> O studio confirma em breve.</div></div>';
+      });
+    };
   }
 })();

@@ -615,6 +615,12 @@
           </div>
           ${a.sinal_pago && sinal > 0 ? `<div class="small mt-2" style="color:var(--ok)"><i class="bi bi-shield-check me-1"></i>Sinal de ${moeda(sinal)} já recebido: cobre agora só <b id="detFalta">${moeda(Math.max(0, valor - sinal))}</b></div>` : ''}
           <div id="detVales" class="mt-2"></div>
+          <div id="detClube" class="mt-2"></div>
+          <div class="input-group input-group-sm mt-2" style="max-width:340px">
+            <span class="input-group-text"><i class="bi bi-gift"></i></span>
+            <input class="form-control text-uppercase" id="detPresCod" maxlength="8" placeholder="Código de vale-presente">
+            <button class="btn btn-soft" type="button" id="detPresOk">Aplicar</button></div>
+          <div id="detPresInfo" class="small mt-1"></div>
           <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="detPago" checked><label class="form-check-label" for="detPago">Já recebi</label></div>
           <div class="d-flex justify-content-between align-items-center mt-3">
             <div>Total: <b id="detTotal" style="color:var(--plum);font-size:1.15rem">${moeda(valor)}</b></div>
@@ -638,7 +644,7 @@
       </div>`;
 
     const m = bootstrap.Modal.getOrCreateInstance('#mDet');
-    let forma = a.forma_pagamento || 'pix', valeUsado = null;
+    let forma = a.forma_pagamento || 'pix', valeUsado = null, presenteUsado = null, clubeUsado = false;
     const marcarForma = () => $$('#detFormas button').forEach(x => x.classList.toggle('ativo', x.dataset.f === forma));
     const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t);
       if ($('#detFalta')) $('#detFalta').textContent = moeda(Math.max(0, t - sinal)); };
@@ -673,11 +679,28 @@
       if (acao === 'concluir') {
         $('#detConcluir').classList.remove('d-none'); $('#detAcoes').classList.add('d-none');
         marcarForma();
+        if (a.cliente_id && a.servico_id) {   // clube de assinatura: tem crédito para este serviço?
+          const { data: cl } = await sb.rpc('clube_da_cliente', { p_cliente: a.cliente_id });
+          const item = cl && cl.em_dia && (cl.saldo || []).find(i => i.servico_id === a.servico_id);
+          if (item && item.usados < item.qtd) {
+            $('#detClube').innerHTML = `<button type="button" class="vale-card w-100 text-start" id="detClubeBtn" style="padding:.5rem .7rem">
+              <i class="bi bi-circle"></i><div class="flex-grow-1"><b>💎 Usar crédito do clube</b><div class="small muted">${esc(cl.plano)} · restam ${item.qtd - item.usados} de ${item.qtd} este mês</div></div></button>`;
+            $('#detClubeBtn').onclick = () => {
+              clubeUsado = !clubeUsado;
+              $('#detClubeBtn i').className = clubeUsado ? 'bi bi-check-circle-fill' : 'bi bi-circle';
+              if (clubeUsado) { forma = 'pacote'; $('#detDesc').value = '0.00'; }
+              else forma = 'pix';
+              marcarForma(); total();
+            };
+          } else if (cl && !cl.em_dia) {
+            $('#detClube').innerHTML = `<div class="small text-danger"><i class="bi bi-gem me-1"></i>Clube ${esc(cl.plano)} com mensalidade vencida.</div>`;
+          }
+        }
         if (a.cliente_id) {   // vales ativos da cliente
           const { data: vs } = await sb.from('vales').select('*').eq('cliente_id', a.cliente_id).eq('status', 'ativo');
           const validos = (vs || []).filter(v => !v.validade || v.validade >= D.hojeISO());
           if (validos.length) {
-            $('#detVales').innerHTML = `<div class="small fw-600 mb-1" style="color:var(--plum)">🎁 ${pn(cli.nome)} tem vale-presente:</div>` +
+            $('#detVales').innerHTML = `<div class="small fw-600 mb-1" style="color:var(--plum)">🎁 ${esc(pn(cli.nome))} tem vale-presente:</div>` +
               validos.map(v => `<button type="button" class="vale-card w-100 text-start mb-1" data-vale="${v.id}" style="padding:.5rem .7rem">
                 <i class="bi bi-circle"></i><div class="flex-grow-1"><b>${esc(v.titulo)}</b><div class="small muted">código <span class="cod">${esc(v.codigo)}</span></div></div></button>`).join('');
             $$('#detVales [data-vale]').forEach(b => b.onclick = () => {
@@ -713,9 +736,32 @@
       }
     });
     $('#detFormas')?.addEventListener('click', (ev) => { const x = ev.target.closest('button'); if (!x) return; forma = x.dataset.f; marcarForma();
+      if (clubeUsado) { clubeUsado = false; const ic = $('#detClubeBtn i'); if (ic) ic.className = 'bi bi-circle'; }
       if (forma === 'cortesia') { $('#detDesc').value = $('#detPreco').value; total(); } });
     ['detPreco', 'detDesc'].forEach(i => $('#' + i).oninput = total);
+    $('#detPresOk').onclick = async () => {
+      const cod = $('#detPresCod').value.trim().toUpperCase(); if (!cod) return;
+      const { data: p } = await sb.from('presentes').select('*').eq('empresa_id', APP.empresa.id).eq('codigo', cod).maybeSingle();
+      const info = $('#detPresInfo');
+      if (!p) { info.innerHTML = '<span class="text-danger">Código não encontrado.</span>'; return; }
+      if (p.status !== 'pago') { info.innerHTML = `<span class="text-danger">${p.status === 'usado' ? 'Esse vale já foi usado.' : 'Esse vale ainda não foi pago (Vendas online).'}</span>`; return; }
+      if (p.validade && p.validade < D.hojeISO()) { info.innerHTML = '<span class="text-danger">Vale vencido.</span>'; return; }
+      const preco = Number($('#detPreco').value || 0);
+      const abate = p.tipo === 'servico' ? preco : Math.min(preco, Number(p.valor));
+      $('#detDesc').value = Math.min(preco, Number($('#detDesc').value || 0) + abate).toFixed(2);
+      presenteUsado = cod; total();
+      info.innerHTML = `<span style="color:var(--ok)"><i class="bi bi-check-circle-fill me-1"></i>Vale de ${p.tipo === 'servico' ? esc(p.servico_nome) : moeda(p.valor)} para ${esc(p.para_nome)} aplicado (-${moeda(abate)})</span>`;
+      $('#detPresOk').disabled = true; $('#detPresCod').disabled = true;
+    };
     $('#detConfirmarConc').onclick = async () => {
+      if (clubeUsado) {
+        const { data: r, error: er } = await sb.rpc('clube_usar', { p_agendamento: a.id });
+        if (er || (r && r.erro)) return toast(er ? erroPt(er) : r.erro, 'erro');
+      }
+      if (presenteUsado) {
+        const { data: r, error: er } = await sb.rpc('usar_presente', { p_codigo: presenteUsado, p_agendamento: a.id });
+        if (er || (r && r.erro)) return toast(er ? erroPt(er) : r.erro, 'erro');
+      }
       if (valeUsado) await sb.from('vales').update({ status: 'usado', usado_em: new Date().toISOString(), agendamento_id: a.id }).eq('id', valeUsado);
       await mudar(a.id, {
         status: 'concluido', forma_pagamento: forma, pago: $('#detPago').checked,

@@ -1,0 +1,99 @@
+// =====================================================================
+//  DuoTech Beauty — página de lançamento: oferta ao vivo + formulário
+// =====================================================================
+(function () {
+  const C = window.CONFIG || {};
+  const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => [...document.querySelectorAll(s)];
+  const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const soNum = (s) => String(s || '').replace(/\D/g, '');
+  const precoHtml = (v) => { const [r, c] = Number(v).toFixed(2).split('.'); return `<small>R$</small>${Number(r).toLocaleString('pt-BR')},${c}`; };
+  const linkWa = (tel, txt) => { let n = soNum(tel); if (n.length <= 11) n = '55' + n; return `https://wa.me/${n}?text=${encodeURIComponent(txt)}`; };
+  const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('ver'), 3500); };
+
+  $('#ano').textContent = new Date().getFullYear();
+  const q = new URLSearchParams(location.search);
+  const origem = q.get('origem') || q.get('utm_source') || (document.referrer.includes('instagram') ? 'instagram' : '') || null;
+
+  // ---------- oferta, preços e contato (ao vivo do sistema) ----------
+  let WA = C.SUPORTE_WHATSAPP || '';
+  (async () => {
+    try {
+      const { data: d, error } = await sb.rpc('pagina_publica');
+      if (error || !d) throw error;
+      if (d.whatsapp) WA = d.whatsapp;
+      if (d.basico) $('#precoBasico').innerHTML = `${precoHtml(d.basico.preco)}<span>/mês</span>`;
+      if (d.pro) {
+        $('#precoPro').innerHTML = `${precoHtml(d.pro.preco)}<span>/mês</span>`;
+        if (d.pro.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = 'Testar 7 dias grátis'; }
+      }
+      const o = d.oferta;
+      if (o) {
+        const vagas = o.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${o.vagas_restantes} vagas`;
+        $('#seloLanc').innerHTML = `<i class="bi bi-rocket-takeoff"></i> Lançamento: ${moeda(o.preco)}/mês nos ${o.meses} primeiros meses · ${vagas}`;
+        $('#precoBasico').innerHTML = `<s>${moeda(d.basico.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
+        $('#ofertaTxt').innerHTML = `<b>Oferta de lançamento:</b> ${moeda(o.preco)}/mês nos ${o.meses} primeiros meses, depois ${moeda(d.basico.preco)}. <b>${vagas}.</b>`;
+        $('#ofertaTxt').classList.remove('d-none');
+        $('#planoSelo').textContent = `Lançamento · ${vagas}`; $('#planoSelo').classList.add('ouro');
+        $('#capOferta').textContent = `e o preço de lançamento`;
+        $('#barraPreco').textContent = `${moeda(o.preco)}/mês no lançamento`; $('#barraSub').textContent = `${vagas} · 7 dias grátis`;
+      } else {
+        $('#seloLanc').innerHTML = '<i class="bi bi-stars"></i> Teste 7 dias grátis, sem cartão';
+      }
+      if (d.demo_slug) { const b = $('#btnDemo'); b.href = '/' + encodeURIComponent(d.demo_slug); b.classList.remove('d-none'); }
+    } catch (e) { /* sem conexão: a página continua com os textos padrão */ }
+    if (WA) {
+      const txt = 'Olá! Vi a página do DuoTech Beauty e quero testar 7 dias grátis 💖';
+      [['#btnWaDireto', txt], ['#rodWa', txt]].forEach(([s, t]) => { const a = $(s); a.href = linkWa(WA, t); a.classList.remove('d-none'); });
+    }
+  })();
+
+  // ---------- topo com sombra, barra fixa no celular, animação ao rolar ----------
+  const aoRolar = () => {
+    $('#topo').classList.toggle('rolou', scrollY > 10);
+    const form = $('#quero').getBoundingClientRect();
+    $('#barraCta').classList.toggle('ver', scrollY > 500 && (form.top > innerHeight || form.bottom < 0));
+  };
+  addEventListener('scroll', aoRolar, { passive: true }); aoRolar();
+  if ('IntersectionObserver' in window) {
+    const io = new IntersectionObserver((es) => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('visto'); io.unobserve(e.target); } }), { threshold: .12 });
+    $$('.dor, .rec, .passos li, .plano, .difer, .faq details, .form-cap').forEach(el => { el.classList.add('anima'); io.observe(el); });
+  }
+
+  // ---------- formulário ----------
+  const escolha = {};
+  ['#lArea', '#lComo'].forEach(sel => $(sel).addEventListener('click', (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b));
+    escolha[sel] = b.dataset.v;
+  }));
+  $('#lWa').addEventListener('input', (ev) => {
+    const n = soNum(ev.target.value).slice(0, 11);
+    ev.target.value = n.length > 6 ? `(${n.slice(0, 2)}) ${n.slice(2, n.length - 4)}-${n.slice(-4)}` : n.length > 2 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : n;
+  });
+  $('#formLead').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const nome = $('#lNome').value.trim(), wa = soNum($('#lWa').value);
+    $('#lNome').classList.toggle('erro', nome.length < 2); $('#lWa').classList.toggle('erro', wa.length < 10);
+    if (nome.length < 2) return toast('Conte seu nome, por favor 💖');
+    if (wa.length < 10) return toast('Informe seu WhatsApp com DDD.');
+    const b = $('#lEnviar'); b.disabled = true; b.innerHTML = 'Enviando...';
+    try {
+      const { data, error } = await sb.rpc('registrar_lead', { p_nome: nome, p_whatsapp: wa, p_instagram: $('#lInsta').value || null,
+        p_cidade: $('#lCidade').value || null, p_area: escolha['#lArea'] || null, p_como_agenda: escolha['#lComo'] || null,
+        p_mensagem: $('#lMsg').value || null, p_origem: origem });
+      if (error) throw error;
+      if (data && data.erro) throw new Error(data.erro);
+      $('#formCorpo').classList.add('d-none'); $('#formOk').classList.remove('d-none');
+      if (WA) {
+        const a = $('#btnWaOk'); a.classList.remove('d-none');
+        a.href = linkWa(WA, `Olá! Sou a ${nome.split(' ')[0]}${$('#lInsta').value ? ` (${$('#lInsta').value})` : ''} e acabei de me cadastrar para testar o DuoTech Beauty 💖`);
+      }
+      $('#formOk').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    } catch (e) {
+      toast(/fetch/i.test(e.message || '') ? 'Sem conexão. Tente de novo.' : (e.message || 'Não consegui enviar. Tente de novo.'));
+      b.disabled = false; b.innerHTML = '<i class="bi bi-send"></i> Quero meu teste grátis';
+    }
+  });
+})();

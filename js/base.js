@@ -4,7 +4,8 @@
 (function () {
   const C = window.CONFIG;
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+    // o login por link (recuperar senha) só é lido na tela /entrar
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: location.pathname.startsWith('/entrar') }
   });
 
   const $ = (sel, el = document) => el.querySelector(sel);
@@ -30,8 +31,13 @@
     if (n.startsWith('55') && n.length > 11) n = n.slice(2);
     if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
     if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
-    return s || '';
+    return String(s || '').replace(/[^\d ()+-]/g, '');
   };
+
+  // links e imagens vindos do banco: só http(s); dentro de CSS, sem caracteres que quebrem o atributo
+  const urlSegura = (u) => { try { const x = new URL(String(u || ''), location.href); return ['https:', 'http:'].includes(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
+  const cssUrl = (u) => { const s = urlSegura(u); return s ? `url('${s.replace(/["'()\\\s<>&]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}')` : 'none'; };
+  const corSegura = (c, padrao) => /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : padrao;
 
   // WhatsApp guardado sempre do mesmo jeito: DDD + número (sem o 55)
   const foneLimpo = (s) => { let n = soNumeros(s); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); return n; };
@@ -60,10 +66,10 @@
   const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
-  const gerarSenha = () => {
-    const a = 'abcdefghjkmnpqrstuvwxyz', n = '23456789';
-    const r = (s) => s[Math.floor(Math.random() * s.length)];
-    return r(a).toUpperCase() + r(a) + r(a) + r(a) + r(n) + r(n) + r(n) + r(n);
+  const gerarSenha = () => {           // 10 caracteres com gerador seguro do navegador
+    const a = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    const b = crypto.getRandomValues(new Uint8Array(10));
+    return Array.from(b, x => a[x % a.length]).join('');
   };
 
   // ---------- avisos (toast) ----------
@@ -88,7 +94,8 @@
     if (/duplicate key.*slug/i.test(m)) return 'Esse endereço de link já está em uso.';
     if (/agendamento_sem_conflito/i.test(m)) return 'Já existe um atendimento nesse horário.';
     if (/Failed to fetch|NetworkError/i.test(m)) return 'Sem conexão com a internet.';
-    if (/Password should be/i.test(m)) return 'A senha precisa ter pelo menos 6 caracteres.';
+    if (/Password should be/i.test(m)) return 'A senha precisa ter pelo menos 8 caracteres (e não pode ser uma senha fraca ou vazada).';
+    if (/check constraint|violates|permission denied|row-level security/i.test(m)) return 'Não foi possível salvar: algum dado está fora do padrão (link, cor ou texto muito longo) ou você não tem permissão.';
     return m;
   }
 
@@ -147,8 +154,8 @@
   // cores do studio no tema
   function aplicarCores(principal, destaque) {
     const r = document.documentElement.style;
-    if (principal) r.setProperty('--rose', principal);
-    if (destaque) r.setProperty('--gold', destaque);
+    if (principal) r.setProperty('--rose', corSegura(principal, '#B76E79'));
+    if (destaque) r.setProperty('--gold', corSegura(destaque, '#C9A45C'));
   }
 
   // registra o app (PWA)
@@ -189,9 +196,9 @@
   const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
   const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
-  const VERSAO = '1.4.0 (sinal)';
+  const VERSAO = '1.9.0';
 
-  window.DB = { MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+  window.DB = { urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };
 })();

@@ -161,3 +161,80 @@ details summary::-webkit-details-marker { display: none; }
 .sinal-linha.ok { color: var(--ok); }
 .sinal-linha.pend { color: #B7791F; }
 .sinal-bloco .sinal-pix { background: #fff; border-radius: 16px; padding: .8rem; margin-top: .6rem; }
+
+/* ---------- Lote 5: vitrine ---------- */
+.nota-capa { display: inline-flex; align-items: center; gap: .25rem; margin-left: .45rem; color: #fff; text-decoration: none; font-weight: 600;
+  background: rgba(255,255,255,.18); border-radius: 999px; padding: .1rem .55rem; font-size: .82rem; }
+.nota-capa i { color: #FFD66B; }
+.nota-capa span { font-weight: 400; opacity: .85; }
+.vitrine-sec { margin-top: 1.6rem; }
+
+/* relâmpago */
+.relampago-box { border: 1.5px solid color-mix(in srgb, var(--gold) 55%, white); background: linear-gradient(135deg, color-mix(in srgb, var(--gold) 14%, white), #fff); }
+.relampago-ic { width: 40px; height: 40px; border-radius: 13px; display: grid; place-items: center; color: #fff; font-size: 1.2rem;
+  background: linear-gradient(135deg, #F2B544, var(--gold)); animation: pulsar 1.6s ease-in-out infinite; }
+@keyframes pulsar { 50% { transform: scale(1.08); } }
+.relampago-lista { display: grid; gap: .45rem; }
+.relampago-item { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "q s c" "q p c"; align-items: center; column-gap: .7rem;
+  border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: .55rem .75rem; text-align: left; transition: .15s; }
+.relampago-item:hover { border-color: var(--gold); }
+.relampago-item .rq { grid-area: q; font-weight: 700; color: var(--plum); font-size: .88rem; min-width: 84px; }
+.relampago-item .rs { grid-area: s; font-weight: 600; color: var(--plum); font-size: .9rem; }
+.relampago-item .rp { grid-area: p; font-size: .8rem; color: var(--muted); }
+.relampago-item .rp b { color: var(--rose); }
+.relampago-item .chip-relampago { grid-area: c; }
+.chip-relampago { display: inline-flex; align-items: center; gap: .15rem; background: #F2B544; color: #4A2530; font-weight: 700; font-size: .72rem;
+  border-radius: 999px; padding: .12rem .5rem; }
+
+/* galeria */
+.galeria { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.gal-item { position: relative; aspect-ratio: 1; border: 0; border-radius: 14px; background: var(--nude-2) center/cover; overflow: hidden; }
+.gal-item:active { transform: scale(.97); }
+.gal-tag { position: absolute; left: 6px; bottom: 6px; background: rgba(74,37,48,.75); color: #fff; font-size: .62rem; border-radius: 999px; padding: .1rem .45rem; }
+.lightbox { position: fixed; inset: 0; z-index: 3000; background: rgba(30,15,20,.85); display: grid; place-items: center; padding: 16px; animation: subir .25s ease both; }
+.lb-corpo { position: relative; width: min(520px, 100%); max-height: 92vh; overflow: auto; background: #fff; border-radius: 22px; padding: .6rem; }
+.lb-corpo img { width: 100%; border-radius: 16px; display: block; }
+.lb-x { position: absolute; top: 12px; right: 12px; z-index: 2; width: 36px; height: 36px; border-radius: 50%; border: 0; background: rgba(255,255,255,.9); }
+.lb-duas { display: grid; grid-template-columns: 1fr 1fr; gap: .4rem; }
+.lb-duas figure { margin: 0; }
+.lb-duas figcaption { text-align: center; font-size: .78rem; font-weight: 600; color: var(--muted); margin-top: .2rem; }
+.lb-leg { padding: .5rem .3rem 0; color: var(--plum); font-size: .9rem; }
+
+/* depoimentos */
+.depos { display: flex; gap: .6rem; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: .3rem; scrollbar-width: none; }
+.depos::-webkit-scrollbar { display: none; }
+.depos .depo { flex: 0 0 78%; scroll-snap-align: start; }
+.depo { background: #fff; border-radius: 18px; padding: .9rem 1rem; box-shadow: var(--shadow); }
+.depo-est { color: var(--gold); letter-spacing: .1em; }
+.depo-txt { color: var(--ink); font-size: .9rem; margin: .3rem 0 .45rem; }
+.depo-nome { font-weight: 600; color: var(--plum); font-size: .82rem; }
+.depo-nome span { font-weight: 400; color: var(--muted); }
+
+/* avaliar */
+.avaliar-box { border: 1.5px solid color-mix(in srgb, var(--gold) 45%, white); }
+.avaliar-item + .avaliar-item { border-top: 1px solid var(--line); margin-top: .8rem; padding-top: .8rem; }
+.estrelas-in { display: flex; gap: .3rem; margin-top: .4rem; }
+.estrelas-in button { border: 0; background: none; font-size: 1.8rem; color: var(--gold); padding: 0 .1rem; line-height: 1; }
+
+/* vale-presente e clube */
+.presente-topo { background: linear-gradient(160deg, color-mix(in srgb, var(--rose) 12%, white), #fff); }
+.presente-ic { width: 64px; height: 64px; margin: 0 auto; border-radius: 22px; display: grid; place-items: center; font-size: 1.9rem; color: #fff;
+  background: linear-gradient(135deg, var(--rose), var(--gold)); box-shadow: 0 14px 30px -14px var(--rose); }
+.valores-pres { display: grid; grid-template-columns: repeat(2, 1fr); gap: .5rem; }
+.valores-pres button { border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: .8rem 0; font-weight: 700; color: var(--plum); font-size: 1.05rem; }
+.valores-pres button.ativo { border-color: var(--rose); background: var(--rose-soft); color: var(--rose); }
+.vale-presente-card { position: relative; border-radius: 26px; padding: 1.6rem 1.4rem 1.1rem; color: #fff; text-align: center; overflow: hidden;
+  background: radial-gradient(420px 220px at 100% 0%, color-mix(in srgb, var(--gold) 60%, transparent), transparent 60%),
+              linear-gradient(150deg, var(--rose), color-mix(in srgb, var(--rose) 50%, var(--plum)));
+  box-shadow: 0 24px 50px -24px var(--rose); }
+.vale-presente-card.pendente { filter: grayscale(.35); opacity: .9; }
+.vp-topo { font-size: .8rem; letter-spacing: .14em; text-transform: uppercase; opacity: .9; }
+.vp-para { margin-top: .8rem; font-size: 1rem; }
+.vp-valor { font-size: 2.3rem; font-weight: 700; line-height: 1.1; margin: .3rem 0; }
+.vp-studio { opacity: .9; }
+.vp-msg { margin: 1rem auto 0; max-width: 360px; font-style: italic; background: rgba(255,255,255,.14); border-radius: 16px; padding: .7rem .9rem; }
+.vp-de { margin-top: .8rem; font-size: .9rem; opacity: .95; }
+.vp-rodape { display: flex; justify-content: space-between; gap: .5rem; margin-top: 1.2rem; font-size: .75rem; border-top: 1px dashed rgba(255,255,255,.45); padding-top: .7rem; }
+.clube-plano { border: 1.5px solid var(--line); }
+.clube-preco { font-size: 1.35rem; font-weight: 700; color: var(--rose); line-height: 1; }
+.clube-conta { border: 1.5px solid color-mix(in srgb, var(--rose) 35%, white); }

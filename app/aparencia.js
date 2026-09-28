@@ -145,9 +145,9 @@
   function desenharImagens() {
     const e = APP.empresa;
     const pl = $('#prevLogo'), pf = $('#prevFoto');
-    pl.style.backgroundImage = e.logo_url ? `url('${e.logo_url}')` : '';
+    pl.style.backgroundImage = e.logo_url ? `${D.cssUrl(e.logo_url)}` : '';
     pl.innerHTML = e.logo_url ? '' : '<i class="bi bi-shop"></i>';
-    pf.style.backgroundImage = e.foto_url ? `url('${e.foto_url}')` : '';
+    pf.style.backgroundImage = e.foto_url ? `${D.cssUrl(e.foto_url)}` : '';
     pf.innerHTML = e.foto_url ? '' : '<i class="bi bi-person"></i>';
     $('#txtLogo').textContent = e.logo_url ? 'Trocar' : 'Enviar';
     $('#txtFoto').textContent = e.foto_url ? 'Trocar' : 'Enviar';
@@ -257,8 +257,8 @@
     const e = APP.empresa;
     const servs = [['Design de sobrancelha', '40 min', 50], ['Brow lamination', '1h', 150]];
     const logo = e.logo_url
-      ? `<div class="pv-logo" style="background-image:url('${esc(e.logo_url)}')">${e.foto_url ? `<span class="pv-foto" style="background-image:url('${esc(e.foto_url)}')"></span>` : ''}</div>`
-      : e.foto_url ? `<div class="pv-logo pv-redondo" style="background-image:url('${esc(e.foto_url)}')"></div>`
+      ? `<div class="pv-logo" style="background-image:${D.cssUrl(e.logo_url)}">${e.foto_url ? `<span class="pv-foto" style="background-image:${D.cssUrl(e.foto_url)}"></span>` : ''}</div>`
+      : e.foto_url ? `<div class="pv-logo pv-redondo" style="background-image:${D.cssUrl(e.foto_url)}"></div>`
       : `<div class="pv-logo" style="color:${cor1}">${esc((e.nome || '?')[0].toUpperCase())}</div>`;
     $('#previa').innerHTML = `
       <div class="pv-capa" style="background:radial-gradient(260px 130px at 90% 0%, color-mix(in srgb, ${cor2} 45%, transparent), transparent 60%), linear-gradient(160deg, ${cor1}, color-mix(in srgb, ${cor1} 55%, #4A2530))">

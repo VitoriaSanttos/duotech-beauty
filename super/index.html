@@ -11,8 +11,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
   <link href="/css/beauty.css" rel="stylesheet">
 </head>
 <body>
@@ -26,6 +26,7 @@
     <ul class="menu">
       <li><a href="#studios" data-view="studios"><i class="bi bi-shop"></i><span>Studios</span></a></li>
       <li><a href="#" data-novo><i class="bi bi-plus-circle"></i><span>Novo studio</span></a></li>
+      <li><a href="#leads" data-view="leads"><i class="bi bi-person-heart"></i><span>Interessadas</span> <span class="badge rounded-pill text-bg-danger ms-auto d-none" id="bLeads"></span></a></li>
       <li><a href="#pagamentos" data-view="pagamentos"><i class="bi bi-cash-coin"></i><span>Pagamentos</span> <span class="badge rounded-pill text-bg-warning ms-auto d-none" id="bPend"></span></a></li>
       <li><a href="#pix" data-view="pix"><i class="bi bi-qr-code"></i><span>Meu Pix e planos</span></a></li>
       <li class="sep">Conta</li>
@@ -80,7 +81,8 @@
         <div class="col-md-6 col-xl-4"><div class="esqueleto" style="height:190px"></div></div>
       </div>
      </section>
-     <section id="vPagamentos" class="d-none"></section>
+     <section id="vLeads" class="d-none"></section>
+    <section id="vPagamentos" class="d-none"></section>
      <section id="vPix" class="d-none"></section>
     </main>
   </div>
@@ -90,6 +92,7 @@
 <nav class="barra-inferior">
   <a href="#studios" data-view="studios"><i class="bi bi-shop"></i>Studios</a>
   <a href="#" data-novo><i class="bi bi-plus-circle"></i>Novo</a>
+  <a href="#leads" data-view="leads"><i class="bi bi-person-heart"></i>Leads</a>
   <a href="#pagamentos" data-view="pagamentos"><i class="bi bi-cash-coin"></i>Pagamentos</a>
   <a href="#pix" data-view="pix"><i class="bi bi-qr-code"></i>Pix</a>
   <a href="#" data-sair><i class="bi bi-box-arrow-left"></i>Sair</a>
@@ -157,7 +160,7 @@
           <div class="col-md-6">
             <label class="form-label">Senha *</label>
             <div class="input-group">
-              <input class="form-control" id="nSenha" required minlength="6" style="border-radius:14px 0 0 14px">
+              <input class="form-control" id="nSenha" required minlength="8" style="border-radius:14px 0 0 14px">
               <button class="btn btn-soft" type="button" id="nGerar" style="border-radius:0 14px 14px 0" title="Gerar outra"><i class="bi bi-arrow-repeat"></i></button>
             </div>
           </div>
@@ -231,13 +234,15 @@
               <button type="button" class="btn btn-soft btn-sm" data-teste="7"><i class="bi bi-hourglass me-1"></i> +7 dias de teste</button>
             </div>
           </div>
+          <div class="col-12"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="eLanc">
+            <label class="form-check-label" for="eLanc">Preço de lançamento (oferta das primeiras vagas)</label></div></div>
           <div class="col-12"><label class="form-label">Anotações (só você vê)</label><textarea class="form-control" id="eObs" rows="2"></textarea></div>
 
           <div class="col-12"><hr class="my-1"></div>
           <div class="col-md-8">
             <label class="form-label">Nova senha da profissional</label>
             <div class="input-group">
-              <input class="form-control" id="eSenha" minlength="6" placeholder="deixe vazio para não trocar" style="border-radius:14px 0 0 14px">
+              <input class="form-control" id="eSenha" minlength="8" placeholder="deixe vazio para não trocar" style="border-radius:14px 0 0 14px">
               <button class="btn btn-soft" type="button" id="eGerar" style="border-radius:0 14px 14px 0"><i class="bi bi-arrow-repeat"></i></button>
             </div>
           </div>
@@ -257,9 +262,9 @@
   </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js" integrity="sha384-YvpcrYf0tY3lHB60NNkmXc5s9fDVZLESaAA55NDzOxhy9GkcIdslK1eN7N6jIeHz" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" integrity="sha384-8FWZA6BGMXhsfO+BLtrJK0We6gg5o1JyO8xQm6peWDEUs17ACA5ziE/NIAkl9z2k" crossorigin="anonymous"></script>
 <script src="/js/pix.js"></script>
 <script src="/js/config.js"></script>
 <script src="/js/base.js"></script>

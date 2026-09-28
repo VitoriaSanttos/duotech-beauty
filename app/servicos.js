@@ -75,13 +75,14 @@
     const g = $('#gradeServ');
     if (!lista.length) {
       g.innerHTML = `<div class="col-12"><div class="card-db vazio"><i class="bi bi-magic"></i>Nenhum serviço cadastrado ainda.
-        <div class="mt-3"><button class="btn btn-rose" onclick="document.getElementById('btnNovoServ').click()"><i class="bi bi-plus-lg me-1"></i>Cadastrar o primeiro</button></div></div></div>`;
+        <div class="mt-3"><button class="btn btn-rose" id="btnPrimeiroServ"><i class="bi bi-plus-lg me-1"></i>Cadastrar o primeiro</button></div></div></div>`;
+      $('#btnPrimeiroServ').onclick = () => $('#btnNovoServ').click();
       return;
     }
     g.innerHTML = lista.map(s => {
       const cat = CATEGORIAS[s.categoria] || CATEGORIAS.outros;
       const capa = s.foto_url
-        ? `background-image:url('${esc(s.foto_url)}')`
+        ? `background-image:${D.cssUrl(s.foto_url)}`
         : `background:linear-gradient(135deg, ${cat.cor}, color-mix(in srgb, ${cat.cor} 45%, white))`;
       return `
       <div class="col-sm-6 col-xl-4">
@@ -175,7 +176,7 @@
     $('#sExcluir').classList.toggle('d-none', novo);
     const prev = () => {
       const url = fotoNova ? URL.createObjectURL(fotoNova) : fotoUrl;
-      $('#sFotoPrev').style.backgroundImage = url ? `url('${url}')` : '';
+      $('#sFotoPrev').style.backgroundImage = url ? `${D.cssUrl(url)}` : '';
       $('#sFotoPrev').innerHTML = url ? '' : '<i class="bi bi-image"></i>';
       $('#sTirarFoto').classList.toggle('d-none', !url);
     };

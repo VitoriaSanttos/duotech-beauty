@@ -108,6 +108,7 @@ Deno.serve(async (req) => {
 
     return resp({ erro: 'Ação desconhecida.' }, 400);
   } catch (e) {
-    return resp({ erro: (e as Error).message || String(e) }, 500);
+    console.error(e);
+    return resp({ erro: 'Erro interno. Tente de novo.' }, 500);
   }
 });

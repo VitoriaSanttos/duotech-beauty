@@ -27,6 +27,7 @@
         <button data-a="hoje"><i class="bi bi-send me-1"></i>Para enviar hoje</button>
         <button data-a="modelos"><i class="bi bi-chat-text me-1"></i>Modelos</button>
         <button data-a="auto"><i class="bi bi-robot me-1"></i>Automático${APP.temRecurso('whatsapp_auto') ? '' : ' <span class="selo pro ms-1">Pro</span>'}</button>
+        <button data-a="ia"><i class="bi bi-stars me-1"></i>Assistente IA${APP.temRecurso('whatsapp_auto') ? '' : ' <span class="selo pro ms-1">Pro</span>'}</button>
       </div>
       <div id="waConteudo"></div>`;
     $('#waAbas').onclick = (e) => { const b = e.target.closest('button'); if (b) { aba = b.dataset.a; abrir(); } };
@@ -39,7 +40,7 @@
     $$('#waAbas button').forEach(b => b.classList.toggle('ativo', b.dataset.a === aba));
     const c = $('#waConteudo');
     c.innerHTML = '<div class="esqueleto" style="height:240px"></div>';
-    try { await ({ hoje, modelos, auto }[aba])(c); }
+    try { await ({ hoje, modelos, auto, ia }[aba])(c); }
     catch (e) { c.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
   }
 
@@ -128,6 +129,18 @@
   // =================================================================
   async function auto(c) {
     if (!APP.temRecurso('whatsapp_auto')) {
+      const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+      if (!cfg || !cfg.pro_liberado) {
+        c.innerHTML = `
+        <div class="card-db em-breve">
+          <div class="bola"><i class="bi bi-robot"></i></div>
+          <h3 class="h5">WhatsApp automático: em breve</h3>
+          <p class="muted mx-auto" style="max-width:460px">Confirmação, lembretes, parabéns com vale-presente, pós-atendimento e aviso de retorno
+            saindo sozinhos do <b>seu</b> WhatsApp. Estamos preparando e a DuoTech te avisa quando lançar.<br><br>
+            Enquanto isso, use a aba <b>Para enviar hoje</b>: as mensagens já vêm prontas, é só tocar em Enviar.</p>
+        </div>`;
+        return;
+      }
       c.innerHTML = `
         <div class="card-db em-breve">
           <div class="bola"><i class="bi bi-robot"></i></div>
@@ -201,5 +214,88 @@
     const bd = $('#waDesc');
     if (bd) bd.onclick = async () => { if (!confirm('Desconectar o WhatsApp do sistema? O envio automático para.')) return; await funcao('whatsapp', { acao: 'desconectar', empresa_id: APP.empresa.id }).catch(() => {}); await APP.recarregarEmpresa(); abrir(); };
     $('#waAuto').onchange = async (e) => { await APP.salvarEmpresa({ whatsapp_auto: e.target.checked }); };
+  }
+
+  // =================================================================
+  //  ASSISTENTE IA (Pro) — responde as clientes no WhatsApp do studio
+  // =================================================================
+  async function ia(c) {
+    if (!APP.temRecurso('whatsapp_auto')) {
+      const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+      const liberado = cfg && cfg.pro_liberado;
+      c.innerHTML = `
+        <div class="card-db em-breve">
+          <div class="bola"><i class="bi bi-stars"></i></div>
+          <h3 class="h5">Assistente IA no WhatsApp${liberado ? ' é do plano Pro' : ': em breve'}</h3>
+          <p class="muted mx-auto" style="max-width:480px">Uma assistente que responde suas clientes no WhatsApp 24 horas: preços, duração dos serviços,
+            horários livres, endereço e o link para agendar. Quando a cliente pede para falar com você, ela avisa e sai da conversa.</p>
+          ${liberado ? '<a href="#assinatura" class="btn btn-rose"><i class="bi bi-gem me-1"></i>Conhecer o Pro</a>' : '<p class="small muted mb-0">A DuoTech te avisa quando lançar. 💖</p>'}
+        </div>`;
+      return;
+    }
+    const e = APP.empresa;
+    const { data: conv } = await sb.from('ia_conversas').select('*').eq('empresa_id', e.id).neq('telefone', 'simulador').order('criado_em', { ascending: false }).limit(120);
+    const porTel = {};
+    (conv || []).forEach(m => { (porTel[m.telefone] = porTel[m.telefone] || []).push(m); });
+    const tels = Object.keys(porTel);
+    c.innerHTML = `
+      <div class="row g-3">
+        <div class="col-lg-5">
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-stars me-1" style="color:var(--rose)"></i> Assistente IA</h3></div>
+            <p class="small muted">Responde dúvidas das clientes no seu WhatsApp (o mesmo conectado na aba <b>Automático</b>). Ela <b>não marca</b> horário sozinha:
+              mostra os horários livres e manda o seu link para a cliente confirmar. Se você responder a conversa, ela fica quietinha por 3 horas.</p>
+            <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="iaAtivo" ${e.ia_ativo ? 'checked' : ''}>
+              <label class="form-check-label" for="iaAtivo"><b>Assistente ligada</b></label></div>
+            <label class="form-label">Quando responder</label>
+            <select class="form-select mb-3" id="iaModo">
+              <option value="sempre" ${e.ia_modo === 'sempre' ? 'selected' : ''}>Sempre (24 horas)</option>
+              <option value="fora_horario" ${e.ia_modo === 'fora_horario' ? 'selected' : ''}>Só fora do meu horário de atendimento</option></select>
+            <label class="form-label">O que ela precisa saber (opcional)</label>
+            <textarea class="form-control mb-1" id="iaInstr" rows="5" maxlength="1500" placeholder="Ex.: Não atendo gestantes no laser. Tenho estacionamento na frente. Aceito cartão em até 3x. Falo de um jeito bem carinhoso.">${esc(e.ia_instrucoes || '')}</textarea>
+            <div class="muted small mb-3">Serviços, preços, horários, endereço e regras do sinal ela já sabe sozinha.</div>
+            <button class="btn btn-rose w-100" id="iaSalvar">Salvar</button>
+          </div>
+        </div>
+        <div class="col-lg-7">
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-chat-dots me-1" style="color:var(--rose)"></i> Testar como cliente</h3>
+              <button class="btn btn-ghost btn-sm" id="iaLimpar">Limpar</button></div>
+            <div class="ia-chat" id="iaChat"><div class="muted small text-center">Escreva como se fosse uma cliente. Ex.: "quanto custa a henna? tem horário sábado?"</div></div>
+            <div class="input-group mt-2"><input class="form-control" id="iaTxt" placeholder="Mensagem da cliente..." maxlength="500">
+              <button class="btn btn-rose" id="iaEnviar"><i class="bi bi-send"></i></button></div>
+            <div class="muted small mt-1">O teste não envia nada no WhatsApp. Cada resposta usa a IA (custo baixo por mensagem, pago pela DuoTech).</div>
+          </div>
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-clock-history me-1" style="color:var(--rose)"></i> Conversas recentes</h3></div>
+            ${tels.length ? tels.slice(0, 12).map(t => { const ms = porTel[t]; const u = ms[0];
+              return `<details class="mb-2"><summary><b>${esc(u.nome || D.foneBonito(t))}</b> <span class="muted small">· ${D.dataBR(u.criado_em)} ${D.horaBR(u.criado_em)} · ${ms.length} msg</span></summary>
+                <div class="ia-chat mt-2">${ms.slice().reverse().map(m => `<div class="ia-msg ${m.papel}">${esc(m.texto)}</div>`).join('')}</div>
+                <a class="btn btn-wa btn-sm mt-2" target="_blank" rel="noopener" href="${D.linkWa(t)}"><i class="bi bi-whatsapp me-1"></i>Abrir conversa</a></details>`; }).join('')
+              : '<div class="vazio py-3"><i class="bi bi-chat-heart"></i>Nenhuma conversa ainda.</div>'}
+          </div>
+        </div>
+      </div>`;
+    $('#iaSalvar').onclick = async () => {
+      await APP.salvarEmpresa({ ia_ativo: $('#iaAtivo').checked, ia_modo: $('#iaModo').value, ia_instrucoes: $('#iaInstr').value.trim() || null });
+      if ($('#iaAtivo').checked) funcao('whatsapp', { acao: 'ia_webhook', empresa_id: e.id }).catch(() => {});   // liga o aviso de mensagens na Evolution
+    };
+    let hist = [];
+    const chat = $('#iaChat');
+    const add = (papel, texto) => { if (!hist.length) chat.innerHTML = ''; chat.insertAdjacentHTML('beforeend', `<div class="ia-msg ${papel}">${esc(texto)}</div>`); chat.scrollTop = chat.scrollHeight; };
+    const enviar = async () => {
+      const t = $('#iaTxt').value.trim(); if (!t) return;
+      add('cliente', t); hist.push({ papel: 'cliente', texto: t }); $('#iaTxt').value = '';
+      const b = $('#iaEnviar'); carregando(b, true, '');
+      try {
+        const r = await funcao('whatsapp-ia', { acao: 'simular', empresa_id: e.id, historico: hist.slice(-10), instrucoes: $('#iaInstr').value.trim() || null });
+        if (r.erro) throw new Error(r.erro);
+        add('ia', r.resposta); hist.push({ papel: 'ia', texto: r.resposta });
+      } catch (err) { add('studio', '⚠️ ' + (err.message || 'Não consegui responder agora.')); }
+      carregando(b, false);
+    };
+    $('#iaEnviar').onclick = enviar;
+    $('#iaTxt').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); enviar(); } };
+    $('#iaLimpar').onclick = () => { hist = []; chat.innerHTML = '<div class="muted small text-center">Conversa limpa.</div>'; };
   }
 })();
