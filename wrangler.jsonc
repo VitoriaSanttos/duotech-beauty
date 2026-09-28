@@ -1,0 +1,10 @@
+// Configuração do site no Cloudflare (Workers)
+{
+  "name": "duotech-beauty",
+  "compatibility_date": "2026-09-01",
+  "assets": {
+    "directory": "./",
+    // endereço que não existe (ex.: /nome-do-studio) abre o 404.html = página de agendamento do studio
+    "not_found_handling": "404-page"
+  }
+}
