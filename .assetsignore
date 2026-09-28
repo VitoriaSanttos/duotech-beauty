@@ -1,0 +1,10 @@
+sql
+supabase
+*.md
+wrangler.jsonc
+.assetsignore
+.git
+.github
+node_modules
+CHAVES-VAPID.txt
+*.zip
