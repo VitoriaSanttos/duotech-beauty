@@ -9,7 +9,7 @@
   window.PAGINAS_APP.financeiro = { titulo: 'Financeiro', fn: pagina };
 
   const CAT_ENT = ['Atendimento avulso', 'Venda de produto', 'Pacote', 'Curso/mentoria', 'Outros'];
-  const CAT_SAI = ['Material', 'Aluguel', 'Energia/Água', 'Internet/Telefone', 'Marketing', 'Cursos', 'Impostos', 'Taxas de cartão', 'Equipamentos', 'Pró-labore', 'Outros'];
+  const CAT_SAI = ['Material', 'Aluguel', 'Energia/Água', 'Internet/Telefone', 'Marketing', 'Cursos', 'Impostos', 'Taxas de cartão', 'Equipamentos', 'Salários', 'Pró-labore', 'Outros'];
   const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', cartao_credito: 'Crédito', cartao_debito: 'Débito', boleto: 'Boleto', transferencia: 'Transferência' };
 
   let APP, mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1), aba = 'lanc', filtro = 'todos';
