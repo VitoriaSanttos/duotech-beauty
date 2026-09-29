@@ -18,100 +18,82 @@
 
   async function pagina(box, app) {
     APP = app;
-const [de, ate] = limites();
-const [rl, rp, rr] = await Promise.all([
-  sb.from('financeiro')
-    .select('*')
-    .eq('empresa_id', APP.empresa.id)
-    .gte('data', de)
-    .lte('data', ate)
-    .order('data', { ascending: false })
-    .order('criado_em', { ascending: false }),
+    const [de, ate] = limites();
 
-  sb.from('financeiro')
-    .select('*')
-    .eq('empresa_id', APP.empresa.id)
-    .eq('tipo', 'saida')
-    .eq('pago', false)
-    .order('vencimento'),
+    const [rl, rp, rr] = await Promise.all([
+      // Lançamentos do mês
+      sb.from('financeiro')
+        .select('*')
+        .eq('empresa_id', APP.empresa.id)
+        .gte('data', de)
+        .lte('data', ate)
+        .order('data', { ascending: false })
+        .order('criado_em', { ascending: false }),
 
-  sb.from('agendamentos')
-    .select(`
-      id,
-      inicio,
-      status,
-      servico_nome,
-      preco,
-      desconto,
-      forma_pagamento,
-      pago,
-      sinal_valor,
-      sinal_pago,
-      sinal_ate,
-      clientes(nome, whatsapp)
-    `)
-    .eq('empresa_id', APP.empresa.id)
-    .not('status', 'in', '("cancelado","faltou")')
-    .eq('pago', false)
-    .or('forma_pagamento.is.null,forma_pagamento.neq.cortesia')
-    .order('inicio', { ascending: true })
-]);
+      // Contas a pagar (saídas pendentes)
+      sb.from('financeiro')
+        .select('*')
+        .eq('empresa_id', APP.empresa.id)
+        .eq('tipo', 'saida')
+        .eq('pago', false)
+        .order('vencimento'),
 
-if (rl.error) throw rl.error;
-if (rp.error) throw rp.error;
-if (rr.error) throw rr.error;
+      // A receber (agendamentos ainda não pagos)
+      sb.from('agendamentos')
+        .select(`
+          id,
+          inicio,
+          status,
+          servico_nome,
+          preco,
+          desconto,
+          forma_pagamento,
+          pago,
+          sinal_valor,
+          sinal_pago,
+          sinal_ate,
+          clientes(nome, whatsapp)
+        `)
+        .eq('empresa_id', APP.empresa.id)
+        .not('status', 'in', '("cancelado","faltou")')
+        .eq('pago', false)
+        .or('forma_pagamento.is.null,forma_pagamento.not.in.(cortesia,pacote)')
+        .order('inicio', { ascending: true })
+    ]);
 
-const lanc = rl.data || [];
-const pagar = rp.data || [];
+    if (rl.error) throw rl.error;
+    if (rp.error) throw rp.error;
+    if (rr.error) throw rr.error;
 
-/*
- * A receber:
- *
- * Valor do serviço
- * - desconto
- * - sinal já recebido
- * = saldo restante
- */
-const receber = (rr.data || [])
-  .map(a => {
-    const valor = Math.max(
-      Number(a.preco || 0) - Number(a.desconto || 0),
-      0
-    );
+    const lanc = rl.data || [];
+    const pagar = rp.data || [];
 
-    const sinal = a.sinal_pago
-      ? Math.min(Number(a.sinal_valor || 0), valor)
-      : 0;
+    /*
+     * A receber:
+     *   valor do serviço
+     *   - desconto
+     *   - sinal já recebido
+     *   = saldo restante
+     */
+    const receber = (rr.data || [])
+      .map(a => {
+        const valor = Math.max(Number(a.preco || 0) - Number(a.desconto || 0), 0);
+        const sinal = a.sinal_pago ? Math.min(Number(a.sinal_valor || 0), valor) : 0;
+        const saldo = Math.max(valor - sinal, 0);
+        return { ...a, valorTotal: valor, sinalRecebido: sinal, saldoReceber: saldo };
+      })
+      .filter(a => a.saldoReceber > 0);
 
-    const saldo = Math.max(valor - sinal, 0);
+    const soma = (l) => l.reduce((s, x) => s + Number(x.valor || 0), 0);
 
-    return {
-      ...a,
-      valorTotal: valor,
-      sinalRecebido: sinal,
-      saldoReceber: saldo
-    };
-  })
-  .filter(a => a.saldoReceber > 0);
+    const ent = soma(lanc.filter(x => x.tipo === 'entrada' && x.pago));
+    const sai = soma(lanc.filter(x => x.tipo === 'saida' && x.pago));
+    const totPagar = soma(pagar);
+    const totReceber = receber.reduce((s, a) => s + Number(a.saldoReceber || 0), 0);
 
-const soma = (l) =>
-  l.reduce((s, x) => s + Number(x.valor || 0), 0);
-
-const ent = soma(
-  lanc.filter(x => x.tipo === 'entrada' && x.pago)
-);
-
-const sai = soma(
-  lanc.filter(x => x.tipo === 'saida' && x.pago)
-);
-
-const totPagar = soma(pagar);
-
-const totReceber = receber.reduce(
-  (s, a) => s + Number(a.saldoReceber || 0),
-  0
-);
-
+    const nomeMes = mes
+      .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+      .replace(/^./, c => c.toUpperCase());
 
     box.innerHTML = `
       <div class="d-flex align-items-center gap-2 mb-3">
@@ -141,6 +123,10 @@ const totReceber = receber.reduce(
     function mostrar() {
       $$('#finAbas button').forEach(b => b.classList.toggle('ativo', b.dataset.a === aba));
       const c = $('#finConteudo');
+
+      // ---------------------------------------------------------------
+      //  LANÇAMENTOS
+      // ---------------------------------------------------------------
       if (aba === 'lanc') {
         const l = lanc.filter(x => filtro === 'todos' || x.tipo === filtro);
         c.innerHTML = `
@@ -157,6 +143,10 @@ const totReceber = receber.reduce(
         $('#finFiltro').onclick = (e) => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; mostrar(); } };
         $$('[data-ed]', c).forEach(el => el.onclick = () => lancamento(lanc.find(x => x.id === el.dataset.ed)));
       }
+
+      // ---------------------------------------------------------------
+      //  CONTAS A PAGAR
+      // ---------------------------------------------------------------
       if (aba === 'pagar') {
         const hoje = D.hojeISO();
         c.innerHTML = `<div class="card-db p-2"><div class="lista">${pagar.map(x => {
@@ -172,94 +162,83 @@ const totReceber = receber.reduce(
         });
         $$('[data-ed]', c).forEach(el => el.onclick = () => lancamento(pagar.find(x => x.id === el.dataset.ed)));
       }
-    if (aba === 'receber') {
-  c.innerHTML = `
-    <div class="card-db p-2">
-      <div class="lista">
-        ${receber.map(a => `
-          <div class="item">
 
-            <div class="hora" style="min-width:60px;font-size:.78rem">
-              ${dataBR(a.inicio).slice(0, 5)}
+      // ---------------------------------------------------------------
+      //  A RECEBER
+      //  Só atendimentos CONCLUÍDOS têm o botão "Recebi" (é o trigger do
+      //  banco que lança a entrada quando status = concluido e pago).
+      //  Os futuros aparecem apenas como previsão ("Agendado").
+      // ---------------------------------------------------------------
+      if (aba === 'receber') {
+        c.innerHTML = `
+          <div class="card-db p-2">
+            <div class="lista">
+              ${receber.map(a => `
+                <div class="item">
+
+                  <div class="hora" style="min-width:60px;font-size:.78rem">
+                    ${dataBR(a.inicio).slice(0, 5)}
+                  </div>
+
+                  <div class="corpo">
+                    <div class="t">${esc(a.clientes?.nome || 'Cliente')}</div>
+                    <div class="s">
+                      ${esc(a.servico_nome)}
+                      · Total ${moeda(a.valorTotal)}
+                      ${a.sinalRecebido > 0 ? ` · Sinal ${moeda(a.sinalRecebido)}` : ''}
+                    </div>
+                  </div>
+
+                  <b style="white-space:nowrap">${moeda(a.saldoReceber)}</b>
+
+                  ${a.status === 'concluido' ? `
+                    <select
+                      class="form-select form-select-sm"
+                      style="width:auto"
+                      data-forma="${a.id}">
+                      ${Object.entries(FORMAS)
+                        .slice(0, 4)
+                        .map(([k, n]) => `
+                          <option value="${k}" ${a.forma_pagamento === k ? 'selected' : ''}>${n}</option>
+                        `)
+                        .join('')}
+                    </select>
+
+                    <button class="btn btn-soft btn-sm" data-rec="${a.id}">Recebi</button>
+                  ` : `
+                    <span class="badge text-bg-secondary">Agendado</span>
+                  `}
+
+                </div>
+              `).join('') || `
+                <div class="vazio">
+                  <i class="bi bi-emoji-smile"></i>
+                  Nada para receber. Tudo em dia!
+                </div>
+              `}
             </div>
+          </div>`;
 
-            <div class="corpo">
-              <div class="t">
-                ${esc(a.clientes?.nome || 'Cliente')}
-              </div>
+        $$('[data-rec]', c).forEach(b => b.onclick = async () => {
+          const forma = $(`[data-forma="${b.dataset.rec}"]`).value;
 
-              <div class="s">
-                ${esc(a.servico_nome)}
-                · Total ${moeda(a.valorTotal)}
-                ${a.sinalRecebido > 0
-                  ? ` · Sinal ${moeda(a.sinalRecebido)}`
-                  : ''}
-              </div>
-            </div>
+          const { error } = await sb
+            .from('agendamentos')
+            .update({ pago: true, forma_pagamento: forma })
+            .eq('id', b.dataset.rec);
 
-            <b style="white-space:nowrap">
-              ${moeda(a.saldoReceber)}
-            </b>
+          if (error) return toast(erroPt(error), 'erro');
 
-            <select
-              class="form-select form-select-sm"
-              style="width:auto"
-              data-forma="${a.id}"
-            >
-              ${Object.entries(FORMAS)
-                .slice(0, 4)
-                .map(([k, n]) => `
-                  <option value="${k}" ${a.forma_pagamento === k ? 'selected' : ''}>
-                    ${n}
-                  </option>
-                `)
-                .join('')}
-            </select>
-
-            <button
-              class="btn btn-soft btn-sm"
-              data-rec="${a.id}"
-            >
-              Recebi
-            </button>
-
-          </div>
-        `).join('') || `
-          <div class="vazio">
-            <i class="bi bi-emoji-smile"></i>
-            Nada para receber. Tudo em dia!
-          </div>
-        `}
-      </div>
-    </div>
-  `;
-
-  $$('[data-rec]', c).forEach(b => b.onclick = async () => {
-
-    const forma =
-      $(`[data-forma="${b.dataset.rec}"]`).value;
-
-    const { error } = await sb
-      .from('agendamentos')
-      .update({
-        pago: true,
-        forma_pagamento: forma
-      })
-      .eq('id', b.dataset.rec);
-
-    if (error) {
-      return toast(erroPt(error), 'erro');
-    }
-
-    toast('Recebido! Entrou no financeiro.', 'ok');
-
-    APP.recarregarPagina();
-  });
-} 
+          toast('Recebido! Entrou no financeiro.', 'ok');
+          APP.recarregarPagina();
+        });
+      }
     }
     mostrar();
   }
 
+  // =================================================================
+  //  MODAL DE LANÇAMENTO (entrada / saída)
   // =================================================================
   function lancamento(x) {
     if (!$('#mLanc')) document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="mLanc" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"></div></div>');
