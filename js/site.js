@@ -35,7 +35,7 @@
       const o = d.oferta;
       if (o) {
         const vagas = o.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${o.vagas_restantes} vagas`;
-        $('#seloLanc').innerHTML = `<i class="bi bi-rocket-takeoff"></i> Lançamento: ${moeda(o.preco)}/mês nos ${o.meses} primeiros meses · ${vagas}`;
+        $('#seloLanc').innerHTML = `<i class="bi bi-rocket-takeoff"></i> Lançamento: ${moeda(o.preco)}/mês por ${o.meses} meses · ${vagas}`;
         $('#precoBasico').innerHTML = `<s>${moeda(d.basico.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
         $('#ofertaTxt').innerHTML = `<b>Oferta de lançamento:</b> ${moeda(o.preco)}/mês nos ${o.meses} primeiros meses, depois ${moeda(d.basico.preco)}. <b>${vagas}.</b>`;
         $('#ofertaTxt').classList.remove('d-none');
