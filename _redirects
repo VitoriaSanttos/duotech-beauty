@@ -1,7 +1,1 @@
-# Netlify — endereços do sistema
-# (a página inicial / é a página de lançamento: index.html)
-/login       /entrar/      302
-/admin       /app/         302
-# link de agendamento de cada studio: seusite.com/nome-do-studio
-# (só vale quando o endereço não é uma pasta do sistema, como /app ou /entrar)
-
+/*  https://duotechmarmitarias.duotechsistemas.workers.dev/:splat  301!
