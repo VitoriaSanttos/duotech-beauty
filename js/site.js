@@ -2,6 +2,10 @@
 //  DuoTech Beauty — página de lançamento: oferta ao vivo + formulário
 // =====================================================================
 (function () {
+  // Dias de teste grátis mostrados nos textos montados por este script.
+  // Quando as 10 vagas de fundadora acabarem, troque este número.
+  const TESTE_DIAS = 30;
+
   const C = window.CONFIG || {};
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
   const $ = (s) => document.querySelector(s);
@@ -26,7 +30,7 @@
       if (d.basico) $('#precoBasico').innerHTML = `${precoHtml(d.basico.preco)}<span>/mês</span>`;
       if (d.pro) {
         $('#precoPro').innerHTML = `${precoHtml(d.pro.preco)}<span>/mês</span>`;
-        if (d.pro.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = 'Testar 7 dias grátis'; }
+        if (d.pro.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = `Testar ${TESTE_DIAS} dias grátis`; }
       }
       const o = d.oferta;
       if (o) {
@@ -37,14 +41,14 @@
         $('#ofertaTxt').classList.remove('d-none');
         $('#planoSelo').textContent = `Lançamento · ${vagas}`; $('#planoSelo').classList.add('ouro');
         $('#capOferta').textContent = `e o preço de lançamento`;
-        $('#barraPreco').textContent = `${moeda(o.preco)}/mês no lançamento`; $('#barraSub').textContent = `${vagas} · 7 dias grátis`;
+        $('#barraPreco').textContent = `${moeda(o.preco)}/mês no lançamento`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;
       } else {
-        $('#seloLanc').innerHTML = '<i class="bi bi-stars"></i> Teste 7 dias grátis, sem cartão';
+        $('#seloLanc').innerHTML = `<i class="bi bi-stars"></i> Teste ${TESTE_DIAS} dias grátis, sem cartão`;
       }
       if (d.demo_slug) { const b = $('#btnDemo'); b.href = '/' + encodeURIComponent(d.demo_slug); b.classList.remove('d-none'); }
     } catch (e) { /* sem conexão: a página continua com os textos padrão */ }
     if (WA) {
-      const txt = 'Olá! Vi a página do DuoTech Beauty e quero testar 7 dias grátis 💖';
+      const txt = `Olá! Vi a página do DuoTech Beauty e quero testar ${TESTE_DIAS} dias grátis 💖`;
       [['#btnWaDireto', txt], ['#rodWa', txt]].forEach(([s, t]) => { const a = $(s); a.href = linkWa(WA, t); a.classList.remove('d-none'); });
     }
   })();
