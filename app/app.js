@@ -539,24 +539,43 @@
   //  TEMPO REAL: chegou agendamento pelo link → aviso na tela + atualiza
   // =================================================================
   function tempoReal() {
-    const tocar = () => {
+    // um "sininho" diferente para cada aviso: [nota, quando começa (s)]
+    const SONS = {
+      novo:      [[784, 0], [988, 0.16], [1319, 0.32], [1319, 0.75], [1568, 0.9]],   // sobe e repete: alegre
+      remarcado: [[880, 0], [1175, 0.2], [880, 0.4], [1175, 0.6]],                 // vai e volta
+      cancelado: [[988, 0], [784, 0.22], [587, 0.44]],                             // desce: atenção
+    };
+    let ctx = null;
+    const contexto = () => {
+      if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
+      if (ctx.state === 'suspended') ctx.resume();
+      return ctx;
+    };
+    // o navegador só libera som depois do primeiro toque na tela
+    ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { try { contexto(); } catch (e) {} }, { once: true }));
+    const tocar = (tipo = 'novo') => {
       try {
-        const ctx = new (window.AudioContext || window.webkitAudioContext)();
-        [660, 880].forEach((f, i) => {
-          const o = ctx.createOscillator(), g = ctx.createGain();
-          o.frequency.value = f; o.connect(g); g.connect(ctx.destination);
-          g.gain.setValueAtTime(0.15, ctx.currentTime + i * 0.18);
-          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + i * 0.18 + 0.25);
-          o.start(ctx.currentTime + i * 0.18); o.stop(ctx.currentTime + i * 0.18 + 0.26);
+        const c = contexto(), t0 = c.currentTime + 0.05;
+        (SONS[tipo] || SONS.novo).forEach(([f, d]) => {
+          // nota principal + um harmônico baixinho = timbre de sino
+          [[f, 0.35], [f * 2, 0.08]].forEach(([freq, vol]) => {
+            const o = c.createOscillator(), g = c.createGain();
+            o.type = 'sine'; o.frequency.value = freq; o.connect(g); g.connect(c.destination);
+            g.gain.setValueAtTime(0.0001, t0 + d);
+            g.gain.exponentialRampToValueAtTime(vol, t0 + d + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.0001, t0 + d + 0.7);
+            o.start(t0 + d); o.stop(t0 + d + 0.72);
+          });
         });
       } catch (e) {}
     };
+    window.tocarSom = tocar;   // a página Avisos usa para testar
     sb.channel('agenda-' + empresa.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'agendamentos', filter: `empresa_id=eq.${empresa.id}` }, (p) => {
         const n = p.new || {}, v = p.old || {};
-        if (p.eventType === 'INSERT' && n.origem === 'link') { toast('Novo agendamento pelo link! ✨', 'ok'); tocar(); }
-        else if (p.eventType === 'UPDATE' && n.status === 'cancelado' && n.cancelado_por === 'cliente' && v.status !== 'cancelado') { toast('Uma cliente cancelou pelo link.', 'info'); tocar(); }
-        else if (p.eventType === 'UPDATE' && n.aviso_pendente === 'remarcado') { toast('Uma cliente remarcou pelo link.', 'info'); tocar(); }
+        if (p.eventType === 'INSERT' && n.origem === 'link') { toast('Novo agendamento pelo link! ✨', 'ok'); tocar('novo'); }
+        else if (p.eventType === 'UPDATE' && n.status === 'cancelado' && n.cancelado_por === 'cliente' && v.status !== 'cancelado') { toast('Uma cliente cancelou pelo link.', 'info'); tocar('cancelado'); }
+        else if (p.eventType === 'UPDATE' && n.aviso_pendente === 'remarcado') { toast('Uma cliente remarcou pelo link.', 'info'); tocar('remarcado'); }
         window.dispatchEvent(new CustomEvent('agenda-mudou'));
         const pag = (location.hash || '#inicio').slice(1).split('?')[0];
         if (pag === 'inicio' || pag === '') { clearTimeout(tempoReal.t); tempoReal.t = setTimeout(ir, 600); }
