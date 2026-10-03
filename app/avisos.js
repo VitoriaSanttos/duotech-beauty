@@ -83,6 +83,13 @@
               <button class="btn btn-soft btn-sm" id="btnVerificar"><i class="bi bi-search me-1"></i>Verificar</button></div>
             <div id="checagem" class="lista"><div class="muted small">Toque em <b>Verificar</b> para o sistema conferir cada passo.</div></div>
             <hr>
+            <div class="small fw-semibold mb-2"><i class="bi bi-volume-up me-1" style="color:var(--rose)"></i>Sons com o painel aberto</div>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+              <button class="btn btn-soft btn-sm" data-som="novo">Novo agendamento</button>
+              <button class="btn btn-soft btn-sm" data-som="remarcado">Remarcação</button>
+              <button class="btn btn-soft btn-sm" data-som="cancelado">Cancelamento</button>
+            </div>
+            <hr>
             <ul class="small muted mb-0 ps-3">
               <li>Ative em <b>cada aparelho</b> que você usa (celular e computador).</li>
               <li>Android: Configurações → Apps → Chrome → Bateria → <b>Sem restrições</b>.</li>
@@ -112,6 +119,7 @@
     const bd = $('#btnDesligar');
     if (bd) bd.onclick = async () => { await desativar().catch(() => {}); toast('Avisos desligados neste aparelho.', 'info'); recarregar(); };
     $('#btnVerificar').onclick = verificar;
+    box.querySelectorAll('[data-som]').forEach(b => b.onclick = () => window.tocarSom && window.tocarSom(b.dataset.som));
   }
 
   async function verificar() {
