@@ -1,8 +1,8 @@
 // DuoTech Beauty — service worker (app instalável + funciona com internet fraca)
-const VERSAO = 'beauty-v1.9.0';
+const VERSAO = 'beauty-v1.9.1';
 const BASE = [
   '/css/beauty.css', '/js/config.js', '/js/base.js',
-  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/favicon.png', '/manifest.webmanifest'
+  '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png', '/icons/favicon.png', '/manifest.webmanifest'
 ];
 
 self.addEventListener('install', (e) => {
@@ -36,7 +36,9 @@ self.addEventListener('push', (e) => {
   let d = {};
   try { d = e.data.json(); } catch (err) { d = { titulo: 'DuoTech Beauty', corpo: e.data && e.data.text() }; }
   e.waitUntil(self.registration.showNotification(d.titulo || 'DuoTech Beauty', {
-    body: d.corpo || '', icon: '/icons/icon-192.png', badge: '/icons/icon-192.png',
+    body: d.corpo || '', icon: '/icons/icon-192.png',
+    // ícone pequeno da barra de status: o Android pinta de uma cor só, então precisa ser o desenho do logo com fundo transparente
+    badge: '/icons/badge-96.png',
     data: { url: d.url || '/app/' }, vibrate: [120, 60, 120]
   }));
 });
