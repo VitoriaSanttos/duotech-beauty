@@ -160,38 +160,57 @@
   <div class="cont">
     <div class="sec-cab"><span class="kicker">Planos</span><h2>Menos que o valor de um atendimento por mês</h2>
       <p>Se o lembrete evitar uma falta por mês, o sistema já se pagou.</p></div>
-    <div class="planos">
+    <div class="planos planos-3">
+      <div class="plano">
+        <h3>Essencial</h3>
+        <p class="plano-para">Para organizar a agenda</p>
+        <div class="plano-preco" id="precoBasico"><small>R$</small>24,90<span>/mês</span></div>
+        <ul>
+          <li><i class="bi bi-check2"></i> Agenda e link de agendamento 24h</li>
+          <li><i class="bi bi-check2"></i> Clientes com histórico</li>
+          <li><i class="bi bi-check2"></i> Lembrete no WhatsApp com 1 toque</li>
+          <li><i class="bi bi-check2"></i> Aviso no celular a cada agendamento</li>
+        </ul>
+        <a href="#quero" class="btn btn-claro w-100">Começar no Essencial</a>
+      </div>
       <div class="plano destaque">
-        <div class="plano-selo" id="planoSelo">Tudo incluso</div>
-        <h3>Básico</h3>
-        <div class="plano-preco" id="precoBasico"><small>R$</small>89,90<span>/mês</span></div>
+        <div class="plano-selo" id="planoSelo">Mais escolhido</div>
+        <h3>Pro</h3>
+        <p class="plano-para">Para faturar mais e acabar com as faltas</p>
+        <div class="plano-preco" id="precoPro"><small>R$</small>39,90<span>/mês</span></div>
         <div class="plano-oferta d-none" id="ofertaTxt"></div>
         <ul>
-          <li><i class="bi bi-check2"></i> Agenda e link de agendamento</li>
-          <li><i class="bi bi-check2"></i> Sinal pelo Pix</li>
-          <li><i class="bi bi-check2"></i> Clientes, clube de fidelidade e ranking</li>
-          <li><i class="bi bi-check2"></i> Aniversário com vale-presente</li>
-          <li><i class="bi bi-check2"></i> Galeria, avaliações e relâmpago</li>
-          <li><i class="bi bi-check2"></i> Vale-presente e clube de assinatura</li>
+          <li><i class="bi bi-check2-all"></i> <b>Tudo do Essencial</b></li>
+          <li><i class="bi bi-check2"></i> <b>Sinal pelo Pix</b> (fim da falta sem aviso)</li>
           <li><i class="bi bi-check2"></i> Financeiro, relatórios e estoque</li>
-          <li><i class="bi bi-check2"></i> WhatsApp com 1 toque</li>
+          <li><i class="bi bi-check2"></i> Fidelidade, vale-presente e aniversário</li>
+          <li><i class="bi bi-check2"></i> Pacotes de sessões e clube de assinatura</li>
+          <li><i class="bi bi-check2"></i> Ficha de anamnese com assinatura</li>
+          <li><i class="bi bi-check2"></i> Galeria, avaliações e horário relâmpago</li>
           <li><i class="bi bi-check2"></i> Sua logo e suas cores</li>
         </ul>
         <a href="#quero" class="btn btn-rose w-100">Testar 30 dias grátis</a>
       </div>
       <div class="plano">
         <div class="plano-selo cinza" id="proSelo">Em breve</div>
-        <h3>Pro</h3>
-        <div class="plano-preco" id="precoPro"><small>R$</small>129,90<span>/mês</span></div>
+        <h3>Diamante 💎</h3>
+        <p class="plano-para">Para quem não quer mais pegar no celular</p>
+        <div class="plano-preco" id="precoDiamante"><small>R$</small>59,90<span>/mês</span></div>
+        <div class="plano-oferta d-none" id="ofertaDiam"></div>
         <ul>
-          <li><i class="bi bi-check2-all"></i> <b>Tudo do Básico</b></li>
-          <li><i class="bi bi-robot"></i> Mensagens saem sozinhas do seu WhatsApp</li>
-          <li><i class="bi bi-chat-dots"></i> Assistente que responde suas clientes 24h</li>
+          <li><i class="bi bi-check2-all"></i> <b>Tudo do Pro</b></li>
+          <li><i class="bi bi-robot"></i> Confirmação, lembretes e parabéns saem <b>sozinhos</b> do seu WhatsApp</li>
+          <li><i class="bi bi-chat-dots"></i> Assistente IA que responde suas clientes 24h</li>
+          <li><i class="bi bi-headset"></i> Suporte prioritário</li>
         </ul>
         <a href="#quero" class="btn btn-claro w-100" id="proBtn">Quero ser avisada</a>
       </div>
     </div>
-    <p class="nota-planos"><i class="bi bi-info-circle"></i> Pagamento mensal pelo Pix, sem fidelidade e sem multa. Plano anual com 2 meses grátis.</p>
+    <div class="indica-site">
+      <i class="bi bi-gift"></i>
+      <div><b>Indique e ganhe:</b> cada amiga que você indicar e assinar vale <b>1 mês grátis</b> para você. Sem limite.</div>
+    </div>
+    <p class="nota-planos"><i class="bi bi-info-circle"></i> Pagamento mensal pelo Pix, sem fidelidade e sem multa. Plano anual com 2 meses grátis. Uma falta evitada por mês já paga o Pro.</p>
   </div>
 </section>
 
@@ -215,7 +234,10 @@
       <details><summary>Preciso instalar algum aplicativo?</summary><p>Não. Funciona no navegador do celular e do computador. Se quiser, dá para colocar um ícone na tela do celular, como um aplicativo.</p></details>
       <details><summary>Minhas clientes precisam baixar algo?</summary><p>Não. Elas abrem o seu link, escolhem o serviço e o horário. Quem prefere continuar marcando pelo WhatsApp pode: você lança na agenda em segundos.</p></details>
       <details><summary>E se eu não souber mexer?</summary><p>Eu configuro com você: serviços, preços, horários e visual. E qualquer dúvida é só me chamar no WhatsApp.</p></details>
-      <details><summary>Como funciona o teste grátis?</summary><p>Nas 10 primeiras vagas de fundadora, você usa tudo por 30 dias, sem cartão. Se gostar, escolhe o plano e paga pelo Pix. Se não gostar, é só não continuar.</p></details>
+      <details><summary>Como funciona o teste grátis?</summary><p>Você usa o Pro completo por 30 dias, sem cartão. Se gostar, escolhe o plano e paga pelo Pix. Se não gostar, é só não continuar.</p></details>
+      <details><summary>O que é ser Fundadora?</summary><p>As 10 primeiras profissionais garantem o Pro com o preço <b>travado para sempre</b> e, quando o Diamante lançar (WhatsApp automático e IA), levam o Diamante por um preço especial de Fundadora, também para sempre. Quando as vagas acabarem, a oferta fecha.</p></details>
+      <details><summary>Qual plano escolher?</summary><p>Se você só quer parar de anotar no caderno, o Essencial resolve. Se sofre com faltas ou quer saber quanto lucra, vá de Pro: o sinal pelo Pix sozinho já paga a mensalidade. O Diamante é para quem quer o WhatsApp funcionando no automático.</p></details>
+      <details><summary>Como funciona o "Indique e ganhe"?</summary><p>No seu painel tem um link só seu. Quando uma amiga se cadastra por ele e paga a primeira mensalidade, você ganha 1 mês grátis. Pode indicar quantas quiser.</p></details>
       <details><summary>Tem fidelidade ou multa?</summary><p>Não. A mensalidade é paga mês a mês pelo Pix e você pode parar quando quiser.</p></details>
       <details><summary>O sinal cai na minha conta?</summary><p>Sim. O QR Code do Pix é gerado com a sua chave. O dinheiro vai direto para você.</p></details>
       <details><summary>Meus dados e os das minhas clientes ficam seguros?</summary><p>Sim. Cada studio acessa só os próprios dados, com login e senha, em servidor profissional. As clientes também entram com senha no seu link.</p></details>

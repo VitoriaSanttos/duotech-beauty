@@ -38,7 +38,7 @@
     try {
       if (aba === 'horarios') return abaHorarios(c);
       if (aba === 'folgas') return await abaFolgas(c);
-      if (aba === 'sinal') return abaSinal(c);
+      if (aba === 'sinal') return APP.temRecurso('sinal') ? abaSinal(c) : (c.innerHTML = APP.travado('sinal'));
       return await abaServicos(c);
     } catch (e) { c.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
   }

@@ -151,6 +151,9 @@
     const { data: f, error } = await sb.rpc('cliente_ficha', { p_cliente: id });
     if (error) return toast(erroPt(error), 'erro');
     const c = f.cliente;
+    const [pacotes, fichas] = await Promise.all([
+      window.PACOTES ? PACOTES.daCliente(id).catch(() => []) : [],
+      window.ANAMNESE ? ANAMNESE.daCliente(id).catch(() => []) : []]);
     const idade = D.idade(c.nascimento);
     const ticket = f.visitas ? f.gasto / f.visitas : 0;
     garantirModal('mFicha', `
@@ -171,8 +174,8 @@
           <div class="d-flex flex-wrap gap-2">
             ${c.whatsapp ? `<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(c.whatsapp, `Oi, ${pn(c.nome)}! `)}"><i class="bi bi-whatsapp me-1"></i>WhatsApp</a>` : ''}
             <button class="btn btn-rose btn-sm" id="fAgendar"><i class="bi bi-calendar-plus me-1"></i>Agendar</button>
-            ${c.nascimento ? '<button class="btn btn-gold btn-sm" id="fParabens"><i class="bi bi-balloon-heart me-1"></i>Parabéns + vale</button>' : ''}
-            <button class="btn btn-soft btn-sm" id="fVale"><i class="bi bi-gift me-1"></i>Dar vale-presente</button>
+            ${c.nascimento && APP.temRecurso('vales') ? '<button class="btn btn-gold btn-sm" id="fParabens"><i class="bi bi-balloon-heart me-1"></i>Parabéns + vale</button>' : ''}
+            ${APP.temRecurso('vales') ? '<button class="btn btn-soft btn-sm" id="fVale"><i class="bi bi-gift me-1"></i>Dar vale-presente</button>' : ''}
           </div>
           <div class="mini-kpis">
             <div><b>${f.visitas}</b><small>visitas</small></div>
@@ -185,7 +188,9 @@
           ${c.observacoes ? `<div class="aviso-linha" style="background:var(--nude)"><i class="bi bi-chat-heart me-1"></i>${esc(c.observacoes)}</div>` : ''}
           <div class="abas mt-2" id="fAbas">
             <button data-a="historico">Histórico</button><button data-a="pontos">Pontos</button>
-            <button data-a="vales">Vales (${f.vales.filter(v => v.status === 'ativo').length})</button><button data-a="dados">Dados</button>
+            <button data-a="vales">Vales (${f.vales.filter(v => v.status === 'ativo').length})</button>
+            <button data-a="pacotes">Pacotes${pacotes.filter(PACOTES.emUso).length ? ` (${pacotes.filter(PACOTES.emUso).length})` : ''}</button>
+            <button data-a="anamnese">Anamnese${fichas.length || !APP.temRecurso('anamnese') ? '' : ' <i class="bi bi-exclamation-circle" style="color:#B7791F"></i>'}</button><button data-a="dados">Dados</button>
           </div>
           <div id="fConteudo"></div>
         </div>
@@ -197,7 +202,7 @@
             <div class="corpo"><div class="t">${esc(a.servico)}</div><div class="s">${horaBR(a.inicio)} · ${moeda(a.valor)}${a.status === 'concluido' && !a.pago ? ' · <b class="text-danger">não pago</b>' : ''}</div></div>
             <span class="selo ${a.status}">${STATUS[a.status]}</span></div>`).join('')}</div>`
         : '<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento ainda.</div>',
-      pontos: () => `
+      pontos: () => !APP.temRecurso('fidelidade') ? APP.travado('fidelidade', true) : `
         <div class="d-flex align-items-center gap-3 mb-3">
           <div class="flex-grow-1"><div class="muted small">Saldo</div><div class="h3 mb-0" style="color:var(--plum)"><i class="bi bi-star-fill me-1" style="color:var(--gold)"></i>${f.pontos} pontos</div></div>
           <button class="btn btn-rose btn-sm" id="fResgatar" ${f.pontos > 0 ? '' : 'disabled'}><i class="bi bi-gift me-1"></i>Resgatar</button>
@@ -206,7 +211,7 @@
         ${APP.empresa.pontos_ativo === false ? '<div class="aviso-linha aviso">O clube fidelidade está desligado. Ligue em Clube fidelidade → Regras.</div>' : ''}
         <div class="lista">${f.extrato.map(p => `<div class="item"><div class="corpo"><div class="t">${esc(p.descricao || p.tipo)}</div><div class="s">${D.dataBR(p.em)}</div></div>
           <b style="color:${p.pontos > 0 ? 'var(--ok)' : 'var(--bad)'}">${p.pontos > 0 ? '+' : ''}${p.pontos}</b></div>`).join('') || '<div class="vazio py-2">Sem movimentações.</div>'}</div>`,
-      vales: () => `<div class="d-flex flex-column gap-2">${f.vales.map(v => {
+      vales: () => !APP.temRecurso('vales') ? APP.travado('vales', true) : `<div class="d-flex flex-column gap-2">${f.vales.map(v => {
           const vencido = v.status === 'ativo' && v.validade && v.validade < D.hojeISO();
           return `<div class="vale-card ${v.status !== 'ativo' || vencido ? 'usado' : ''}">
             <i class="bi bi-gift fs-3" style="color:var(--gold)"></i>
@@ -217,6 +222,12 @@
               <button class="btn btn-rose btn-sm" data-usar="${v.id}">Usar</button>
               ${c.whatsapp ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${linkWa(c.whatsapp, `Oi, ${pn(c.nome)}! 💖` + D.textoVale(v))}"><i class="bi bi-whatsapp"></i></a>` : ''}</div>` : ''}
           </div>`; }).join('') || '<div class="vazio py-2"><i class="bi bi-gift"></i>Nenhum vale ainda.</div>'}</div>`,
+      pacotes: () => !APP.temRecurso('pacotes') ? APP.travado('pacotes', true) : `
+        <div class="d-flex justify-content-end mb-2"><button class="btn btn-rose btn-sm" id="fVenderPacote"><i class="bi bi-plus-lg me-1"></i>Vender pacote</button></div>
+        ${PACOTES.cartoes(pacotes)}`,
+      anamnese: () => !APP.temRecurso('anamnese') ? APP.travado('anamnese', true) : `
+        <div class="d-flex justify-content-end mb-2"><button class="btn btn-rose btn-sm" id="fNovaAnam"><i class="bi bi-pen me-1"></i>Nova ficha</button></div>
+        ${ANAMNESE.lista(fichas)}`,
       dados: () => `
         <div class="lista">
           <div class="item"><div class="corpo"><div class="s">E-mail</div><div class="t">${esc(c.email || '—')}</div></div></div>
@@ -239,6 +250,10 @@
 
     function ligarAba() {
       const r = $('#fResgatar'); if (r) r.onclick = () => resgatar(c, f.pontos);
+      const vp = $('#fVenderPacote'); if (vp) vp.onclick = () => PACOTES.vender(APP, c, () => abrirFicha(c.id));
+      if (fichaAba === 'pacotes') PACOTES.ligarCartoes($('#fConteudo'), () => abrirFicha(c.id));
+      const na = $('#fNovaAnam'); if (na) na.onclick = () => ANAMNESE.nova(APP, c, () => abrirFicha(c.id));
+      if (fichaAba === 'anamnese') ANAMNESE.ligarLista($('#fConteudo'), APP, c);
       const aj = $('#fAjustar'); if (aj) aj.onclick = async () => {
         const v = prompt('Quantos pontos somar? (use negativo para tirar, ex.: -50)'); if (!v) return;
         const n = parseInt(v, 10); if (!n) return toast('Digite um número.', 'erro');
@@ -275,7 +290,7 @@
       location.hash = '#agenda?novo=1';
     };
     const pb = $('#fParabens'); if (pb) pb.onclick = () => parabens(c, () => abrirFicha(c.id));
-    $('#fVale').onclick = () => darVale(c, () => abrirFicha(c.id));
+    const fv = $('#fVale'); if (fv) fv.onclick = () => darVale(c, () => abrirFicha(c.id));
     mostrar(fichaAba);
     bootstrap.Modal.getOrCreateInstance('#mFicha').show();
   }

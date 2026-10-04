@@ -134,8 +134,9 @@
           <div class="col-md-6">
             <label class="form-label">Plano</label>
             <select class="form-select" id="nPlano">
-              <option value="basico">Básico</option>
-              <option value="pro">Pro</option>
+              <option value="pro" selected>Pro (recomendado para o teste)</option>
+              <option value="basico">Essencial</option>
+              <option value="diamante">Diamante</option>
             </select>
           </div>
           <div class="col-md-6">
@@ -163,6 +164,11 @@
               <input class="form-control" id="nSenha" required minlength="8" style="border-radius:14px 0 0 14px">
               <button class="btn btn-soft" type="button" id="nGerar" style="border-radius:0 14px 14px 0" title="Gerar outra"><i class="bi bi-arrow-repeat"></i></button>
             </div>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Indicada por (link do studio)</label>
+            <input class="form-control" id="nIndica" placeholder="ex.: studio-ana-rosa">
+            <div class="muted small mt-1">Quem indicou ganha 1 mês quando ela pagar.</div>
           </div>
           <div class="col-12">
             <label class="form-label">Anotações (só você vê)</label>
@@ -214,7 +220,7 @@
           <div class="col-md-6"><label class="form-label">WhatsApp</label><input class="form-control" id="eWhats" inputmode="tel"></div>
           <div class="col-md-4">
             <label class="form-label">Plano</label>
-            <select class="form-select" id="ePlano"><option value="basico">Básico</option><option value="pro">Pro</option></select>
+            <select class="form-select" id="ePlano"><option value="basico">Essencial</option><option value="pro">Pro</option><option value="diamante">Diamante</option></select>
           </div>
           <div class="col-md-4">
             <label class="form-label">Situação</label>

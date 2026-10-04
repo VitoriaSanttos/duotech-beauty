@@ -8,23 +8,31 @@
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.assinatura = { titulo: 'Minha assinatura', fn: pagina };
 
-  const TUDO = ['Agenda completa e link de agendamento', 'Clientes com histórico e ficha', 'Clube fidelidade, ranking e prêmios',
-    'Aniversário com vale-presente', 'Financeiro e relatórios (dia, semana, mês)', 'Personalizar logo, foto e cores',
-    'Avisos no celular a cada agendamento', 'WhatsApp com 1 toque (mensagens prontas)'];
+  // o que aparece em cada cartão de plano
+  const ITENS = {
+    basico: ['Agenda e link de agendamento 24h', 'Clientes com histórico', 'Lembrete no WhatsApp com 1 toque', 'Aviso no celular a cada agendamento'],
+    pro: ['<b>Tudo do Essencial</b>', '<b>Sinal pelo Pix</b>: fim das faltas', 'Financeiro, relatórios e estoque', 'Fidelidade, vale-presente e aniversário',
+      'Pacotes de sessões e clube de assinatura', 'Ficha de anamnese com assinatura', 'Galeria, avaliações e relâmpago', 'Sua logo e suas cores'],
+    diamante: ['<b>Tudo do Pro</b>'],
+  };
+  const AUTOMACAO = ['<b>WhatsApp automático</b>: confirmação, lembretes e parabéns saem sozinhos', '<b>Assistente IA</b> respondendo suas clientes 24h'];
   const NOME_SIT = { teste: 'Teste grátis', ativa: 'Ativa', atrasada: 'Atrasada', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
   let APP, ciclo = 'mensal';
 
   async function pagina(box, app) {
     APP = app;
     const e = APP.empresa;
-    const [rp, rc, rf, rm] = await Promise.all([
+    const [rp, rc, rf, rm, rIndica] = await Promise.all([
       sb.from('planos').select('*').eq('ativo', true).order('ordem'),
       sb.from('plataforma_config').select('*').eq('id', 1).maybeSingle(),
       sb.from('faturas').select('*').eq('empresa_id', e.id).order('criado_em', { ascending: false }).limit(12),
       sb.rpc('minha_assinatura'),
+      sb.rpc('minhas_indicacoes'),
     ]);
+    const indicacoes = rIndica.data || [];
     const planos = rp.data || [], cfg = rc.data || {}, faturas = rf.data || [];
-    const emBreve = (p) => p.id === 'pro' && !cfg.pro_liberado && p.id !== e.plano_id;   // Pro ainda não liberado pela DuoTech
+    const emBreve = (p) => p.id === 'diamante' && !cfg.pro_liberado && p.id !== e.plano_id;   // Diamante ainda não lançado
+    const itens = (p) => p.id === 'diamante' ? [...ITENS.diamante, ...AUTOMACAO.map(t => cfg.pro_liberado ? t : `${t} <span class="selo teste">em breve</span>`)] : (ITENS[p.id] || []);
     const plano = planos.find(p => p.id === e.plano_id) || planos[0];
     // plano que vai ser cobrado (mudança para um plano mais caro só vale depois do pagamento confirmado)
     const alvo = (e.plano_desejado && planos.find(p => p.id === e.plano_desejado)) || plano;
@@ -34,21 +42,25 @@
     const lanc = ciclo === 'mensal' && ma.lancamento;
     const valor = ciclo === 'anual' ? Number(alvo.preco_anual || alvo.preco * 12) : Number(ma.valor || alvo.preco);
     const plural = (n) => n === 1 ? '1 mensalidade' : `${n} mensalidades`;
+    const paraSempre = ma.lanc_meses === 0 || ma.para_sempre;
     let oferta = '';
     if (ma.pode_entrar) oferta = `
       <div class="card-db oferta-lanc mb-3">
         <div class="d-flex flex-wrap gap-3 align-items-center">
           <span class="oferta-ic"><i class="bi bi-rocket-takeoff"></i></span>
           <div class="flex-grow-1">
-            <div class="fw-600" style="color:var(--plum)">Oferta de lançamento: <span class="oferta-preco">${moeda(ma.lanc_preco)}/mês</span> nos ${ma.lanc_meses} primeiros meses</div>
-            <div class="muted small">Depois volta para ${moeda(ma.normal)}. Plano Básico com tudo incluso · <b>${ma.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${ma.vagas_restantes} vagas`}</b></div>
+            <div class="fw-600" style="color:var(--plum)">Seja Fundadora: Pro por <span class="oferta-preco">${moeda(ma.lanc_preco)}/mês</span> ${paraSempre ? '<b>travado para sempre</b>' : `nos ${ma.lanc_meses} primeiros meses`}${ma.lanc_preco_diamante ? ` + Diamante por ${moeda(ma.lanc_preco_diamante)} quando lançar` : ''}</div>
+            <div class="muted small">Preço travado enquanto você for assinante · <b>${ma.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${ma.vagas_restantes} vagas`}</b></div>
           </div>
           <button class="btn btn-gold" id="btnLanc"><i class="bi bi-lightning-charge me-1"></i>Garantir minha vaga</button>
         </div>
       </div>`;
     else if (ma.lancamento) oferta = `
-      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você tem o preço de lançamento</b>: ${moeda(ma.valor)}/mês
-        por mais ${plural(ma.restantes)}. Depois, ${moeda(ma.normal)}/mês.</div></div>`;
+      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: Pro por ${moeda(ma.lanc_preco)}/mês${ma.lanc_preco_diamante ? ` e Diamante por ${moeda(ma.lanc_preco_diamante)}/mês` : ''}
+        ${ma.restantes ? `por mais ${plural(ma.restantes)}` : '<b>para sempre</b>'}. Hoje você paga ${moeda(ma.valor)}/mês.</div></div>`;
+    if (ma.diamante_em_breve) oferta += `
+      <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático e a IA estão chegando:
+        até eles entrarem no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;
 
     let linhaData = '';
     if (e.situacao === 'teste') linhaData = `Teste grátis até <b>${dataBR(e.teste_ate)}</b>${s.dias >= 0 ? ` · faltam ${s.dias} dia(s)` : ''}`;
@@ -71,24 +83,26 @@
         Ela começa assim que o pagamento de ${moeda(valor)} for confirmado pela DuoTech. Até lá, você continua no ${esc(plano.nome)}.</div></div>` : ''}
       ${oferta}
       <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
-        <h2 class="h6 m-0 flex-grow-1" style="color:var(--plum)">${e.situacao === 'teste' && cfg.pro_liberado ? 'Escolha seu plano (os dois têm 7 dias grátis)' : 'Seu plano'}</h2>
+        <h2 class="h6 m-0 flex-grow-1" style="color:var(--plum)">${e.situacao === 'teste' ? 'Escolha seu plano' : 'Planos'}</h2>
         <div class="ciclo" id="ciclo"><button data-c="mensal">Mensal</button><button data-c="anual">Anual · 2 meses grátis</button></div>
       </div>
       <div class="row g-3 mb-3">${planos.map(p => {
         const atual = p.id === e.plano_id;
-        const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : (lanc && p.id === e.plano_id) ? Number(ma.valor) : Number(p.preco);
-        const riscado = lanc && p.id === e.plano_id ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
-        return `<div class="col-md-6"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
+        // Fundadora: preço especial no Pro e no Diamante (quando houver desconto de verdade)
+        const pf = { pro: ma.lanc_preco, diamante: ma.lanc_preco_diamante }[p.id];
+        const fundadora = ciclo === 'mensal' && (ma.na_oferta || ma.lancamento) && pf && Number(pf) < Number(p.preco) && pf;
+        const comOferta = !!fundadora;
+        const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco);
+        const riscado = comOferta ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
+        return `<div class="col-lg-4"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
           <div class="d-flex justify-content-between align-items-start">
-            <div><span class="selo ${p.id} mb-2">${p.id === 'pro' ? '<i class="bi bi-stars"></i> ' : ''}${esc(p.nome)}</span>
+            <div><span class="selo ${p.id} mb-2">${{ pro: '<i class="bi bi-stars"></i> ', diamante: '<i class="bi bi-gem"></i> ' }[p.id] || ''}${esc(p.nome)}</span>
               <div class="h3 mb-0 mt-2" style="color:var(--plum)">${riscado}${moeda(v)}<span class="muted fs-6 fw-normal">/${ciclo === 'anual' ? 'ano' : 'mês'}</span></div>
               ${ciclo === 'anual' ? `<div class="muted small">= ${moeda(v / 12)} por mês</div>` : ''}</div>
             ${atual ? '<span class="selo ativa"><i class="bi bi-check2"></i>Seu plano</span>' : p.id === alvo.id ? '<span class="selo teste"><i class="bi bi-hourglass-split"></i>Após o pagamento</span>' : emBreve(p) ? '<span class="selo teste"><i class="bi bi-hourglass-split"></i>Em breve</span>' : ''}
           </div>
           <ul class="list-unstyled small my-3">
-            ${p.id === 'pro' ? `<li class="mb-1"><i class="bi bi-check2-all me-1" style="color:var(--ok)"></i><b>Tudo do Básico</b></li>
-              <li class="mb-1"><i class="bi bi-robot me-1" style="color:var(--ok)"></i><b>WhatsApp automático</b>: confirmação, lembretes, parabéns com vale, pós e retorno saem sozinhos</li>`
-              : TUDO.map(t => `<li class="mb-1"><i class="bi bi-check2 me-1" style="color:var(--ok)"></i>${t}</li>`).join('')}
+            ${itens(p).map(t => `<li class="mb-1"><i class="bi bi-check2 me-1" style="color:var(--ok)"></i>${t}</li>`).join('')}
           </ul>
           ${atual || p.id === alvo.id ? '' : emBreve(p) ? '<button class="btn btn-soft w-100" disabled><i class="bi bi-hourglass-split me-1"></i>Chega em breve · a DuoTech te avisa</button>'
             : `<button class="btn btn-soft w-100" data-escolher="${p.id}">Mudar para o ${esc(p.nome)}</button>`}
@@ -117,16 +131,18 @@
             || '<div class="vazio py-3"><i class="bi bi-receipt"></i>Nenhum pagamento ainda.</div>'}</div>
           <a class="btn btn-ghost w-100 mt-3" target="_blank" rel="noopener" href="${linkWa(cfg.whatsapp || C.SUPORTE_WHATSAPP, `Olá! Tenho uma dúvida sobre a assinatura do studio ${e.nome}.`)}"><i class="bi bi-headset me-1"></i>Falar com a DuoTech</a>
         </div></div>
-      </div>`;
+      </div>
+      ${indicaHtml(e, indicacoes)}`;
 
     $$('#ciclo button').forEach(b => b.classList.toggle('ativo', b.dataset.c === ciclo));
     if ($('#btnLanc')) $('#btnLanc').onclick = async () => {
-      if (!confirm(`Garantir o preço de lançamento: ${moeda(ma.lanc_preco)}/mês nos ${ma.lanc_meses} primeiros meses (depois ${moeda(ma.normal)})?`)) return;
+      if (!confirm(paraSempre ? `Garantir o Pro por ${moeda(ma.lanc_preco)}/mês travado para sempre (e o Diamante por ${moeda(ma.lanc_preco_diamante || 0)} quando lançar), como Fundadora?`
+        : `Garantir o Pro por ${moeda(ma.lanc_preco)}/mês nos ${ma.lanc_meses} primeiros meses (depois ${moeda(ma.normal)})?`)) return;
       const b = $('#btnLanc'); carregando(b, true, 'Garantindo...');
       const { error } = await sb.rpc('entrar_lancamento');
       if (error) { carregando(b, false); toast(erroPt(error), 'erro'); return APP.recarregarPagina(); }
       await APP.recarregarEmpresa(); ciclo = 'mensal';
-      toast('Vaga garantida! 🚀 Seu preço agora é de lançamento.', 'ok'); APP.recarregarPagina();
+      toast('Vaga garantida! 💎 Agora você é Fundadora.', 'ok'); APP.recarregarPagina();
     };
     $('#ciclo').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { ciclo = b.dataset.c; APP.recarregarPagina(); } };
     $$('[data-escolher]').forEach(b => b.onclick = async () => {
@@ -138,6 +154,8 @@
       toast(data && data.pendente ? `Pedido registrado! O plano ${p.nome} começa quando o pagamento for confirmado.` : `Plano ${p.nome} escolhido! ✨`, 'ok');
       APP.recarregarPagina();
     });
+
+    ligarIndica(e);
 
     if (cfg.pix_chave && window.PIX) {
       const codigo = window.PIX.payload({ tipo: cfg.pix_tipo, chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor,
@@ -158,5 +176,37 @@
         APP.recarregarPagina();
       };
     }
+  }
+
+  // ---------- Indique e ganhe ----------
+  const linkIndica = (e) => `${location.origin}/?indica=${encodeURIComponent(e.slug)}`;
+  function indicaHtml(e, lista) {
+    const ganhos = lista.filter(i => i.status === 'ganhou').length;
+    return `
+      <div class="card-db mt-3 indica">
+        <div class="d-flex flex-wrap gap-3 align-items-center mb-2">
+          <span class="oferta-ic"><i class="bi bi-gift"></i></span>
+          <div class="flex-grow-1"><div class="fw-600" style="color:var(--plum)">Indique e ganhe 1 mês grátis 💖</div>
+            <div class="muted small">Indique uma amiga profissional. Quando ela assinar e pagar a primeira mensalidade, você ganha 1 mês. Sem limite!</div></div>
+          ${ganhos ? `<span class="selo ativa"><i class="bi bi-trophy"></i>${ganhos} mês(es) ganho(s)</span>` : ''}
+        </div>
+        <div class="indica-link mb-2" id="indLink">${esc(linkIndica(e))}</div>
+        <div class="d-flex flex-wrap gap-2">
+          <button class="btn btn-soft btn-sm" id="indCopiar"><i class="bi bi-clipboard me-1"></i>Copiar link</button>
+          <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" id="indWa"><i class="bi bi-whatsapp me-1"></i>Mandar para uma amiga</a>
+        </div>
+        ${lista.length ? `<div class="lista mt-3">${lista.map(i => `<div class="item"><div class="corpo"><div class="t">${esc(i.nome)}</div>
+          <div class="s">indicada em ${dataBR(i.criado_em)}${i.premiado_em ? ' · ganhou em ' + dataBR(i.premiado_em) : ''}</div></div>
+          ${i.status === 'ganhou' ? '<span class="selo ativa"><i class="bi bi-gift"></i>+1 mês</span>' : '<span class="selo teste">Testando</span>'}</div>`).join('')}</div>` : ''}
+      </div>`;
+  }
+  function ligarIndica(e) {
+    const link = linkIndica(e);
+    const txt = `Amiga, olha o sistema que eu uso no studio 💖 As clientes agendam sozinhas pelo link, pagam o sinal no Pix e eu mando o lembrete no WhatsApp com 1 toque. Testa grátis: ${link}`;
+    if ($('#indWa')) $('#indWa').href = linkWa('', txt);
+    if ($('#indCopiar')) $('#indCopiar').onclick = async () => {
+      try { await navigator.clipboard.writeText(link); toast('Link copiado! Cole no WhatsApp ou no Instagram. 💖', 'ok'); }
+      catch (err) { toast('Segure o dedo no link para copiar.', 'info'); }
+    };
   }
 })();

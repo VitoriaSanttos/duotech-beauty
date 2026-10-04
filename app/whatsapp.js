@@ -1,5 +1,5 @@
 // =====================================================================
-//  WhatsApp — mensagens do dia (1 toque), modelos e automático (Pro)
+//  WhatsApp — mensagens do dia (1 toque), modelos e automático (Diamante)
 // =====================================================================
 (function () {
   const D = window.DB;
@@ -26,8 +26,8 @@
       <div class="abas" id="waAbas">
         <button data-a="hoje"><i class="bi bi-send me-1"></i>Para enviar hoje</button>
         <button data-a="modelos"><i class="bi bi-chat-text me-1"></i>Modelos</button>
-        <button data-a="auto"><i class="bi bi-robot me-1"></i>Automático${APP.temRecurso('whatsapp_auto') ? '' : ' <span class="selo pro ms-1">Pro</span>'}</button>
-        <button data-a="ia"><i class="bi bi-stars me-1"></i>Assistente IA${APP.temRecurso('whatsapp_auto') ? '' : ' <span class="selo pro ms-1">Pro</span>'}</button>
+        <button data-a="auto"><i class="bi bi-robot me-1"></i>Automático${APP.temRecurso('whatsapp_auto') ? '' : ' <span class="selo diamante ms-1">Diamante</span>'}</button>
+        <button data-a="ia"><i class="bi bi-stars me-1"></i>Assistente IA${APP.temRecurso('whatsapp_auto') ? '' : ' <span class="selo diamante ms-1">Diamante</span>'}</button>
       </div>
       <div id="waConteudo"></div>`;
     $('#waAbas').onclick = (e) => { const b = e.target.closest('button'); if (b) { aba = b.dataset.a; abrir(); } };
@@ -55,7 +55,7 @@
     c.innerHTML = `
       ${autoLigado ? `<div class="faixa"><i class="bi bi-robot ic"></i><div class="txt"><b>O automático está ligado.</b> Estas mensagens saem sozinhas entre 8h e 20h.
         Se quiser, pode mandar antes por aqui.</div></div>` : `<div class="faixa"><i class="bi bi-hand-index ic"></i><div class="txt">Toque em <b>Enviar</b>: o WhatsApp abre com a mensagem pronta,
-        é só apertar a setinha. ${APP.temRecurso('whatsapp_auto') ? '' : 'No plano <b>Pro</b> elas saem sozinhas.'}</div></div>`}
+        é só apertar a setinha. ${APP.temRecurso('whatsapp_auto') ? '' : 'No plano <b>Diamante</b> elas saem sozinhas.'}</div></div>`}
       <div class="row g-3" id="waFila">${(fila || []).map((m, i) => {
         const [nome, ic, cor] = TIPOS[m.tipo] || [m.tipo, 'bi-chat', '#7E8A97'];
         const txt = m.tipo === 'aniversario' ? m.texto.replace('{vale}', va.ativo !== false ? '\n\n🎁 (vale-presente gerado ao enviar)' : '') : m.texto;
@@ -125,11 +125,12 @@
   }
 
   // =================================================================
-  //  AUTOMÁTICO (Pro) — Evolution API
+  //  AUTOMÁTICO (Diamante) — Evolution API
   // =================================================================
   async function auto(c) {
-    if (!APP.temRecurso('whatsapp_auto')) {
-      const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+    const { data: cfgAuto } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+    if (!APP.temRecurso('whatsapp_auto') || !cfgAuto || !cfgAuto.pro_liberado) {
+      const cfg = cfgAuto;
       if (!cfg || !cfg.pro_liberado) {
         c.innerHTML = `
         <div class="card-db em-breve">
@@ -144,10 +145,10 @@
       c.innerHTML = `
         <div class="card-db em-breve">
           <div class="bola"><i class="bi bi-robot"></i></div>
-          <h3 class="h5">WhatsApp automático é do plano Pro</h3>
+          <h3 class="h5">WhatsApp automático é do plano Diamante</h3>
           <p class="muted mx-auto" style="max-width:460px">Confirmação na hora do agendamento, lembrete na véspera e no dia, parabéns com vale-presente,
             pós-atendimento e aviso de retorno — tudo saindo sozinho do <b>seu</b> WhatsApp, sem você tocar em nada.</p>
-          <a href="#assinatura" class="btn btn-rose"><i class="bi bi-gem me-1"></i>Conhecer o Pro</a>
+          <a href="#assinatura" class="btn btn-rose"><i class="bi bi-gem me-1"></i>Conhecer o Diamante</a>
         </div>`;
       return;
     }
@@ -217,19 +218,19 @@
   }
 
   // =================================================================
-  //  ASSISTENTE IA (Pro) — responde as clientes no WhatsApp do studio
+  //  ASSISTENTE IA (Diamante) — responde as clientes no WhatsApp do studio
   // =================================================================
   async function ia(c) {
-    if (!APP.temRecurso('whatsapp_auto')) {
-      const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
-      const liberado = cfg && cfg.pro_liberado;
+    const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+    const liberado = cfg && cfg.pro_liberado;
+    if (!APP.temRecurso('whatsapp_auto') || !liberado) {
       c.innerHTML = `
         <div class="card-db em-breve">
           <div class="bola"><i class="bi bi-stars"></i></div>
-          <h3 class="h5">Assistente IA no WhatsApp${liberado ? ' é do plano Pro' : ': em breve'}</h3>
+          <h3 class="h5">Assistente IA no WhatsApp${liberado ? ' é do plano Diamante' : ': em breve'}</h3>
           <p class="muted mx-auto" style="max-width:480px">Uma assistente que responde suas clientes no WhatsApp 24 horas: preços, duração dos serviços,
             horários livres, endereço e o link para agendar. Quando a cliente pede para falar com você, ela avisa e sai da conversa.</p>
-          ${liberado ? '<a href="#assinatura" class="btn btn-rose"><i class="bi bi-gem me-1"></i>Conhecer o Pro</a>' : '<p class="small muted mb-0">A DuoTech te avisa quando lançar. 💖</p>'}
+          ${liberado ? '<a href="#assinatura" class="btn btn-rose"><i class="bi bi-gem me-1"></i>Conhecer o Diamante</a>' : '<p class="small muted mb-0">A DuoTech te avisa quando lançar. 💖</p>'}
         </div>`;
       return;
     }

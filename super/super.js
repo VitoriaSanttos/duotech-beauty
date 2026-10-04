@@ -100,7 +100,7 @@
             <span class="selo ${esc(sit(e))}">${e.analise_ate && e.analise_ate >= D.hojeISO() ? 'Em análise' : NOME_SIT[sit(e)] || sit(e)}</span>
           </div>
           <div class="info">
-            <span><i class="bi bi-gem me-1"></i>${esc(planos[e.plano_id]?.nome || e.plano_id)}${e.lancamento ? ' <b style="color:var(--gold)">· lançamento</b>' : ''}</span>
+            <span><i class="bi bi-gem me-1"></i>${esc(planos[e.plano_id]?.nome || e.plano_id)}${e.lancamento ? ' <b style="color:var(--gold)">· fundadora</b>' : ''}</span>
             <span><i class="bi bi-calendar-event me-1"></i>${vencimentoTexto(e)}</span>
             ${e.cidade ? `<span><i class="bi bi-geo-alt me-1"></i>${esc(e.cidade)}</span>` : ''}
             ${e.whatsapp ? `<span><i class="bi bi-whatsapp me-1"></i>${esc(foneBonito(e.whatsapp))}</span>` : ''}
@@ -148,6 +148,8 @@
     $('#nDias').value = 7;
     slugManual = false;
     leadDoNovo = pre ? pre.id : null;
+    $('#nPlano').value = 'pro';
+    $('#nIndica').value = pre && /^indica:/.test(pre.origem || '') ? pre.origem.slice(7) : '';
     if (pre) {
       $('#nNome').value = pre.instagram ? pre.instagram.replace(/[._]/g, ' ') : ('Studio ' + (pre.nome || '').split(' ')[0]);
       $('#nSlug').value = slugify($('#nNome').value);
@@ -182,6 +184,12 @@
       const r = await funcao('plataforma', dados);
       mNovo.hide();
       toast('Studio criado! 🎉', 'ok');
+      const indica = $('#nIndica').value.trim();
+      if (indica && r.empresa?.id) {
+        const { data: ri, error: ei } = await sb.rpc('registrar_indicacao', { p_indicada: r.empresa.id, p_codigo: indica });
+        if (ei || ri?.erro) toast('Studio criado, mas a indicação não foi registrada: ' + (ri?.erro || erroPt(ei)), 'erro');
+        else toast(`Indicação de ${ri.quem} registrada 💖`, 'ok');
+      }
       if (leadDoNovo) { await sb.from('leads').update({ status: 'teste', empresa_id: r.empresa?.id || null, atualizado_em: new Date().toISOString() }).eq('id', leadDoNovo); leadDoNovo = null; contarLeads(); }
       await carregar();
       mostrarAcessos(r.empresa, dados.email, dados.senha);
@@ -374,7 +382,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
             ${x.area ? esc(AREA[x.area] || x.area) : ''}${x.como_agenda ? ' · ' + esc(COMO[x.como_agenda] || x.como_agenda) : ''}
           </div>
           ${x.mensagem ? `<div class="small fst-italic mt-1">“${esc(x.mensagem)}”</div>` : ''}
-          <div class="small muted mt-1">${dataBR(x.criado_em)} ${D.horaBR(x.criado_em)}${x.origem ? ' · veio de ' + esc(x.origem) : ''}</div>
+          <div class="small muted mt-1">${dataBR(x.criado_em)} ${D.horaBR(x.criado_em)}${x.origem ? (/^indica:/.test(x.origem) ? ` · <b style="color:var(--gold)">indicada por ${esc(x.origem.slice(7))}</b>` : ' · veio de ' + esc(x.origem)) : ''}</div>
           <textarea class="form-control form-control-sm mt-2" rows="1" placeholder="Anotações (ex.: demo quinta 14h)" data-obs="${x.id}">${esc(x.obs || '')}</textarea>
           <div class="d-flex flex-wrap gap-1 mt-2">
             <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(x.whatsapp, msg(x))}" data-chamar="${x.id}"><i class="bi bi-whatsapp me-1"></i>Chamar</a>
@@ -458,9 +466,10 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       </div>`;
 
     const confirmar = async (id, ok) => {
-      const { error } = await sb.rpc('confirmar_pagamento', { p_fatura: id, p_recebido: ok });
+      const { data: rc, error } = await sb.rpc('confirmar_pagamento', { p_fatura: id, p_recebido: ok });
       if (error) return toast(erroPt(error), 'erro');
       toast(ok ? 'Confirmado! Vencimento avançou. ✅' : 'Marcado como não recebido.', ok ? 'ok' : 'info');
+      if (ok && rc && rc.premio_para) setTimeout(() => toast(`🎁 ${rc.premio_para} ganhou 1 mês grátis pela indicação!`, 'ok'), 1500);
       await carregar(); viewPagamentos();
     };
     $$('[data-ok]', box).forEach(b => b.onclick = () => confirmar(b.dataset.ok, true));
@@ -507,21 +516,22 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
               <div class="col-4"><label class="form-label">Mensal</label><input class="form-control" type="number" step="0.01" data-pm="${p.id}" value="${p.preco}"></div>
               <div class="col-4"><label class="form-label">Anual</label><input class="form-control" type="number" step="0.01" data-pa="${p.id}" value="${p.preco_anual ?? ''}"></div></div>`).join('')}
             <hr>
-            <div class="d-flex align-items-center mb-2"><b class="flex-grow-1" style="color:var(--plum)"><i class="bi bi-rocket-takeoff me-1" style="color:var(--gold)"></i>Oferta de lançamento</b>
+            <div class="d-flex align-items-center mb-2"><b class="flex-grow-1" style="color:var(--plum)"><i class="bi bi-rocket-takeoff me-1" style="color:var(--gold)"></i>Oferta Fundadora</b>
               <span class="muted small">${studios.filter(x => x.lancamento).length} de ${c.lanc_vagas ?? 10} vagas usadas</span></div>
             <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="lcAtivo" ${c.lanc_ativo !== false ? 'checked' : ''}>
-              <label class="form-check-label" for="lcAtivo">Oferta aberta (aparece em Minha assinatura)</label></div>
+              <label class="form-check-label" for="lcAtivo">Oferta aberta (aparece no site e em Minha assinatura)</label></div>
             <div class="row g-2">
               <div class="col-4"><label class="form-label">Preço</label><input class="form-control" type="number" step="0.01" id="lcPreco" value="${c.lanc_preco ?? 49.9}"></div>
-              <div class="col-4"><label class="form-label">Meses</label><input class="form-control" type="number" min="1" max="24" id="lcMeses" value="${c.lanc_meses ?? 3}"></div>
+              <div class="col-4"><label class="form-label">Meses (0 = sempre)</label><input class="form-control" type="number" min="0" max="24" id="lcMeses" value="${c.lanc_meses ?? 0}"></div>
               <div class="col-4"><label class="form-label">Vagas</label><input class="form-control" type="number" min="0" id="lcVagas" value="${c.lanc_vagas ?? 10}"></div>
+              <div class="col-6"><label class="form-label">Preço Fundadora no Diamante</label><input class="form-control" type="number" step="0.01" id="lcPrecoD" value="${c.lanc_preco_diamante ?? 49.9}"></div>
             </div>
             <button type="button" class="btn btn-soft w-100 mt-2" id="lcSalvar">Salvar oferta</button>
-            <p class="muted small mt-2 mb-0">Vale só para o Básico mensal. Depois dos meses da oferta, a mensalidade volta sozinha para o preço normal.</p>
+            <p class="muted small mt-2 mb-0">Preço de Fundadora do Pro (e do Diamante, quando lançar) no mensal. Com meses = 0, vale para sempre; senão, depois dos meses a mensalidade volta sozinha para o preço normal.</p>
             <hr>
             <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pxProLib" ${c.pro_liberado ? 'checked' : ''}>
-              <label class="form-check-label" for="pxProLib"><b>Plano Pro liberado</b> (studios podem escolher)</label></div>
-            <p class="muted small mb-2">Deixe desligado até a Evolution (WhatsApp automático) estar funcionando. Desligado, o Pro aparece como "Em breve".</p>
+              <label class="form-check-label" for="pxProLib"><b>Diamante liberado</b> (WhatsApp automático e IA no ar)</label></div>
+            <p class="muted small mb-2">Deixe desligado até a Evolution (WhatsApp automático) estar funcionando. Desligado, o Diamante aparece como "Em breve" e quem já está nele paga o preço do Pro.</p>
             <button class="btn btn-soft w-100 mt-2" id="pxPlanos">Salvar preços</button>
             <p class="muted small mt-2 mb-0">Vale para as próximas cobranças de todos os studios.</p>
           </div>
@@ -545,8 +555,8 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       toast('Pix salvo! Os studios já veem o QR com o valor. ✅', 'ok');
     };
     $('#lcSalvar').onclick = async () => {
-      const dados = { lanc_ativo: $('#lcAtivo').checked, lanc_preco: Number($('#lcPreco').value || 0), lanc_meses: Number($('#lcMeses').value || 3),
-        lanc_vagas: Number($('#lcVagas').value || 0), atualizado_em: new Date().toISOString() };
+      const dados = { lanc_ativo: $('#lcAtivo').checked, lanc_preco: Number($('#lcPreco').value || 0), lanc_meses: Number($('#lcMeses').value || 0),
+        lanc_vagas: Number($('#lcVagas').value || 0), lanc_preco_diamante: Number($('#lcPrecoD').value || 0) || null, atualizado_em: new Date().toISOString() };
       if (!(dados.lanc_preco > 0)) return toast('Informe o preço da oferta.', 'erro');
       const { error } = await sb.from('plataforma_config').update(dados).eq('id', 1);
       if (error) return toast(erroPt(error), 'erro');
@@ -555,7 +565,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     $('#pxProLib').onchange = async (ev) => {
       const { error } = await sb.from('plataforma_config').update({ pro_liberado: ev.target.checked, atualizado_em: new Date().toISOString() }).eq('id', 1);
       if (error) { ev.target.checked = !ev.target.checked; return toast(erroPt(error), 'erro'); }
-      toast(ev.target.checked ? 'Plano Pro liberado para os studios ✨' : 'Plano Pro voltou para "Em breve".', 'ok');
+      toast(ev.target.checked ? 'Diamante liberado para os studios 💎' : 'Diamante voltou para "Em breve".', 'ok');
     };
     $('#pxPlanos').onclick = async () => {
       for (const p of lp) {
