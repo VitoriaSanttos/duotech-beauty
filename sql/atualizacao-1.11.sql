@@ -160,9 +160,9 @@ begin
   return new;
 end $$;
 
--- os studios que já estavam testando ficam no Diamante; as profissionais reais viram Fundadoras
+-- todos os studios ficam no Pro (o Diamante segue "Em breve"); as profissionais reais viram Fundadoras
 -- (o studio de demonstração não ocupa vaga)
-update empresas set plano_id = 'diamante' where slug in ('anasantoshair', 'natanacoimbranails', 'studio-fernanda-campos');
+update empresas set plano_id = 'pro' where plano_id <> 'pro';
 update empresas set lancamento = true, lancamento_em = coalesce(lancamento_em, now()) where slug in ('anasantoshair', 'natanacoimbranails');
 
 -- ---------------------------------------------------------------------
