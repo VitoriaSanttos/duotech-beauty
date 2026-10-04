@@ -148,7 +148,7 @@
     $('#nDias').value = 7;
     slugManual = false;
     leadDoNovo = pre ? pre.id : null;
-    $('#nPlano').value = 'pro';
+    $('#nPlano').value = 'diamante';
     $('#nIndica').value = pre && /^indica:/.test(pre.origem || '') ? pre.origem.slice(7) : '';
     if (pre) {
       $('#nNome').value = pre.instagram ? pre.instagram.replace(/[._]/g, ' ') : ('Studio ' + (pre.nome || '').split(' ')[0]);
@@ -524,14 +524,13 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
               <div class="col-4"><label class="form-label">Preço</label><input class="form-control" type="number" step="0.01" id="lcPreco" value="${c.lanc_preco ?? 49.9}"></div>
               <div class="col-4"><label class="form-label">Meses (0 = sempre)</label><input class="form-control" type="number" min="0" max="24" id="lcMeses" value="${c.lanc_meses ?? 0}"></div>
               <div class="col-4"><label class="form-label">Vagas</label><input class="form-control" type="number" min="0" id="lcVagas" value="${c.lanc_vagas ?? 10}"></div>
-              <div class="col-6"><label class="form-label">Preço Fundadora no Diamante</label><input class="form-control" type="number" step="0.01" id="lcPrecoD" value="${c.lanc_preco_diamante ?? 69.9}"></div>
             </div>
             <button type="button" class="btn btn-soft w-100 mt-2" id="lcSalvar">Salvar oferta</button>
-            <p class="muted small mt-2 mb-0">Preço especial do Pro (e do Diamante, depois de liberado) no mensal. Com meses = 0, vale para sempre; senão, depois dos meses a mensalidade volta sozinha para o preço normal.</p>
+            <p class="muted small mt-2 mb-0">Preço especial do Diamante mensal. Com meses = 0, vale para sempre; senão, depois dos meses a mensalidade volta sozinha para o preço normal.</p>
             <hr>
             <div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pxProLib" ${c.pro_liberado ? 'checked' : ''}>
-              <label class="form-check-label" for="pxProLib"><b>Plano Diamante liberado</b> (WhatsApp automático no ar)</label></div>
-            <p class="muted small mb-2">Deixe desligado até a Evolution (WhatsApp automático) estar funcionando. Desligado, o Diamante aparece como "Em breve" e quem já está nele paga o preço do Pro.</p>
+              <label class="form-check-label" for="pxProLib"><b>Automação liberada</b> (WhatsApp automático e IA no ar)</label></div>
+            <p class="muted small mb-2">Deixe desligado até a Evolution (WhatsApp automático) estar funcionando. Desligado, o WhatsApp automático e a IA aparecem como "em breve" no Diamante.</p>
             <button class="btn btn-soft w-100 mt-2" id="pxPlanos">Salvar preços</button>
             <p class="muted small mt-2 mb-0">Vale para as próximas cobranças de todos os studios.</p>
           </div>
@@ -556,7 +555,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     };
     $('#lcSalvar').onclick = async () => {
       const dados = { lanc_ativo: $('#lcAtivo').checked, lanc_preco: Number($('#lcPreco').value || 0), lanc_meses: Number($('#lcMeses').value || 0),
-        lanc_vagas: Number($('#lcVagas').value || 0), lanc_preco_diamante: Number($('#lcPrecoD').value || 0) || null, atualizado_em: new Date().toISOString() };
+        lanc_vagas: Number($('#lcVagas').value || 0), atualizado_em: new Date().toISOString() };
       if (!(dados.lanc_preco > 0)) return toast('Informe o preço da oferta.', 'erro');
       const { error } = await sb.from('plataforma_config').update(dados).eq('id', 1);
       if (error) return toast(erroPt(error), 'erro');
@@ -565,7 +564,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     $('#pxProLib').onchange = async (ev) => {
       const { error } = await sb.from('plataforma_config').update({ pro_liberado: ev.target.checked, atualizado_em: new Date().toISOString() }).eq('id', 1);
       if (error) { ev.target.checked = !ev.target.checked; return toast(erroPt(error), 'erro'); }
-      toast(ev.target.checked ? 'Plano Diamante liberado para os studios 💎' : 'Diamante voltou para "Em breve".', 'ok');
+      toast(ev.target.checked ? 'Automação liberada para o Diamante 🤖' : 'Automação voltou para "em breve".', 'ok');
     };
     $('#pxPlanos').onclick = async () => {
       for (const p of lp) {

@@ -216,3 +216,4 @@ a { color: var(--rose); }
   .topo-acoes { gap: .6rem; } .topo-acoes .btn-sm { padding: .45rem .75rem; font-size: .8rem; }
 }
 @media (max-width: 350px) { .topo-acoes .btn-link { display: none; } }
+.em-breve-tag { display: inline-block; font-size: .72rem; font-weight: 600; background: #EAF0FB; color: #3F63B5; border-radius: 99px; padding: .05rem .5rem; margin-left: .2rem; }

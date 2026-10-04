@@ -128,8 +128,9 @@
   //  AUTOMÁTICO (Diamante) — Evolution API
   // =================================================================
   async function auto(c) {
-    if (!APP.temRecurso('whatsapp_auto')) {
-      const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+    const { data: cfgAuto } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+    if (!APP.temRecurso('whatsapp_auto') || !cfgAuto || !cfgAuto.pro_liberado) {
+      const cfg = cfgAuto;
       if (!cfg || !cfg.pro_liberado) {
         c.innerHTML = `
         <div class="card-db em-breve">
@@ -220,9 +221,9 @@
   //  ASSISTENTE IA (Diamante) — responde as clientes no WhatsApp do studio
   // =================================================================
   async function ia(c) {
-    if (!APP.temRecurso('whatsapp_auto')) {
-      const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
-      const liberado = cfg && cfg.pro_liberado;
+    const { data: cfg } = await sb.from('plataforma_config').select('pro_liberado').eq('id', 1).maybeSingle();
+    const liberado = cfg && cfg.pro_liberado;
+    if (!APP.temRecurso('whatsapp_auto') || !liberado) {
       c.innerHTML = `
         <div class="card-db em-breve">
           <div class="bola"><i class="bi bi-stars"></i></div>

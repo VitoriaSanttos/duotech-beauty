@@ -178,7 +178,7 @@
             <div class="col-3"><label class="form-label">Valor</label><input class="form-control" id="rgVVal" type="number" min="0" value="${va.valor ?? 10}"></div>
             <div class="col-3"><label class="form-label">Dias</label><input class="form-control" id="rgVDias" type="number" min="0" value="${va.validade ?? 30}"></div>
           </div>
-          <p class="muted small mt-2 mb-0">Usado no botão "Parabéns + vale" e no envio automático do aniversário (plano Pro).</p>
+          <p class="muted small mt-2 mb-0">Usado no botão "Parabéns + vale" e no envio automático do aniversário (plano Diamante).</p>
         </div></div>
       </div>
       <button class="btn btn-rose w-100 mt-3 py-3" id="rgSalvar"><i class="bi bi-check2 me-1"></i>Salvar regras</button>`;

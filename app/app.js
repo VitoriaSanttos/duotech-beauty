@@ -61,7 +61,7 @@
     vales: ['Vale-presente e parabéns', 'Mande parabéns com vale-presente e dê vales para as clientes especiais.'],
     whatsapp_auto: ['WhatsApp automático', 'Confirmação, lembretes e parabéns saem sozinhos do seu WhatsApp.'],
   };
-  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : 'Pro';
+  const PLANO_DO_RECURSO = () => 'Diamante';
   const temRecurso = (k) => !!(plano && plano.recursos && plano.recursos[k]);
   function travado(k, compacto) {
     const [titulo, txt] = VENDE[k] || ['Recurso', ''];
@@ -70,7 +70,7 @@
       <div class="travado-ic"><i class="bi bi-gem"></i></div>
       <div class="fw-600 mt-2" style="color:var(--plum)">${esc(titulo)} · plano ${pl}</div>
       <p class="muted small mx-auto mb-3" style="max-width:360px">${esc(txt)}</p>
-      <a href="#assinatura" class="btn btn-rose btn-sm"><i class="bi bi-arrow-up-circle me-1"></i>Conhecer o plano ${pl}</a></div>`;
+      <a href="#assinatura" class="btn btn-rose btn-sm"><i class="bi bi-gem me-1"></i>Conhecer o ${pl}</a></div>`;
   }
   // cadeado nos atalhos para telas que o plano não libera
   function marcarTravados(raiz = document) {

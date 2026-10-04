@@ -1,6 +1,6 @@
 -- =====================================================================
 --  DuoTech Beauty — atualização 1.11
---  3 planos (Essencial · Pro · Diamante), oferta Fundadora (Pro com
+--  2 planos (Essencial · Diamante), oferta Fundadora (Diamante com
 --  preço fixo para sempre) e "Indique e ganhe 1 mês grátis".
 --  NÃO apaga dados. Pode rodar mais de uma vez.  (Rode antes até a 1.10.)
 -- =====================================================================
@@ -8,24 +8,17 @@ set client_min_messages = warning;
 
 -- ---------------------------------------------------------------------
 --  1. PLANOS
---  Os ids continuam 'basico' e 'pro' (os studios já apontam para eles);
---  só mudam nome, preço e o que cada um libera.
+--  'basico' vira o Essencial; 'diamante' tem tudo (o antigo Pro + automação e IA).
+--  O 'pro' fica desativado (só existe porque studios antigos podiam apontar para ele).
 -- ---------------------------------------------------------------------
--- o que cada recurso libera no painel (app/app.js → RECURSOS_PAGINA)
 --   essencial: agenda, link, clientes, whatsapp (1 toque), avisos
---   pro:       + sinal, financeiro, relatorios, estoque, fidelidade, vales, pacotes, anamnese, clube, vitrine, vendas, aparencia
---   diamante:  + whatsapp_auto, ia, suporte_prioritario
+--   diamante:  + sinal, financeiro, relatorios, estoque, fidelidade, vales, pacotes, anamnese, clube, vitrine, vendas,
+--              aparencia, whatsapp_auto, ia, suporte_prioritario
 update planos set nome = 'Essencial', preco = 24.90, preco_anual = 249, ordem = 1, ativo = true,
   recursos = '{"agenda":true,"link":true,"clientes":true,"whatsapp":true,"avisos":true}'::jsonb
 where id = 'basico';
 
-update planos set nome = 'Pro', preco = 49.90, preco_anual = 499, ordem = 2, ativo = true,
-  recursos = '{"agenda":true,"link":true,"clientes":true,"whatsapp":true,"avisos":true,
-    "sinal":true,"financeiro":true,"relatorios":true,"estoque":true,"fidelidade":true,"vales":true,"pacotes":true,
-    "anamnese":true,"clube":true,"vitrine":true,"vendas":true,"aparencia":true}'::jsonb
-where id = 'pro';
-
-insert into planos (id, nome, preco, preco_anual, ordem, ativo, recursos) values ('diamante', 'Diamante', 89.90, 899, 3, true,
+insert into planos (id, nome, preco, preco_anual, ordem, ativo, recursos) values ('diamante', 'Diamante', 49.90, 499, 2, true,
   '{"agenda":true,"link":true,"clientes":true,"whatsapp":true,"avisos":true,
     "sinal":true,"financeiro":true,"relatorios":true,"estoque":true,"fidelidade":true,"vales":true,"pacotes":true,
     "anamnese":true,"clube":true,"vitrine":true,"vendas":true,"aparencia":true,
@@ -33,41 +26,36 @@ insert into planos (id, nome, preco, preco_anual, ordem, ativo, recursos) values
 on conflict (id) do update set nome = excluded.nome, preco = excluded.preco, preco_anual = excluded.preco_anual,
   ordem = excluded.ordem, ativo = true, recursos = excluded.recursos;
 
--- studio novo começa testando o Pro (vê tudo e depois escolhe)
-alter table empresas alter column plano_id set default 'pro';
+update planos set ativo = false, ordem = 9 where id = 'pro';
+update empresas set plano_id = 'diamante' where plano_id = 'pro';
 
--- "pro_liberado" agora quer dizer: o Diamante (WhatsApp automático) já está no ar
-comment on column plataforma_config.pro_liberado is 'Diamante liberado: o WhatsApp automático está funcionando';
+-- studio novo começa testando o Diamante (vê tudo e depois escolhe)
+alter table empresas alter column plano_id set default 'diamante';
 
--- Fundadora: Pro por R$ 39,90 e Diamante por R$ 69,90 para sempre, 10 vagas (lanc_meses = 0 → para sempre)
-alter table plataforma_config add column if not exists lanc_preco_diamante numeric default 69.90;
-update plataforma_config set lanc_ativo = true, lanc_preco = 39.90, lanc_preco_diamante = 69.90, lanc_meses = 0, lanc_vagas = 10 where id = 1;
+-- "pro_liberado" agora quer dizer: o WhatsApp automático e a IA do Diamante estão no ar
+comment on column plataforma_config.pro_liberado is 'Automação liberada: o WhatsApp automático e a IA do Diamante estão funcionando';
+
+-- Fundadora: Diamante por R$ 39,90 para sempre, 10 vagas (lanc_meses = 0 → para sempre)
+update plataforma_config set lanc_ativo = true, lanc_preco = 39.90, lanc_meses = 0, lanc_vagas = 10 where id = 1;
 
 -- ---------------------------------------------------------------------
---  2. PREÇO DO MÊS
---  · Fundadora paga o preço da oferta no Pro, para sempre (ou pelos meses configurados)
---  · Diamante antes do WhatsApp automático sair paga como Pro (não cobra o que ainda não existe)
+--  2. PREÇO DO MÊS E ESCOLHA DE PLANO
 -- ---------------------------------------------------------------------
 create or replace function _preco_mensal(e empresas) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare cfg plataforma_config; p planos; efetivo text := e.plano_id; pagos int := 0; pr planos; v numeric;
+declare cfg plataforma_config; p planos; pagos int := 0;
 begin
   select * into cfg from plataforma_config where id = 1;
-  if e.plano_id = 'diamante' and not coalesce(cfg.pro_liberado, false) then efetivo := 'pro'; end if;
-  select * into p from planos where id = efetivo;
-  select * into pr from planos where id = e.plano_id;
-  if e.lancamento and efetivo in ('pro', 'diamante') then
+  select * into p from planos where id = e.plano_id;
+  if e.lancamento and e.plano_id in ('diamante', 'pro') then
     select count(*) into pagos from faturas where empresa_id = e.id and lancamento and status = 'paga';
     if coalesce(cfg.lanc_meses, 0) = 0 or pagos < cfg.lanc_meses then
-      v := case when efetivo = 'diamante' then coalesce(cfg.lanc_preco_diamante, p.preco) else cfg.lanc_preco end;
-      return jsonb_build_object('valor', v, 'lancamento', true,
+      return jsonb_build_object('valor', cfg.lanc_preco, 'lancamento', true,
         'restantes', case when coalesce(cfg.lanc_meses, 0) = 0 then null else cfg.lanc_meses - pagos end,
-        'para_sempre', coalesce(cfg.lanc_meses, 0) = 0, 'normal', p.preco, 'cheio', pr.preco, 'efetivo', efetivo,
-        'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
+        'para_sempre', coalesce(cfg.lanc_meses, 0) = 0, 'normal', p.preco);
     end if;
   end if;
-  return jsonb_build_object('valor', p.preco, 'lancamento', false, 'restantes', 0, 'normal', p.preco, 'cheio', pr.preco, 'efetivo', efetivo,
-    'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
+  return jsonb_build_object('valor', p.preco, 'lancamento', false, 'restantes', 0, 'normal', p.preco);
 end $$;
 
 create or replace function escolher_plano(p_plano text) returns jsonb
@@ -75,10 +63,6 @@ language plpgsql security definer set search_path = public as $$
 declare eid uuid := minha_empresa();
 begin
   if eid is null or not exists (select 1 from planos where id = p_plano and ativo) then raise exception 'Plano inválido'; end if;
-  if p_plano = 'diamante' and not coalesce((select pro_liberado from plataforma_config where id = 1), false)
-     and (select plano_id from empresas where id = eid) <> 'diamante' then
-    raise exception 'O Diamante chega em breve. Por enquanto, escolha o Pro.';
-  end if;
   perform set_config('duotech.liberar', '1', true);
   update empresas set plano_id = p_plano where id = eid;
   return jsonb_build_object('ok', true, 'plano', p_plano);
@@ -99,9 +83,7 @@ begin
   select count(*) into usadas from empresas where lancamento;
   if usadas >= cfg.lanc_vagas then raise exception 'As vagas de fundadora acabaram.'; end if;
   perform set_config('duotech.liberar', '1', true);
-  update empresas set lancamento = true, lancamento_em = now(),
-    plano_id = case when plano_id = 'basico' then 'pro' else plano_id end     -- a oferta é do Pro
-  where id = eid;
+  update empresas set lancamento = true, lancamento_em = now(), plano_id = 'diamante' where id = eid;   -- a oferta é do Diamante
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -115,28 +97,26 @@ begin
   select count(*) into usadas from empresas where lancamento;
   ja_pagou := exists (select 1 from faturas where empresa_id = eid and status = 'paga');
   return _preco_mensal(e) || jsonb_build_object(
-    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_preco_diamante', cfg.lanc_preco_diamante, 'lanc_meses', cfg.lanc_meses,
+    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_meses', cfg.lanc_meses,
     'vagas_restantes', greatest(cfg.lanc_vagas - usadas, 0), 'na_oferta', e.lancamento,
-    'diamante_liberado', coalesce(cfg.pro_liberado, false),
+    'automacao_liberada', coalesce(cfg.pro_liberado, false),
     'pode_entrar', cfg.lanc_ativo and not e.lancamento and not ja_pagou and usadas < cfg.lanc_vagas);
 end $$;
 
 create or replace function pagina_publica() returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare cfg plataforma_config; usadas int; b planos; p planos; d planos;
+declare cfg plataforma_config; usadas int; b planos; d planos;
 begin
   select * into cfg from plataforma_config where id = 1;
   select count(*) into usadas from empresas where lancamento;
   select * into b from planos where id = 'basico';
-  select * into p from planos where id = 'pro';
   select * into d from planos where id = 'diamante';
   return jsonb_build_object(
     'whatsapp', cfg.whatsapp, 'demo_slug', cfg.demo_slug,
     'basico', jsonb_build_object('nome', b.nome, 'preco', b.preco, 'preco_anual', b.preco_anual),
-    'pro', jsonb_build_object('nome', p.nome, 'preco', p.preco, 'preco_anual', p.preco_anual),
-    'diamante', jsonb_build_object('nome', d.nome, 'preco', d.preco, 'preco_anual', d.preco_anual, 'liberado', coalesce(cfg.pro_liberado, false)),
+    'diamante', jsonb_build_object('nome', d.nome, 'preco', d.preco, 'preco_anual', d.preco_anual, 'automacao', coalesce(cfg.pro_liberado, false)),
     'oferta', case when coalesce(cfg.lanc_ativo, false) and cfg.lanc_vagas > usadas then jsonb_build_object(
-      'preco', cfg.lanc_preco, 'preco_diamante', cfg.lanc_preco_diamante, 'meses', cfg.lanc_meses, 'vagas_restantes', cfg.lanc_vagas - usadas, 'vagas', cfg.lanc_vagas) else null end
+      'preco', cfg.lanc_preco, 'meses', cfg.lanc_meses, 'vagas_restantes', cfg.lanc_vagas - usadas, 'vagas', cfg.lanc_vagas) else null end
   );
 end $$;
 

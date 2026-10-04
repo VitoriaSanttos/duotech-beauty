@@ -31,23 +31,21 @@
       if (error || !d) throw error;
       if (d.whatsapp) WA = d.whatsapp;
       if (d.basico) $('#precoBasico').innerHTML = `${precoHtml(d.basico.preco)}<span>/mês</span>`;
-      if (d.pro) $('#precoPro').innerHTML = `${precoHtml(d.pro.preco)}<span>/mês</span>`;
       if (d.diamante) {
         $('#precoDiamante').innerHTML = `${precoHtml(d.diamante.preco)}<span>/mês</span>`;
-        if (d.diamante.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = `Testar ${TESTE_DIAS} dias grátis`; }
+        if (d.diamante.automacao) $('#autoTag').classList.add('d-none');
       }
       const o = d.oferta;
-      if (o && d.pro) {
+      if (o && d.diamante) {
         const vagas = o.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${o.vagas_restantes} vagas`;
         const quando = o.meses ? `nos ${o.meses} primeiros meses` : 'para sempre';
-        $('#seloLanc').innerHTML = `<i class="bi bi-gem"></i> Fundadora: Pro por ${moeda(o.preco)}/mês ${quando} · ${vagas}`;
-        $('#precoPro').innerHTML = `<s>${moeda(d.pro.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
-        $('#ofertaTxt').innerHTML = `<b>Fundadora:</b> ${moeda(o.preco)}/mês ${quando}${o.meses ? `, depois ${moeda(d.pro.preco)}` : ''}. <b>${vagas}.</b>`;
+        $('#seloLanc').innerHTML = `<i class="bi bi-gem"></i> Fundadora: Diamante por ${moeda(o.preco)}/mês ${quando} · ${vagas}`;
+        $('#precoDiamante').innerHTML = `<s>${moeda(d.diamante.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
+        $('#ofertaTxt').innerHTML = `<b>Fundadora:</b> ${moeda(o.preco)}/mês ${quando}${o.meses ? `, depois ${moeda(d.diamante.preco)}` : ''}. <b>${vagas}.</b>`;
         $('#ofertaTxt').classList.remove('d-none');
-        if (o.preco_diamante) $('#ofertaDiam').innerHTML = `<b>Fundadora:</b> ${moeda(o.preco_diamante)}/mês ${quando}`, $('#ofertaDiam').classList.remove('d-none');
         $('#planoSelo').textContent = `Fundadora · ${vagas}`; $('#planoSelo').classList.add('ouro');
         $('#capOferta').textContent = `e o preço de Fundadora`;
-        $('#barraPreco').textContent = `Pro por ${moeda(o.preco)}/mês ${quando}`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;
+        $('#barraPreco').textContent = `Diamante por ${moeda(o.preco)}/mês ${quando}`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;
       } else {
         $('#seloLanc').innerHTML = `<i class="bi bi-stars"></i> Teste ${TESTE_DIAS} dias grátis, sem cartão`;
       }
