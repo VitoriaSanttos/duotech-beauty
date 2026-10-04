@@ -43,12 +43,54 @@
 
   const linkAgendamento = () => `${location.origin}/${empresa.slug}`;
 
+  // ---------- o que cada plano libera ----------
+  // telas inteiras que pedem um recurso do plano (o banco diz quais recursos cada plano tem)
+  const PAG_RECURSO = { financeiro: 'financeiro', relatorios: 'relatorios', estoque: 'estoque', fidelidade: 'fidelidade',
+    vitrine: 'vitrine', vendas: 'vendas', aparencia: 'aparencia' };
+  const VENDE = {
+    financeiro: ['Financeiro', 'Entradas, despesas, contas a pagar e o lucro do mês, tudo calculado sozinho.'],
+    relatorios: ['Relatórios', 'Faturamento, serviços que mais vendem e melhores clientes por dia, semana e mês.'],
+    estoque: ['Estoque', 'Controle de produtos, baixa automática a cada atendimento e alerta de reposição.'],
+    fidelidade: ['Clube fidelidade', 'Pontos a cada atendimento, prêmios e ranking: a cliente volta mais vezes.'],
+    vitrine: ['Vitrine do link', 'Galeria de trabalhos, avaliações das clientes e horário relâmpago com desconto.'],
+    vendas: ['Vendas online', 'Venda vale-presente e clube de assinatura pelo seu link, com pagamento no Pix.'],
+    aparencia: ['Personalizar', 'Sua logo, sua foto e as cores do seu studio no sistema e no link.'],
+    sinal: ['Sinal pelo Pix', 'A cliente paga um sinal para garantir o horário. Acabou a falta sem aviso.'],
+    pacotes: ['Pacotes de sessões', 'Venda sessões adiantadas e garanta o retorno da cliente.'],
+    anamnese: ['Ficha de anamnese', 'Perguntas de saúde, termo de consentimento e assinatura da cliente no celular.'],
+    vales: ['Vale-presente e parabéns', 'Mande parabéns com vale-presente e dê vales para as clientes especiais.'],
+    whatsapp_auto: ['WhatsApp automático', 'Confirmação, lembretes e parabéns saem sozinhos do seu WhatsApp.'],
+  };
+  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : 'Pro';
+  const temRecurso = (k) => !!(plano && plano.recursos && plano.recursos[k]);
+  function travado(k, compacto) {
+    const [titulo, txt] = VENDE[k] || ['Recurso', ''];
+    const pl = PLANO_DO_RECURSO(k);
+    return `<div class="${compacto ? '' : 'card-db '}travado text-center py-4">
+      <div class="travado-ic"><i class="bi bi-gem"></i></div>
+      <div class="fw-600 mt-2" style="color:var(--plum)">${esc(titulo)} · plano ${pl}</div>
+      <p class="muted small mx-auto mb-3" style="max-width:360px">${esc(txt)}</p>
+      <a href="#assinatura" class="btn btn-rose btn-sm"><i class="bi bi-arrow-up-circle me-1"></i>Conhecer o plano ${pl}</a></div>`;
+  }
+  // cadeado nos atalhos para telas que o plano não libera
+  function marcarTravados(raiz = document) {
+    $$('a[href^="#"]', raiz).forEach(a => {
+      const k = PAG_RECURSO[a.getAttribute('href').slice(1)];
+      const fechado = k && !temRecurso(k);
+      a.classList.toggle('travado-link', !!fechado);
+      const ic = a.querySelector('.trava');
+      if (fechado && !ic) a.insertAdjacentHTML('beforeend', '<i class="bi bi-lock-fill trava"></i>');
+      if (!fechado && ic) ic.remove();
+    });
+  }
+
   // contexto para as páginas dos outros arquivos
   const APP = {
     eu,
     get empresa() { return empresa; },
     get plano() { return plano; },
-    temRecurso: (k) => !!(plano && plano.recursos && plano.recursos[k]),
+    temRecurso,
+    travado,
     linkAgendamento: () => linkAgendamento(),
     recarregarEmpresa: () => carregarEmpresa(),
     salvarEmpresa: (campos) => salvarEmpresa(campos),
@@ -106,9 +148,13 @@
       (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp'].includes(nomePag))));
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
+    marcarTravados();
     const box = $('#pagina');
     box.style.animation = 'none'; box.offsetHeight; box.style.animation = '';
+    const req = PAG_RECURSO[nomePag];
+    if (req && !temRecurso(req)) { box.innerHTML = travado(req); window.scrollTo(0, 0); return; }
     try { const r = await p.fn(box, APP); if (typeof r === 'function') limparPagina = r; } catch (e) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
+    marcarTravados(box);
     window.scrollTo(0, 0);
   }
 

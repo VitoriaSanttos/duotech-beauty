@@ -615,6 +615,7 @@
           </div>
           ${a.sinal_pago && sinal > 0 ? `<div class="small mt-2" style="color:var(--ok)"><i class="bi bi-shield-check me-1"></i>Sinal de ${moeda(sinal)} já recebido: cobre agora só <b id="detFalta">${moeda(Math.max(0, valor - sinal))}</b></div>` : ''}
           <div id="detVales" class="mt-2"></div>
+          <div id="detPacote" class="mt-2"></div>
           <div id="detClube" class="mt-2"></div>
           <div class="input-group input-group-sm mt-2" style="max-width:340px">
             <span class="input-group-text"><i class="bi bi-gift"></i></span>
@@ -644,7 +645,7 @@
       </div>`;
 
     const m = bootstrap.Modal.getOrCreateInstance('#mDet');
-    let forma = a.forma_pagamento || 'pix', valeUsado = null, presenteUsado = null, clubeUsado = false;
+    let forma = a.forma_pagamento || 'pix', valeUsado = null, presenteUsado = null, clubeUsado = false, pacoteUsado = null;
     const marcarForma = () => $$('#detFormas button').forEach(x => x.classList.toggle('ativo', x.dataset.f === forma));
     const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t);
       if ($('#detFalta')) $('#detFalta').textContent = moeda(Math.max(0, t - sinal)); };
@@ -679,6 +680,18 @@
       if (acao === 'concluir') {
         $('#detConcluir').classList.remove('d-none'); $('#detAcoes').classList.add('d-none');
         marcarForma();
+        const pac = window.PACOTES ? await PACOTES.paraAtendimento(a) : null;   // pacote de sessões com saldo para este serviço
+        if (pac) {
+          $('#detPacote').innerHTML = `<button type="button" class="vale-card w-100 text-start" id="detPacoteBtn" style="padding:.5rem .7rem">
+            <i class="bi bi-circle"></i><div class="flex-grow-1"><b>📦 Usar sessão do pacote</b><div class="small muted">${esc(pac.descricao)} · restam ${PACOTES.restam(pac)} de ${pac.sessoes_total}</div></div></button>`;
+          $('#detPacoteBtn').onclick = () => {
+            pacoteUsado = pacoteUsado ? null : pac.id;
+            $('#detPacoteBtn i').className = pacoteUsado ? 'bi bi-check-circle-fill' : 'bi bi-circle';
+            if (pacoteUsado && clubeUsado) $('#detClubeBtn').click();
+            forma = pacoteUsado ? 'pacote' : 'pix'; $('#detDesc').value = Number(a.desconto || 0).toFixed(2);
+            marcarForma(); total();
+          };
+        }
         if (a.cliente_id && a.servico_id) {   // clube de assinatura: tem crédito para este serviço?
           const { data: cl } = await sb.rpc('clube_da_cliente', { p_cliente: a.cliente_id });
           const item = cl && cl.em_dia && (cl.saldo || []).find(i => i.servico_id === a.servico_id);
@@ -688,6 +701,7 @@
             $('#detClubeBtn').onclick = () => {
               clubeUsado = !clubeUsado;
               $('#detClubeBtn i').className = clubeUsado ? 'bi bi-check-circle-fill' : 'bi bi-circle';
+              if (clubeUsado && pacoteUsado) $('#detPacoteBtn').click();
               if (clubeUsado) { forma = 'pacote'; $('#detDesc').value = '0.00'; }
               else forma = 'pix';
               marcarForma(); total();
@@ -737,6 +751,7 @@
     });
     $('#detFormas')?.addEventListener('click', (ev) => { const x = ev.target.closest('button'); if (!x) return; forma = x.dataset.f; marcarForma();
       if (clubeUsado) { clubeUsado = false; const ic = $('#detClubeBtn i'); if (ic) ic.className = 'bi bi-circle'; }
+      if (pacoteUsado) { pacoteUsado = null; const ic = $('#detPacoteBtn i'); if (ic) ic.className = 'bi bi-circle'; }
       if (forma === 'cortesia') { $('#detDesc').value = $('#detPreco').value; total(); } });
     ['detPreco', 'detDesc'].forEach(i => $('#' + i).oninput = total);
     $('#detPresOk').onclick = async () => {
@@ -770,6 +785,11 @@
     if (er || (r && r.erro)) {
       return toast(er ? erroPt(er) : r.erro, 'erro');
     }
+  }
+
+  if (pacoteUsado) {
+    try { await PACOTES.usar(pacoteUsado, a.id); }
+    catch (er) { return toast(erroPt(er), 'erro'); }
   }
 
   if (presenteUsado) {

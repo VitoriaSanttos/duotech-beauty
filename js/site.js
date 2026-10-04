@@ -18,7 +18,10 @@
 
   $('#ano').textContent = new Date().getFullYear();
   const q = new URLSearchParams(location.search);
-  const origem = q.get('origem') || q.get('utm_source') || (document.referrer.includes('instagram') ? 'instagram' : '') || null;
+  // indicação de outra profissional (?indica=endereco-do-studio): guarda para o formulário, mesmo se ela voltar depois
+  let indica = (q.get('indica') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 50);
+  try { if (indica) localStorage.setItem('duo_indica', indica); else indica = localStorage.getItem('duo_indica') || ''; } catch (e) {}
+  const origem = indica ? 'indica:' + indica : (q.get('origem') || q.get('utm_source') || (document.referrer.includes('instagram') ? 'instagram' : '') || null);
 
   // ---------- oferta, preços e contato (ao vivo do sistema) ----------
   let WA = C.SUPORTE_WHATSAPP || '';
@@ -28,23 +31,26 @@
       if (error || !d) throw error;
       if (d.whatsapp) WA = d.whatsapp;
       if (d.basico) $('#precoBasico').innerHTML = `${precoHtml(d.basico.preco)}<span>/mês</span>`;
-      if (d.pro) {
-        $('#precoPro').innerHTML = `${precoHtml(d.pro.preco)}<span>/mês</span>`;
-        if (d.pro.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = `Testar ${TESTE_DIAS} dias grátis`; }
+      if (d.pro) $('#precoPro').innerHTML = `${precoHtml(d.pro.preco)}<span>/mês</span>`;
+      if (d.diamante) {
+        $('#precoDiamante').innerHTML = `${precoHtml(d.diamante.preco)}<span>/mês</span>`;
+        if (d.diamante.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = `Testar ${TESTE_DIAS} dias grátis`; }
       }
       const o = d.oferta;
-      if (o) {
+      if (o && d.pro) {
         const vagas = o.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${o.vagas_restantes} vagas`;
-        $('#seloLanc').innerHTML = `<i class="bi bi-rocket-takeoff"></i> Lançamento: ${moeda(o.preco)}/mês por ${o.meses} meses · ${vagas}`;
-        $('#precoBasico').innerHTML = `<s>${moeda(d.basico.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
-        $('#ofertaTxt').innerHTML = `<b>Oferta de lançamento:</b> ${moeda(o.preco)}/mês nos ${o.meses} primeiros meses, depois ${moeda(d.basico.preco)}. <b>${vagas}.</b>`;
+        const quando = o.meses ? `nos ${o.meses} primeiros meses` : 'para sempre';
+        $('#seloLanc').innerHTML = `<i class="bi bi-gem"></i> Fundadora: Pro por ${moeda(o.preco)}/mês ${quando} · ${vagas}`;
+        $('#precoPro').innerHTML = `<s>${moeda(d.pro.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
+        $('#ofertaTxt').innerHTML = `<b>Fundadora:</b> ${moeda(o.preco)}/mês ${quando}${o.meses ? `, depois ${moeda(d.pro.preco)}` : ''}. <b>${vagas}.</b>`;
         $('#ofertaTxt').classList.remove('d-none');
-        $('#planoSelo').textContent = `Lançamento · ${vagas}`; $('#planoSelo').classList.add('ouro');
-        $('#capOferta').textContent = `e o preço de lançamento`;
-        $('#barraPreco').textContent = `${moeda(o.preco)}/mês no lançamento`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;
+        $('#planoSelo').textContent = `Fundadora · ${vagas}`; $('#planoSelo').classList.add('ouro');
+        $('#capOferta').textContent = `e o preço de Fundadora`;
+        $('#barraPreco').textContent = `Pro por ${moeda(o.preco)}/mês ${quando}`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;
       } else {
         $('#seloLanc').innerHTML = `<i class="bi bi-stars"></i> Teste ${TESTE_DIAS} dias grátis, sem cartão`;
       }
+      if (indica) $('#seloLanc').innerHTML = `<i class="bi bi-gift"></i> Uma amiga te indicou 💖 Teste ${TESTE_DIAS} dias grátis`;
       if (d.demo_slug) { const b = $('#btnDemo'); b.href = '/' + encodeURIComponent(d.demo_slug); b.classList.remove('d-none'); }
     } catch (e) { /* sem conexão: a página continua com os textos padrão */ }
     if (WA) {

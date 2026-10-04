@@ -143,6 +143,13 @@ a { color: var(--rose); }
 .plano li { padding: .3rem 0; font-size: .93rem; } .plano li i { color: var(--ok); margin-right: .35rem; }
 .nota-planos { text-align: center; color: var(--muted); font-size: .88rem; margin: 1.5rem 0 0; }
 @media (max-width: 760px) { .planos { grid-template-columns: 1fr; } }
+.planos-3 { grid-template-columns: repeat(3, minmax(0, 340px)); align-items: stretch; }
+.plano-para { color: var(--muted); font-size: .9rem; margin: -.3rem 0 .6rem; }
+.plano ul { flex-grow: 1; }
+.indica-site { max-width: 720px; margin: 1.6rem auto 0; display: flex; gap: .9rem; align-items: center; background: #fff; border: 1.5px dashed var(--gold);
+  border-radius: 20px; padding: .9rem 1.1rem; font-size: .95rem; }
+.indica-site > i { font-size: 1.6rem; color: var(--gold); }
+@media (max-width: 1000px) { .planos-3 { grid-template-columns: minmax(0, 420px); } .planos-3 .destaque { order: -1; } }
 
 .difer { display: flex; gap: 1.6rem; align-items: center; background: #fff; border-radius: 28px; padding: 2rem; box-shadow: var(--sombra); max-width: 900px; }
 .difer-ic { flex-shrink: 0; width: 78px; height: 78px; border-radius: 26px; display: grid; place-items: center; font-size: 2rem; color: #fff; background: linear-gradient(135deg, var(--rose), var(--gold)); }
