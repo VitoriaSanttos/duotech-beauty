@@ -44,6 +44,7 @@
         $('#precoPro').innerHTML = `<s>${moeda(d.pro.preco)}</s>${precoHtml(o.preco)}<span>/mês</span>`;
         $('#ofertaTxt').innerHTML = `<b>Fundadora:</b> ${moeda(o.preco)}/mês ${quando}${o.meses ? `, depois ${moeda(d.pro.preco)}` : ''}. <b>${vagas}.</b>`;
         $('#ofertaTxt').classList.remove('d-none');
+        if (o.preco_diamante) $('#ofertaDiam').innerHTML = `<b>Fundadora:</b> ${moeda(o.preco_diamante)}/mês ${quando}`, $('#ofertaDiam').classList.remove('d-none');
         $('#planoSelo').textContent = `Fundadora · ${vagas}`; $('#planoSelo').classList.add('ouro');
         $('#capOferta').textContent = `e o preço de Fundadora`;
         $('#barraPreco').textContent = `Pro por ${moeda(o.preco)}/mês ${quando}`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;

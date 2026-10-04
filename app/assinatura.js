@@ -47,15 +47,15 @@
         <div class="d-flex flex-wrap gap-3 align-items-center">
           <span class="oferta-ic"><i class="bi bi-rocket-takeoff"></i></span>
           <div class="flex-grow-1">
-            <div class="fw-600" style="color:var(--plum)">Seja Fundadora: plano Pro por <span class="oferta-preco">${moeda(ma.lanc_preco)}/mês</span> ${paraSempre ? '<b>para sempre</b>' : `nos ${ma.lanc_meses} primeiros meses`}</div>
+            <div class="fw-600" style="color:var(--plum)">Seja Fundadora: plano Pro por <span class="oferta-preco">${moeda(ma.lanc_preco)}/mês</span> ${paraSempre ? '<b>para sempre</b>' : `nos ${ma.lanc_meses} primeiros meses`}${ma.lanc_preco_diamante ? ` (Diamante por ${moeda(ma.lanc_preco_diamante)})` : ''}</div>
             <div class="muted small">Preço travado enquanto você for assinante · <b>${ma.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${ma.vagas_restantes} vagas`}</b></div>
           </div>
           <button class="btn btn-gold" id="btnLanc"><i class="bi bi-lightning-charge me-1"></i>Garantir minha vaga</button>
         </div>
       </div>`;
     else if (ma.lancamento) oferta = `
-      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: ${moeda(ma.valor)}/mês
-        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}.</div></div>`;
+      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: Pro por ${moeda(ma.lanc_preco)}/mês${ma.lanc_preco_diamante ? ` e Diamante por ${moeda(ma.lanc_preco_diamante)}/mês` : ''}
+        ${ma.restantes ? `por mais ${plural(ma.restantes)}` : '<b>para sempre</b>'}. Hoje você paga ${moeda(ma.valor)}/mês.</div></div>`;
     if (ma.diamante_em_breve) oferta += `
       <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático está chegando:
         até ele entrar no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;
@@ -86,8 +86,10 @@
       </div>
       <div class="row g-3 mb-3">${planos.map(p => {
         const atual = p.id === e.plano_id;
-        const comOferta = lanc && p.id === 'pro';
-        const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(ma.valor) : Number(p.preco);
+        // Fundadora: preço especial no Pro e no Diamante
+        const fundadora = ciclo === 'mensal' && (ma.na_oferta || ma.lancamento) && { pro: ma.lanc_preco, diamante: ma.lanc_preco_diamante }[p.id];
+        const comOferta = !!fundadora;
+        const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco);
         const riscado = comOferta ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
         return `<div class="col-lg-4"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
           <div class="d-flex justify-content-between align-items-start">

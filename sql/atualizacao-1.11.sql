@@ -39,8 +39,9 @@ alter table empresas alter column plano_id set default 'pro';
 -- "pro_liberado" agora quer dizer: o Diamante (WhatsApp automático) já está no ar
 comment on column plataforma_config.pro_liberado is 'Diamante liberado: o WhatsApp automático está funcionando';
 
--- Fundadora: Pro por R$ 39,90 para sempre, 10 vagas (lanc_meses = 0 → para sempre)
-update plataforma_config set lanc_ativo = true, lanc_preco = 39.90, lanc_meses = 0, lanc_vagas = 10 where id = 1;
+-- Fundadora: Pro por R$ 39,90 e Diamante por R$ 69,90 para sempre, 10 vagas (lanc_meses = 0 → para sempre)
+alter table plataforma_config add column if not exists lanc_preco_diamante numeric default 69.90;
+update plataforma_config set lanc_ativo = true, lanc_preco = 39.90, lanc_preco_diamante = 69.90, lanc_meses = 0, lanc_vagas = 10 where id = 1;
 
 -- ---------------------------------------------------------------------
 --  2. PREÇO DO MÊS
@@ -49,22 +50,23 @@ update plataforma_config set lanc_ativo = true, lanc_preco = 39.90, lanc_meses =
 -- ---------------------------------------------------------------------
 create or replace function _preco_mensal(e empresas) returns jsonb
 language plpgsql stable security definer set search_path = public as $$
-declare cfg plataforma_config; p planos; efetivo text := e.plano_id; pagos int := 0; pr planos;
+declare cfg plataforma_config; p planos; efetivo text := e.plano_id; pagos int := 0; pr planos; v numeric;
 begin
   select * into cfg from plataforma_config where id = 1;
   if e.plano_id = 'diamante' and not coalesce(cfg.pro_liberado, false) then efetivo := 'pro'; end if;
   select * into p from planos where id = efetivo;
   select * into pr from planos where id = e.plano_id;
-  if e.lancamento and efetivo = 'pro' then
+  if e.lancamento and efetivo in ('pro', 'diamante') then
     select count(*) into pagos from faturas where empresa_id = e.id and lancamento and status = 'paga';
     if coalesce(cfg.lanc_meses, 0) = 0 or pagos < cfg.lanc_meses then
-      return jsonb_build_object('valor', cfg.lanc_preco, 'lancamento', true,
+      v := case when efetivo = 'diamante' then coalesce(cfg.lanc_preco_diamante, p.preco) else cfg.lanc_preco end;
+      return jsonb_build_object('valor', v, 'lancamento', true,
         'restantes', case when coalesce(cfg.lanc_meses, 0) = 0 then null else cfg.lanc_meses - pagos end,
-        'para_sempre', coalesce(cfg.lanc_meses, 0) = 0, 'normal', p.preco, 'cheio', pr.preco,
+        'para_sempre', coalesce(cfg.lanc_meses, 0) = 0, 'normal', p.preco, 'cheio', pr.preco, 'efetivo', efetivo,
         'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
     end if;
   end if;
-  return jsonb_build_object('valor', p.preco, 'lancamento', false, 'restantes', 0, 'normal', p.preco, 'cheio', pr.preco,
+  return jsonb_build_object('valor', p.preco, 'lancamento', false, 'restantes', 0, 'normal', p.preco, 'cheio', pr.preco, 'efetivo', efetivo,
     'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
 end $$;
 
@@ -113,7 +115,7 @@ begin
   select count(*) into usadas from empresas where lancamento;
   ja_pagou := exists (select 1 from faturas where empresa_id = eid and status = 'paga');
   return _preco_mensal(e) || jsonb_build_object(
-    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_meses', cfg.lanc_meses,
+    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_preco_diamante', cfg.lanc_preco_diamante, 'lanc_meses', cfg.lanc_meses,
     'vagas_restantes', greatest(cfg.lanc_vagas - usadas, 0), 'na_oferta', e.lancamento,
     'diamante_liberado', coalesce(cfg.pro_liberado, false),
     'pode_entrar', cfg.lanc_ativo and not e.lancamento and not ja_pagou and usadas < cfg.lanc_vagas);
@@ -134,7 +136,7 @@ begin
     'pro', jsonb_build_object('nome', p.nome, 'preco', p.preco, 'preco_anual', p.preco_anual),
     'diamante', jsonb_build_object('nome', d.nome, 'preco', d.preco, 'preco_anual', d.preco_anual, 'liberado', coalesce(cfg.pro_liberado, false)),
     'oferta', case when coalesce(cfg.lanc_ativo, false) and cfg.lanc_vagas > usadas then jsonb_build_object(
-      'preco', cfg.lanc_preco, 'meses', cfg.lanc_meses, 'vagas_restantes', cfg.lanc_vagas - usadas, 'vagas', cfg.lanc_vagas) else null end
+      'preco', cfg.lanc_preco, 'preco_diamante', cfg.lanc_preco_diamante, 'meses', cfg.lanc_meses, 'vagas_restantes', cfg.lanc_vagas - usadas, 'vagas', cfg.lanc_vagas) else null end
   );
 end $$;
 
