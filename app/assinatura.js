@@ -11,8 +11,9 @@
   // o que aparece em cada cartão de plano
   const ITENS = {
     basico: ['Agenda e link de agendamento 24h', 'Clientes com histórico', 'Lembrete no WhatsApp com 1 toque', 'Aviso no celular a cada agendamento'],
-    diamante: ['<b>Tudo do Essencial</b>', '<b>Sinal pelo Pix</b>: fim das faltas', 'Financeiro, relatórios e estoque', 'Fidelidade, vale-presente e aniversário',
+    pro: ['<b>Tudo do Essencial</b>', '<b>Sinal pelo Pix</b>: fim das faltas', 'Financeiro, relatórios e estoque', 'Fidelidade, vale-presente e aniversário',
       'Pacotes de sessões e clube de assinatura', 'Ficha de anamnese com assinatura', 'Galeria, avaliações e relâmpago', 'Sua logo e suas cores'],
+    diamante: ['<b>Tudo do Pro</b>'],
   };
   const AUTOMACAO = ['<b>WhatsApp automático</b>: confirmação, lembretes e parabéns saem sozinhos', '<b>Assistente IA</b> respondendo suas clientes 24h'];
   const NOME_SIT = { teste: 'Teste grátis', ativa: 'Ativa', atrasada: 'Atrasada', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
@@ -30,7 +31,7 @@
     ]);
     const indicacoes = rIndica.data || [];
     const planos = rp.data || [], cfg = rc.data || {}, faturas = rf.data || [];
-    const emBreve = () => false;
+    const emBreve = (p) => p.id === 'diamante' && !cfg.pro_liberado && p.id !== e.plano_id;   // Diamante ainda não lançado
     const itens = (p) => p.id === 'diamante' ? [...ITENS.diamante, ...AUTOMACAO.map(t => cfg.pro_liberado ? t : `${t} <span class="selo teste">em breve</span>`)] : (ITENS[p.id] || []);
     const plano = planos.find(p => p.id === e.plano_id) || planos[0];
     // plano que vai ser cobrado (mudança para um plano mais caro só vale depois do pagamento confirmado)
@@ -48,15 +49,18 @@
         <div class="d-flex flex-wrap gap-3 align-items-center">
           <span class="oferta-ic"><i class="bi bi-rocket-takeoff"></i></span>
           <div class="flex-grow-1">
-            <div class="fw-600" style="color:var(--plum)">Seja Fundadora: Diamante por <span class="oferta-preco">${moeda(ma.lanc_preco)}/mês</span> ${paraSempre ? '<b>para sempre</b>' : `nos ${ma.lanc_meses} primeiros meses`}</div>
+            <div class="fw-600" style="color:var(--plum)">Seja Fundadora: Pro por <span class="oferta-preco">${moeda(ma.lanc_preco)}/mês</span> ${paraSempre ? '<b>travado para sempre</b>' : `nos ${ma.lanc_meses} primeiros meses`}${ma.lanc_preco_diamante ? ` + Diamante por ${moeda(ma.lanc_preco_diamante)} quando lançar` : ''}</div>
             <div class="muted small">Preço travado enquanto você for assinante · <b>${ma.vagas_restantes === 1 ? 'resta 1 vaga' : `restam ${ma.vagas_restantes} vagas`}</b></div>
           </div>
           <button class="btn btn-gold" id="btnLanc"><i class="bi bi-lightning-charge me-1"></i>Garantir minha vaga</button>
         </div>
       </div>`;
     else if (ma.lancamento) oferta = `
-      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: Diamante por ${moeda(ma.lanc_preco)}/mês
-        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}${ma.automacao_liberada ? '' : ', com o WhatsApp automático e a IA incluídos quando lançarem'}.</div></div>`;
+      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: Pro por ${moeda(ma.lanc_preco)}/mês${ma.lanc_preco_diamante ? ` e Diamante por ${moeda(ma.lanc_preco_diamante)}/mês` : ''}
+        ${ma.restantes ? `por mais ${plural(ma.restantes)}` : '<b>para sempre</b>'}. Hoje você paga ${moeda(ma.valor)}/mês.</div></div>`;
+    if (ma.diamante_em_breve) oferta += `
+      <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático e a IA estão chegando:
+        até eles entrarem no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;
 
     let linhaData = '';
     if (e.situacao === 'teste') linhaData = `Teste grátis até <b>${dataBR(e.teste_ate)}</b>${s.dias >= 0 ? ` · faltam ${s.dias} dia(s)` : ''}`;
@@ -84,12 +88,13 @@
       </div>
       <div class="row g-3 mb-3">${planos.map(p => {
         const atual = p.id === e.plano_id;
-        // Fundadora: preço especial no Diamante
-        const fundadora = ciclo === 'mensal' && (ma.na_oferta || ma.lancamento) && p.id === 'diamante' && ma.lanc_preco;
+        // Fundadora: preço especial no Pro e no Diamante (quando houver desconto de verdade)
+        const pf = { pro: ma.lanc_preco, diamante: ma.lanc_preco_diamante }[p.id];
+        const fundadora = ciclo === 'mensal' && (ma.na_oferta || ma.lancamento) && pf && Number(pf) < Number(p.preco) && pf;
         const comOferta = !!fundadora;
         const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco);
         const riscado = comOferta ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
-        return `<div class="col-md-6"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
+        return `<div class="col-lg-4"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
           <div class="d-flex justify-content-between align-items-start">
             <div><span class="selo ${p.id} mb-2">${{ pro: '<i class="bi bi-stars"></i> ', diamante: '<i class="bi bi-gem"></i> ' }[p.id] || ''}${esc(p.nome)}</span>
               <div class="h3 mb-0 mt-2" style="color:var(--plum)">${riscado}${moeda(v)}<span class="muted fs-6 fw-normal">/${ciclo === 'anual' ? 'ano' : 'mês'}</span></div>
@@ -131,8 +136,8 @@
 
     $$('#ciclo button').forEach(b => b.classList.toggle('ativo', b.dataset.c === ciclo));
     if ($('#btnLanc')) $('#btnLanc').onclick = async () => {
-      if (!confirm(paraSempre ? `Garantir o Diamante por ${moeda(ma.lanc_preco)}/mês para sempre, como Fundadora?`
-        : `Garantir o Diamante por ${moeda(ma.lanc_preco)}/mês nos ${ma.lanc_meses} primeiros meses (depois ${moeda(ma.normal)})?`)) return;
+      if (!confirm(paraSempre ? `Garantir o Pro por ${moeda(ma.lanc_preco)}/mês travado para sempre (e o Diamante por ${moeda(ma.lanc_preco_diamante || 0)} quando lançar), como Fundadora?`
+        : `Garantir o Pro por ${moeda(ma.lanc_preco)}/mês nos ${ma.lanc_meses} primeiros meses (depois ${moeda(ma.normal)})?`)) return;
       const b = $('#btnLanc'); carregando(b, true, 'Garantindo...');
       const { error } = await sb.rpc('entrar_lancamento');
       if (error) { carregando(b, false); toast(erroPt(error), 'erro'); return APP.recarregarPagina(); }

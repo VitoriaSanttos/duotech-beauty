@@ -61,7 +61,7 @@
     vales: ['Vale-presente e parabéns', 'Mande parabéns com vale-presente e dê vales para as clientes especiais.'],
     whatsapp_auto: ['WhatsApp automático', 'Confirmação, lembretes e parabéns saem sozinhos do seu WhatsApp.'],
   };
-  const PLANO_DO_RECURSO = () => 'Diamante';
+  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : 'Pro';
   const temRecurso = (k) => !!(plano && plano.recursos && plano.recursos[k]);
   function travado(k, compacto) {
     const [titulo, txt] = VENDE[k] || ['Recurso', ''];
