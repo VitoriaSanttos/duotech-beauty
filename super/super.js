@@ -145,7 +145,7 @@
   function abrirNovo(pre) {
     $('#formNovo').reset();
     $('#nSenha').value = gerarSenha();
-    $('#nDias').value = 7;
+    $('#nDias').value = 30;
     slugManual = false;
     leadDoNovo = pre ? pre.id : null;
     $('#nPlano').value = 'pro';
@@ -174,7 +174,7 @@
       whatsapp: D.soNumeros($('#nWhats').value),
       cidade: $('#nCidade').value.trim(),
       plano_id: $('#nPlano').value,
-      dias_teste: Number($('#nDias').value || 7),
+      dias_teste: Number($('#nDias').value || 30),
       areas: $$('input[name=area]:checked').map(i => i.value),
       email: $('#nEmail').value.trim().toLowerCase(),
       senha: $('#nSenha').value,
@@ -352,7 +352,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     const lista = filtroLead === 'abertas' ? abertas : l.filter(x => x.status === filtroLead);
     const conv = l.length ? Math.round(cont('assinou') / l.length * 100) : 0;
     const site = location.origin + '/';
-    const msg = (x) => `Oi, ${x.nome.split(' ')[0]}! Aqui é da DuoTech 💖 Vi que você se cadastrou para testar o DuoTech Beauty${x.area ? ` (${(AREA[x.area] || x.area).toLowerCase()})` : ''}. Posso te mostrar em 10 minutinhos como funciona e já deixar seu studio pronto para o teste de 7 dias?`;
+    const msg = (x) => `Oi, ${x.nome.split(' ')[0]}! Aqui é da DuoTech 💖 Vi que você se cadastrou para testar o DuoTech Beauty${x.area ? ` (${(AREA[x.area] || x.area).toLowerCase()})` : ''}. Posso te mostrar em 10 minutinhos como funciona e já deixar seu studio pronto para o teste de 30 dias grátis?`;
     box.innerHTML = `
       <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-person-heart"></i></div><div class="valor">${l.length}</div><div class="rotulo">Cadastros na página</div></div></div>
