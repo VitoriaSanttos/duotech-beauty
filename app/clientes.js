@@ -151,6 +151,9 @@
     const { data: f, error } = await sb.rpc('cliente_ficha', { p_cliente: id });
     if (error) return toast(erroPt(error), 'erro');
     const c = f.cliente;
+    const [pacotes, fichas] = await Promise.all([
+      window.PACOTES ? PACOTES.daCliente(id).catch(() => []) : [],
+      window.ANAMNESE ? ANAMNESE.daCliente(id).catch(() => []) : []]);
     const idade = D.idade(c.nascimento);
     const ticket = f.visitas ? f.gasto / f.visitas : 0;
     garantirModal('mFicha', `
@@ -185,7 +188,9 @@
           ${c.observacoes ? `<div class="aviso-linha" style="background:var(--nude)"><i class="bi bi-chat-heart me-1"></i>${esc(c.observacoes)}</div>` : ''}
           <div class="abas mt-2" id="fAbas">
             <button data-a="historico">Histórico</button><button data-a="pontos">Pontos</button>
-            <button data-a="vales">Vales (${f.vales.filter(v => v.status === 'ativo').length})</button><button data-a="dados">Dados</button>
+            <button data-a="vales">Vales (${f.vales.filter(v => v.status === 'ativo').length})</button>
+            <button data-a="pacotes">Pacotes${pacotes.filter(PACOTES.emUso).length ? ` (${pacotes.filter(PACOTES.emUso).length})` : ''}</button>
+            <button data-a="anamnese">Anamnese${fichas.length ? '' : ' <i class="bi bi-exclamation-circle" style="color:#B7791F"></i>'}</button><button data-a="dados">Dados</button>
           </div>
           <div id="fConteudo"></div>
         </div>
@@ -217,6 +222,12 @@
               <button class="btn btn-rose btn-sm" data-usar="${v.id}">Usar</button>
               ${c.whatsapp ? `<a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="${linkWa(c.whatsapp, `Oi, ${pn(c.nome)}! 💖` + D.textoVale(v))}"><i class="bi bi-whatsapp"></i></a>` : ''}</div>` : ''}
           </div>`; }).join('') || '<div class="vazio py-2"><i class="bi bi-gift"></i>Nenhum vale ainda.</div>'}</div>`,
+      pacotes: () => `
+        <div class="d-flex justify-content-end mb-2"><button class="btn btn-rose btn-sm" id="fVenderPacote"><i class="bi bi-plus-lg me-1"></i>Vender pacote</button></div>
+        ${PACOTES.cartoes(pacotes)}`,
+      anamnese: () => `
+        <div class="d-flex justify-content-end mb-2"><button class="btn btn-rose btn-sm" id="fNovaAnam"><i class="bi bi-pen me-1"></i>Nova ficha</button></div>
+        ${ANAMNESE.lista(fichas)}`,
       dados: () => `
         <div class="lista">
           <div class="item"><div class="corpo"><div class="s">E-mail</div><div class="t">${esc(c.email || '—')}</div></div></div>
@@ -239,6 +250,10 @@
 
     function ligarAba() {
       const r = $('#fResgatar'); if (r) r.onclick = () => resgatar(c, f.pontos);
+      const vp = $('#fVenderPacote'); if (vp) vp.onclick = () => PACOTES.vender(APP, c, () => abrirFicha(c.id));
+      if (fichaAba === 'pacotes') PACOTES.ligarCartoes($('#fConteudo'), () => abrirFicha(c.id));
+      const na = $('#fNovaAnam'); if (na) na.onclick = () => ANAMNESE.nova(APP, c, () => abrirFicha(c.id));
+      if (fichaAba === 'anamnese') ANAMNESE.ligarLista($('#fConteudo'), APP, c);
       const aj = $('#fAjustar'); if (aj) aj.onclick = async () => {
         const v = prompt('Quantos pontos somar? (use negativo para tirar, ex.: -50)'); if (!v) return;
         const n = parseInt(v, 10); if (!n) return toast('Digite um número.', 'erro');
