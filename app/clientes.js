@@ -9,7 +9,7 @@
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.clientes = { titulo: 'Clientes', fn: pagina };
 
-  let APP, lista = [], filtro = 'todas', ordem = 'nome', busca = '';
+  let APP, lista = [], filtro = 'todas', ordem = 'nome', busca = '', voltar = [];
   const STATUS = { agendado: 'Agendado', confirmado: 'Confirmado', em_atendimento: 'Atendendo', concluido: 'Concluído', cancelado: 'Cancelado', faltou: 'Faltou' };
   const diasDesde = (iso) => iso ? Math.floor((Date.now() - new Date(iso)) / 86400000) : null;
   const pn = (n) => (n || '').split(' ')[0];
@@ -21,6 +21,9 @@
     if (error) throw error;
     lista = data || [];
     const q = new URLSearchParams(location.hash.split('?')[1] || '');
+    // passaram do tempo de voltar (retorno do serviço) e não marcaram de novo  (1.13)
+    voltar = APP.temRecurso('retorno') ? ((await sb.rpc('clientes_sumidas', { p_empresa: APP.empresa.id })).data || []) : [];
+    if (q.get('f')) filtro = q.get('f');
 
     const mes = lista.filter(c => D.aniversarioMes(c.nascimento)).length;
     const sumidas = lista.filter(c => c.visitas > 0 && diasDesde(c.ultima) > 60 && !c.proxima).length;
@@ -46,6 +49,7 @@
       </div>
       <div class="filtros mb-3" id="cliFiltros">
         <button data-f="todas">Todas</button>
+        <button data-f="voltar"><i class="bi bi-arrow-repeat me-1"></i>Hora de voltar${voltar.filter(v => !chamadaRecente(v)).length ? ` <span class="badge rounded-pill text-bg-danger">${voltar.filter(v => !chamadaRecente(v)).length}</span>` : ''}</button>
         <button data-f="aniversario"><i class="bi bi-cake2 me-1"></i>Aniversário no mês</button>
         <button data-f="fieis"><i class="bi bi-heart me-1"></i>Mais fiéis</button>
         <button data-f="vales"><i class="bi bi-gift me-1"></i>Com vale</button>
@@ -62,8 +66,42 @@
     if (q.get('id')) abrirFicha(q.get('id'));
   }
 
+  const chamadaRecente = (v) => v.avisada_em && diasDesde(v.avisada_em) < 15;
+
+  // ---------- Hora de voltar: lista com WhatsApp pronto ----------
+  function desenharVoltar(box) {
+    if (!APP.temRecurso('retorno')) { box.innerHTML = `<div class="col-12">${APP.travado('retorno')}</div>`; return; }
+    if (!voltar.length) {
+      box.innerHTML = `<div class="col-12"><div class="card-db vazio"><i class="bi bi-emoji-smile"></i>Ninguém atrasada! 🎉
+        <div class="small mt-2">Aqui aparece quem passou do tempo de voltar. Ajuste o "volta em X dias" de cada serviço em Serviços.</div></div></div>`;
+      return;
+    }
+    box.innerHTML = `<div class="col-12"><p class="muted small mb-2">Clientes que passaram do tempo de voltar e não marcaram de novo. Um toque no WhatsApp e a mensagem já vai pronta 💖</p></div>` +
+      voltar.map((v, i) => {
+        const rec = chamadaRecente(v);
+        return `<div class="col-md-6 col-xxl-4"><div class="cli-card voltar-card ${rec ? 'chamada' : ''}">
+          <div class="cli-av" role="button" data-cli="${v.cliente_id}">${esc((v.nome || '?')[0].toUpperCase())}</div>
+          <div class="cli-info" role="button" data-cli="${v.cliente_id}"><div class="t">${esc(v.nome)}</div>
+            <div class="s"><span>${esc(v.servico)} · há ${diasDesde(v.ultima)} dias</span>
+              ${rec ? `<span style="color:var(--ok)"><i class="bi bi-check2"></i> chamada há ${diasDesde(v.avisada_em)}d</span>` : `<span style="color:#B7791F">${v.atraso} dia(s) de atraso</span>`}</div></div>
+          ${v.whatsapp ? `<button class="btn btn-wa btn-icon" title="Chamar no WhatsApp" data-voltar="${i}"><i class="bi bi-whatsapp"></i></button>` : ''}
+        </div></div>`;
+      }).join('');
+    $$('[data-cli]', box).forEach(b => b.onclick = () => abrirFicha(b.dataset.cli));
+    $$('[data-voltar]', box).forEach(b => b.onclick = async () => {
+      const v = voltar[b.dataset.voltar];
+      const txt = `Oi, ${pn(v.nome)}! Tudo bem? 💖 Já faz ${diasDesde(v.ultima)} dias do seu ${v.servico}, tá na hora de renovar! ` +
+        `Quer que eu separe um horário pra você? Se preferir, escolhe direto pelo link: ${location.origin}/${APP.empresa.slug}`;
+      window.open(linkWa(v.whatsapp, txt), '_blank');
+      v.avisada_em = new Date().toISOString();
+      await sb.from('clientes').update({ retorno_avisado_em: v.avisada_em }).eq('id', v.cliente_id);
+      desenharVoltar(box);
+    });
+  }
+
   function desenhar() {
     $$('#cliFiltros button').forEach(b => b.classList.toggle('ativo', b.dataset.f === filtro));
+    if (filtro === 'voltar') return desenharVoltar($('#cliLista'));
     const t = busca.trim().toLowerCase(), num = D.soNumeros(busca);
     let l = lista.filter(c => !t || (c.nome || '').toLowerCase().includes(t) || (num.length >= 3 && (c.whatsapp || '').includes(num)));
     if (filtro === 'aniversario') l = l.filter(c => D.aniversarioMes(c.nascimento)).sort((a, b) => a.nascimento.slice(8) - b.nascimento.slice(8));

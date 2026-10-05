@@ -45,6 +45,7 @@
           <button data-v="listWeek">Lista</button>
         </div>
         <div class="resumo-agenda" id="resumoAg"></div>
+        ${APP.temRecurso('espera') ? '<button class="btn btn-soft btn-sm" id="btnEspera"><i class="bi bi-hourglass-split me-1"></i>Lista de espera <span class="badge rounded-pill text-bg-light d-none" id="qtdEspera"></span></button>' : ''}
       </div>
       ${servicos.length ? '' : `<div class="faixa"><i class="bi bi-info-circle ic"></i><div class="txt">Cadastre seus serviços para agendar mais rápido.</div><a href="#servicos" class="btn btn-gold btn-sm">Cadastrar</a></div>`}
       <div class="card-db p-2 p-md-3"><div id="calendario"></div></div>
@@ -63,6 +64,11 @@
     $('#fabNovo').onclick = () => abrirNovo({ inicio: proximoHorario() });
 
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
+    if ($('#btnEspera')) {
+      $('#btnEspera').onclick = () => ESPERA.abrir(APP);
+      ESPERA.contar(APP).then(n => { const b = $('#qtdEspera'); if (b && n) { b.textContent = n; b.classList.remove('d-none'); } }).catch(() => {});
+      if (q.get('espera')) { history.replaceState(null, '', '#agenda'); ESPERA.abrir(APP, q.get('espera')); }
+    }
     if (q.get('novo')) {
       history.replaceState(null, '', '#agenda');
       let cli = null; try { cli = JSON.parse(sessionStorage.getItem('duo_agendar_cliente') || 'null'); sessionStorage.removeItem('duo_agendar_cliente'); } catch (e) {}
@@ -747,6 +753,12 @@
       await mudar(a.id, novo, m);
       if (acao === 'cancelado' && cli.whatsapp && confirm('Quer avisar a cliente no WhatsApp?')) {
         window.open(linkWa(cli.whatsapp, `Oi, ${pn(cli.nome)}! Precisei cancelar seu horário de *${a.servico_nome}* ${quando(ini)}. Me chama aqui para remarcarmos? 💖`), '_blank');
+      }
+      // abriu vaga: tem alguém na lista de espera desse dia?
+      if (['cancelado', 'faltou'].includes(acao) && APP.temRecurso('espera') && new Date(a.inicio) > new Date()) {
+        const dia = D.isoLocal(new Date(a.inicio));
+        const n = await ESPERA.contar(APP, dia).catch(() => 0);
+        if (n && confirm(`Abriu uma vaga! ${n} cliente(s) na lista de espera desse dia. Ver agora?`)) ESPERA.abrir(APP, dia);
       }
     });
     $('#detFormas')?.addEventListener('click', (ev) => { const x = ev.target.closest('button'); if (!x) return; forma = x.dataset.f; marcarForma();

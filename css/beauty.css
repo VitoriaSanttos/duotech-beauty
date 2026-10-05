@@ -663,6 +663,29 @@ a { color: var(--rose); }
 .pacote-barra { height: 8px; border-radius: 99px; background: var(--nude-2); overflow: hidden; margin-top: .55rem; }
 .pacote-barra span { display: block; height: 100%; background: var(--rose); border-radius: 99px; }
 
+/* assistente IA (1.13) */
+.ia-ic { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; font-size: 1.4rem; color: #fff; background: linear-gradient(135deg, var(--rose), var(--gold)); flex: none; }
+.ia-texto { white-space: pre-wrap; line-height: 1.55; }
+
+/* cupons (1.13) */
+.cupom-card { display: flex; align-items: center; gap: .75rem; border: 1.5px dashed var(--rose); border-radius: 16px; padding: .65rem .8rem; background: #fff; height: 100%; }
+.cupom-card.off { opacity: .55; border-color: var(--line); }
+.cupom-cod { font-weight: 700; letter-spacing: .04em; color: var(--rose); background: color-mix(in srgb, var(--rose) 10%, white); border-radius: 10px; padding: .35rem .55rem; font-size: .85rem; max-width: 45%; overflow-wrap: anywhere; }
+
+/* meta do mês (1.13) */
+.meta-ic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: color-mix(in srgb, var(--gold) 16%, white); color: var(--gold); font-size: 1.25rem; flex: none; }
+.meta-barra { height: 10px; border-radius: 99px; background: var(--nude-2); overflow: hidden; }
+.meta-barra span { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--rose), var(--gold)); }
+.meta-dica { display: block; margin-top: .6rem; padding-top: .6rem; border-top: 1px solid var(--line); font-size: .85rem; text-decoration: none; color: var(--rose); }
+
+/* hora de voltar (1.13) */
+.voltar-card { cursor: default; }
+.voltar-card.chamada { opacity: .6; }
+
+/* lista de espera (1.13) */
+.espera-item { display: flex; align-items: center; gap: .5rem; border: 1.5px solid var(--line); border-radius: 16px; padding: .55rem .7rem; background: #fff; }
+.espera-pos { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: var(--nude-2); color: var(--rose); font-weight: 700; font-size: .85rem; flex: none; }
+
 /* calculadora de pacotes (1.12) */
 .calc-linha { display: flex; align-items: center; gap: .8rem; border: 1.5px solid var(--line); border-radius: 16px; padding: .6rem .8rem; background: #fff; }
 .calc-linha.indicado { border-color: var(--rose); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 14%, transparent); }

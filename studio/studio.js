@@ -12,7 +12,7 @@
   const CHAVE = 'duo_cli_' + slug;
   let S = null;                      // dados do studio
   let conta = lerConta();            // { token, nome, whatsapp }
-  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null, relampago: null };
+  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null, relampago: null, cupom: null };
 
   function lerConta() { try { return JSON.parse(localStorage.getItem(CHAVE) || 'null'); } catch (e) { return null; } }
   function salvarConta(c) { conta = c; try { c ? localStorage.setItem(CHAVE, JSON.stringify(c)) : localStorage.removeItem(CHAVE); } catch (e) {} atualizarChip(); }
@@ -214,12 +214,14 @@
       <h2 class="titulo-etapa">Escolha o dia</h2>
       <div class="dias" id="dias"><div class="esqueleto" style="height:78px;width:100%"></div></div>
       <h2 class="titulo-etapa mt-3" id="tituloHoras">Horários livres</h2>
-      <div id="horas"></div>`;
+      <div id="horas"></div>
+      <div id="espera"></div>`;
     const t = $('#trocarServ'); if (t) t.onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
     if (!E.diasCarregados.length) await carregarDias(S.hoje);
     desenharDias();
     if (!E.dia) { const livre = E.diasCarregados.find(d => d.livres > 0); E.dia = livre ? livre.dia : null; }
     desenharDias();
+    desenharEspera();
     if (E.dia) carregarHoras(); else $('#horas').innerHTML = `<div class="card-db vazio"><i class="bi bi-calendar-x"></i>Sem horários livres nos próximos dias.
       ${S.whatsapp ? `<div class="mt-3"><a class="btn btn-wa" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, `Oi! Queria um horário para ${s.nome}. Tem algum encaixe? 💖`)}"><i class="bi bi-whatsapp me-1"></i>Pedir encaixe</a></div>` : ''}</div>`;
   }
@@ -267,32 +269,107 @@
     $$('[data-h]', box).forEach(b => b.onclick = () => { E.horario = b.dataset.h; location.hash = '#confirmar'; });
   }
 
+  // ---------- lista de espera (dia lotado / nenhum horário bom) ----------
+  const PERIODOS = [['qualquer', 'Qualquer hora'], ['manha', 'Manhã'], ['tarde', 'Tarde'], ['noite', 'Noite']];
+  function desenharEspera(aberta) {
+    const box = $('#espera'); if (!box) return;
+    if (!S.espera || E.remarcar) { box.innerHTML = ''; return; }
+    if (!aberta) {
+      box.innerHTML = `<div class="espera-chamada"><i class="bi bi-hourglass-split"></i><div class="flex-grow-1"><b>Não achou um horário bom?</b>
+        <div class="muted small">Entre na lista de espera: se alguém desmarcar, o studio te chama.</div></div>
+        <button class="btn btn-soft btn-sm" id="abrirEspera">Quero entrar</button></div>`;
+      $('#abrirEspera').onclick = () => desenharEspera(true);
+      return;
+    }
+    const fim = somaDias(S.hoje, 90);
+    box.innerHTML = `<div class="card-db" id="caixaEspera">
+      <h3 class="h6 mb-3" style="color:var(--plum)"><i class="bi bi-hourglass-split me-1"></i>Lista de espera · ${esc(E.servico.nome)}</h3>
+      <label class="form-label">Qual dia você quer?</label>
+      <input class="form-control mb-3" type="date" id="espDia" min="${S.hoje}" max="${fim}" value="${E.dia || S.hoje}">
+      <label class="form-label">Melhor período</label>
+      <div class="filtros flex-wrap mb-3" id="espPer">${PERIODOS.map(([k, n], i) => `<button type="button" data-p="${k}" class="${i ? '' : 'ativo'}">${n}</button>`).join('')}</div>
+      <div id="espConta"></div>
+    </div>`;
+    let per = 'qualquer';
+    $('#espPer').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; per = b.dataset.p; $$('#espPer button').forEach(x => x.classList.toggle('ativo', x === b)); };
+    const entrar = async () => {
+      const btn = $('#btnEspera'); if (btn) carregando(btn, true, 'Entrando...');
+      try {
+        const r = await rpc('link_espera_entrar', { p_slug: slug, p_token: conta && conta.token, p_servico: E.servico.id, p_data: $('#espDia').value, p_periodo: per });
+        if (r.erro) { toast(r.erro, 'erro'); if (r.sair) desenharContaEspera(); else if (btn) carregando(btn, false); return; }
+        const dia = new Date($('#espDia').value + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+        $('#caixaEspera').innerHTML = `<div class="text-center py-2"><div style="font-size:2rem">💖</div>
+          <b style="color:var(--plum)">Você está na lista de espera!</b>
+          <p class="muted small mb-0 mt-1">${esc(dia)} · ${r.posicao}º da fila. Se abrir um horário, o studio te chama no WhatsApp.</p></div>`;
+      } catch (e) { toast(e.message, 'erro'); if (btn) carregando(btn, false); }
+    };
+    const desenharContaEspera = () => {
+      const c = $('#espConta');
+      if (conta) {
+        c.innerHTML = `<button class="btn btn-rose w-100 py-3" id="btnEspera"><i class="bi bi-hourglass-split me-1"></i>Entrar na lista de espera</button>`;
+        $('#btnEspera').onclick = entrar;
+      } else {
+        c.innerHTML = formularioConta('Entre ou crie sua conta para o studio saber quem chamar');
+        ligarFormularioConta(() => { desenharContaEspera(); entrar(); });
+      }
+    };
+    desenharContaEspera();
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   // =================================================================
   //  3. CONFIRMAR (e entrar/criar conta, se precisar)
   // =================================================================
   function telaConfirmar() {
     const s = E.servico;
+    if (E.cupom && (E.cupom.servico !== s.id || E.relampago || E.remarcar)) E.cupom = null;
     const fim = new Date(new Date(E.horario).getTime() + s.duracao_min * 60000);
     $('#miolo').innerHTML = `
       ${E.remarcar ? '' : etapas(3)}
       <h2 class="titulo-etapa">${E.remarcar ? 'Confirmar remarcação' : 'Confira e confirme'}</h2>
       <div class="card-db resumo">
         <div class="linha-r"><i class="bi bi-magic"></i><div><b>${esc(s.nome)}</b><div class="muted small">${E.relampago
-          ? `<s>${moeda(s.preco)}</s> <b style="color:var(--rose)">${moeda(E.relampago.preco_final)}</b> <span class="chip-relampago"><i class="bi bi-lightning-charge-fill"></i>-${E.relampago.desconto_pct}%</span>` : moeda(s.preco)}</div></div></div>
+          ? `<s>${moeda(s.preco)}</s> <b style="color:var(--rose)">${moeda(E.relampago.preco_final)}</b> <span class="chip-relampago"><i class="bi bi-lightning-charge-fill"></i>-${E.relampago.desconto_pct}%</span>`
+          : E.cupom ? `<s>${moeda(s.preco)}</s> <b style="color:var(--rose)">${moeda(E.cupom.preco_final)}</b> <span class="chip-relampago"><i class="bi bi-ticket-perforated"></i>${esc(E.cupom.codigo)}</span>` : moeda(s.preco)}</div></div></div>
         <div class="linha-r"><i class="bi bi-calendar-heart"></i><div><b class="cap">${dataLonga(E.horario)}</b><div class="muted small">${hora(E.horario)} às ${hora(fim)}</div></div></div>
         ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}${S.cidade ? `<div class="muted small">${esc(S.cidade)}</div>` : ''}</div></div>` : ''}
         ${E.relampago ? '<a href="#" class="small" id="sairRelampago">Escolher outro horário</a>' : '<a href="#horario" class="small">Trocar horário</a>'}
       </div>
+      ${E.remarcar || E.relampago || !S.cupons ? '' : `<div class="card-db cupom-box">
+        ${E.cupom ? `<div class="d-flex align-items-center gap-2"><i class="bi bi-ticket-perforated fs-4" style="color:var(--rose)"></i>
+            <div class="flex-grow-1"><b style="color:var(--plum)">Cupom ${esc(E.cupom.codigo)} aplicado!</b><div class="muted small">${esc(E.cupom.texto)} · você economiza ${moeda(E.cupom.desconto)}</div></div>
+            <a href="#" class="small" id="tirarCupom">Tirar</a></div>`
+        : `<label class="form-label small mb-1"><i class="bi bi-ticket-perforated me-1"></i>Tem cupom de desconto?</label>
+          <div class="input-group"><input class="form-control text-uppercase" id="cupomCod" maxlength="20" placeholder="Digite o código" autocomplete="off">
+            <button class="btn btn-soft" type="button" id="cupomOk">Aplicar</button></div>`}
+      </div>`}
       ${E.remarcar ? '' : blocoSinal(s)}
       <div id="blocoConta"></div>`;
     ligarBlocoSinal(s);
+    ligarCupom(s);
     const sr = $('#sairRelampago'); if (sr) sr.onclick = (ev) => { ev.preventDefault(); E.relampago = null; E.horario = null; location.hash = '#horario'; };
     desenharBlocoConta();
   }
 
+  function ligarCupom(s) {
+    const t = $('#tirarCupom'); if (t) t.onclick = (ev) => { ev.preventDefault(); E.cupom = null; telaConfirmar(); };
+    const ok = $('#cupomOk'); if (!ok) return;
+    const aplicar = async () => {
+      const cod = $('#cupomCod').value.trim().toUpperCase(); if (!cod) return;
+      carregando(ok, true, '...');
+      try {
+        const r = await rpc('link_cupom_ver', { p_slug: slug, p_codigo: cod, p_servico: s.id, p_token: conta && conta.token });
+        if (r.erro) { toast(r.erro, 'erro'); carregando(ok, false); return; }
+        E.cupom = { ...r, servico: s.id }; toast('Cupom aplicado! 💖', 'ok'); telaConfirmar();
+      } catch (e) { toast(e.message, 'erro'); carregando(ok, false); }
+    };
+    ok.onclick = aplicar;
+    $('#cupomCod').onkeydown = (ev) => { if (ev.key === 'Enter') { ev.preventDefault(); aplicar(); } };
+  }
+
   // como fica o pagamento (sinal obrigatório / opcional)
   function blocoSinal(s) {
-    const precoFinal = E.relampago ? Number(E.relampago.preco_final) : Number(s.preco);
+    const precoFinal = E.relampago ? Number(E.relampago.preco_final) : E.cupom ? Number(E.cupom.preco_final) : Number(s.preco);
     const v = Math.min(sinalDe(s), precoFinal);
     if (!v) return '';
     const resto = Math.max(0, precoFinal - v);
@@ -353,6 +430,13 @@
         if (r.ocupado) { E.horario = null; E.diasCarregados = []; if (E.relampago) { E.relampago = null; S.relampago = []; location.hash = ''; } else location.hash = '#horario'; }
         else if (r.sair) desenharBlocoConta();
         carregando(btn, false); return;
+      }
+      // cupom: aplica no horário que acabou de ser criado (o banco confere tudo de novo)
+      if (!E.remarcar && E.cupom) {
+        const k = await rpc('link_cupom_aplicar', { p_slug: slug, p_token: conta && conta.token, p_agendamento: r.id, p_codigo: E.cupom.codigo }).catch(e => ({ erro: e.message }));
+        if (k.erro) toast('Horário marcado, mas o cupom não entrou: ' + k.erro, 'erro');
+        else { r.sinal = k.sinal; r.preco = k.preco; }
+        E.cupom = null;
       }
       funcao('notificar', { agendamento_id: r.id }).catch(() => {});   // avisa o celular da profissional
       E.feito = { ...r, sinal: E.remarcar ? 0 : Number(r.sinal || 0), remarcado: !!E.remarcar, duracao: E.servico.duracao_min, preco: E.servico.preco };

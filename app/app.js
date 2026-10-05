@@ -59,6 +59,10 @@
     pacotes: ['Pacotes de sessões', 'Venda sessões adiantadas e garanta o retorno da cliente.'],
     anamnese: ['Ficha de anamnese', 'Perguntas de saúde, termo de consentimento e assinatura da cliente no celular.'],
     vales: ['Vale-presente e parabéns', 'Mande parabéns com vale-presente e dê vales para as clientes especiais.'],
+    retorno: ['Hora de voltar', 'Veja quem passou do tempo de voltar e chame no WhatsApp com a mensagem pronta.'],
+    espera: ['Lista de espera', 'Dia lotado? A cliente entra na fila pelo link e você chama quando abrir vaga.'],
+    cupons: ['Cupons de desconto', 'Crie cupons para usar no link de agendamento e veja quantas vezes foram usados.'],
+    ia: ['Assistente IA', 'Resumo do mês, legendas para posts e respostas prontas para as clientes.'],
     whatsapp_auto: ['WhatsApp automático', 'Confirmação, lembretes e parabéns saem sozinhos do seu WhatsApp.'],
   };
   const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : 'Pro';
@@ -145,7 +149,7 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente'].includes(nomePag))));
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
     marcarTravados();
@@ -198,7 +202,8 @@
   // =================================================================
   async function pagInicio(box) {
     await Promise.resolve(sb.rpc('expirar_sinais', { eid: empresa.id })).catch(() => {});
-    const [{ data: r, error }, { data: sinais }, { data: prods }, { data: pres }, { data: clubes }, { data: chamados }] = await Promise.all([
+    const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
+    const [{ data: r, error }, { data: sinais }, { data: prods }, { data: pres }, { data: clubes }, { data: chamados }, { count: feitosMes }, { data: voltar }] = await Promise.all([
       sb.rpc('resumo_inicio', { eid: empresa.id }),
       sb.from('agendamentos').select('id, inicio, servico_nome, sinal_valor, sinal_ate, sinal_informado_em, clientes(nome, whatsapp)')
         .eq('empresa_id', empresa.id).in('status', ['agendado', 'confirmado']).gt('sinal_valor', 0).eq('sinal_pago', false)
@@ -207,6 +212,9 @@
       sb.from('presentes').select('id').eq('empresa_id', empresa.id).eq('status', 'informado'),
       sb.from('clube_assinaturas').select('id').eq('empresa_id', empresa.id).neq('status', 'cancelada').not('informado_em', 'is', null),
       sb.from('ia_pausas').select('telefone, motivo').eq('empresa_id', empresa.id).not('motivo', 'is', null).gt('ate', new Date().toISOString()),
+      sb.from('agendamentos').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id).eq('status', 'concluido')
+        .gte('inicio', inicioMes.toISOString()),
+      temRecurso('retorno') ? sb.rpc('clientes_sumidas', { p_empresa: empresa.id }) : Promise.resolve({ data: [] }),
     ]);
     const repor = (prods || []).filter(p => Number(p.saldo) <= Number(p.minimo));
     const conferir = [
@@ -289,6 +297,8 @@
           <div class="valor">${r.clientes_total}</div><div class="rotulo">Clientes cadastradas</div></div></div>
       </div>
 
+      ${cartaoMeta(Number(r.faturamento_mes) || 0, feitosMes || 0, (voltar || []).filter(v => !v.avisada_em || (Date.now() - new Date(v.avisada_em)) > 15 * 864e5).length)}
+
       <div class="row g-3">
         <div class="col-lg-7">
           <div class="card-db">
@@ -319,6 +329,7 @@
       </div>`;
 
     desenharGrafico(r.semana || []);
+    $$('[data-meta]').forEach(b => b.onclick = editarMeta);
     // parabéns personalizado com vale (tela de Clientes)
     const { data: anivCli } = (r.aniversariantes || []).length
       ? await sb.from('clientes').select('*').eq('empresa_id', empresa.id).in('whatsapp', r.aniversariantes.map(c => c.whatsapp).filter(Boolean))
@@ -336,6 +347,39 @@
       const c = (anivCli || []).find(x => x.whatsapp === a.whatsapp);
       if (c && window.CLIENTES) window.CLIENTES.parabens(c, () => ir());
     });
+  }
+
+  // ---------- meta do mês (1.13) ----------
+  function cartaoMeta(feito, atend, voltar) {
+    const meta = Number(empresa.meta_mensal) || 0;
+    const dicaVoltar = voltar ? `<a href="#clientes?f=voltar" class="meta-dica"><i class="bi bi-arrow-repeat me-1"></i>${voltar} cliente(s) passaram do tempo de voltar. Chamar agora →</a>` : '';
+    if (!meta) return `<div class="card-db meta-card"><div class="d-flex align-items-center gap-3">
+        <div class="meta-ic"><i class="bi bi-bullseye"></i></div>
+        <div class="flex-grow-1"><b style="color:var(--plum)">Qual é a sua meta do mês?</b><div class="muted small">Defina quanto quer faturar e acompanhe aqui todo dia.</div></div>
+        <button class="btn btn-rose btn-sm" data-meta>Definir meta</button></div>${dicaVoltar}</div>`;
+    const pct = Math.min(100, Math.round(feito / meta * 100)), falta = Math.max(0, meta - feito);
+    const hoje = new Date(), ultimo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate(), restam = ultimo - hoje.getDate() + 1;
+    const ticket = atend ? feito / atend : 0;
+    const txt = falta <= 0 ? '<b style="color:var(--ok)">Meta batida! 🎉 Parabéns!</b>'
+      : `Faltam <b>${moeda(falta)}</b>${ticket ? ` · uns <b>${Math.ceil(falta / ticket)} atendimentos</b>` : ''} · ${moeda(falta / restam)} por dia nos ${restam} dia(s) que restam`;
+    return `<div class="card-db meta-card">
+      <div class="d-flex align-items-center gap-2 mb-2">
+        <div class="meta-ic"><i class="bi bi-bullseye"></i></div>
+        <div class="flex-grow-1"><b style="color:var(--plum)">Meta do mês · ${moeda(meta)}</b><div class="muted small">${moeda(feito)} até agora (${pct}%)</div></div>
+        <button class="btn btn-ghost btn-icon" title="Mudar a meta" data-meta><i class="bi bi-pencil"></i></button></div>
+      <div class="meta-barra"><span style="width:${pct}%"></span></div>
+      <div class="small mt-2">${txt}</div>${dicaVoltar}</div>`;
+  }
+  async function editarMeta() {
+    const atual = Number(empresa.meta_mensal) || '';
+    const v = prompt('Quanto você quer faturar este mês? (R$)', atual ? String(atual).replace('.', ',') : '');
+    if (v === null) return;
+    const n = Number(String(v).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{3})/g, '').replace(',', '.'));
+    if (v.trim() && !(n > 0)) return toast('Digite um valor, por exemplo 5000.', 'erro');
+    const { error } = await sb.from('empresas').update({ meta_mensal: v.trim() ? n : null }).eq('id', empresa.id);
+    if (error) return toast(erroPt(error), 'erro');
+    empresa.meta_mensal = v.trim() ? n : null;
+    toast(v.trim() ? 'Meta salva! Bora bater 💪' : 'Meta removida.', 'ok'); ir();
   }
 
   function passosIniciais() {
@@ -412,6 +456,7 @@
         ${linha('#fidelidade', 'bi-trophy', '#C9A45C', 'Clube fidelidade', 'Pontos, prêmios e ranking das clientes')}
         ${linha('#relatorios', 'bi-bar-chart-line', '#6B8F71', 'Relatórios', 'Dia, semana e mês')}
         ${linha('#whatsapp', 'bi-whatsapp', '#25D366', 'WhatsApp', 'Lembretes, parabéns, retorno e assistente IA')}
+        ${linha('#assistente', 'bi-stars', '#8E6C8A', 'Assistente IA', 'Resumo do mês, legendas e respostas prontas')}
         ${linha('#estoque', 'bi-box-seam', '#8C6A4F', 'Estoque', 'Produtos, compras, vendas e reposição')}
       </div>
       <div class="mais-grupo-t">Vender mais</div>
