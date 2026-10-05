@@ -56,7 +56,7 @@
 
   // ---------- vender ----------
   async function vender(app, c, depois) {
-    const { data: servs } = await sb.from('servicos').select('id, nome, preco').eq('empresa_id', app.empresa.id).eq('ativo', true).order('ordem').order('nome');
+    const { data: servs } = await sb.from('servicos').select('id, nome, preco, dias_retorno').eq('empresa_id', app.empresa.id).eq('ativo', true).order('ordem').order('nome');
     if (!servs || !servs.length) return toast('Cadastre seus serviços primeiro.', 'info');
     garantirModal('mPacote', `
       <form class="modal-content" id="fPacote">
@@ -64,6 +64,7 @@
         <div class="modal-body"><div class="row g-3">
           <div class="col-12"><label class="form-label">Serviço</label>
             <select class="form-select" id="pkServ">${servs.map(s => `<option value="${s.id}" data-preco="${s.preco}">${esc(s.nome)} · ${moeda(s.preco)}</option>`).join('')}</select></div>
+          <div class="col-12"><div class="small muted mb-1"><i class="bi bi-calculator me-1"></i>Sugestões da calculadora (toque para usar)</div><div class="pk-sug" id="pkSug"></div></div>
           <div class="col-6"><label class="form-label">Sessões</label><input class="form-control" type="number" id="pkSess" min="2" max="50" value="4" required></div>
           <div class="col-6"><label class="form-label">Valor do pacote</label><input class="form-control" type="number" id="pkValor" min="0" step="0.01" required></div>
           <div class="col-12 small" id="pkEconomia"></div>
@@ -77,18 +78,28 @@
       </form>`);
     let forma = 'pix', valorMexido = false;
     const preco = () => Number($('#pkServ').selectedOptions[0].dataset.preco || 0);
+    const serv = () => servs.find(s => s.id === $('#pkServ').value);
+    const C = window.CALC_PACOTES;
+    const escolher = (n) => {   // aplica a sugestão da calculadora: sessões, valor e validade
+      $('#pkSess').value = n; valorMexido = false;
+      $('#pkValid').value = String(C.validade(n, serv()?.dias_retorno));
+      atualizar();
+    };
     const atualizar = () => {
       const n = Number($('#pkSess').value || 0), cheio = preco() * n;
-      if (!valorMexido) $('#pkValor').value = (Math.round(cheio * 0.9 / 5) * 5).toFixed(2);   // sugestão: ~10% de desconto
+      if (!valorMexido && n > 0) $('#pkValor').value = C.sugerir(preco(), n).total.toFixed(2);
+      const ind = C.indicado(serv()?.dias_retorno);
+      $('#pkSug').innerHTML = preco() > 0 ? C.SESSOES.map(k => `<button type="button" data-n="${k}" class="${k === n ? 'ativo' : ''}">${k === ind ? '⭐ ' : ''}${k}× ${moeda(C.sugerir(preco(), k).total)}</button>`).join('') : '';
       const v = Number($('#pkValor').value || 0);
       $('#pkEconomia').innerHTML = n > 0 && cheio > v
         ? `<span style="color:var(--ok)"><i class="bi bi-piggy-bank me-1"></i>Ela economiza ${moeda(cheio - v)} (avulso sairia ${moeda(cheio)}) · ${moeda(v / n)} por sessão</span>` : '';
     };
-    $('#pkServ').onchange = () => { valorMexido = false; atualizar(); };
+    $('#pkServ').onchange = () => escolher(C.indicado(serv()?.dias_retorno));
+    $('#pkSug').onclick = (e) => { const b = e.target.closest('[data-n]'); if (b) escolher(Number(b.dataset.n)); };
     $('#pkSess').oninput = atualizar;
     $('#pkValor').oninput = () => { valorMexido = true; atualizar(); };
     $('#pkFormas').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; forma = b.dataset.f; $$('#pkFormas button').forEach(x => x.classList.toggle('ativo', x === b)); };
-    atualizar();
+    escolher(C.indicado(serv()?.dias_retorno));
     const m = bootstrap.Modal.getOrCreateInstance('#mPacote');
     $('#fPacote').onsubmit = async (ev) => {
       ev.preventDefault();

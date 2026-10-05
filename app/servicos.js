@@ -59,6 +59,7 @@
           <button data-c="todas">Todas</button>
           ${cats.map(k => `<button data-c="${k}"><i class="bi ${CATEGORIAS[k]?.icone || 'bi-heart'} me-1"></i>${CATEGORIAS[k]?.nome || k}</button>`).join('')}
         </div>
+        <button class="btn btn-soft" id="btnCalcPac"><i class="bi bi-calculator me-1"></i> Calcular pacotes</button>
         <button class="btn btn-rose" id="btnNovoServ"><i class="bi bi-plus-lg me-1"></i> Novo serviço</button>
       </div>
       <div class="row g-3" id="gradeServ"></div>`;
@@ -66,6 +67,7 @@
     if (!cats.includes(filtroCat)) filtroCat = 'todas';
     $('#filtroCat').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; filtroCat = b.dataset.c; desenharServicos(); };
     $('#btnNovoServ').onclick = () => abrirServico(null);
+    $('#btnCalcPac').onclick = () => CALC_PACOTES.abrir(APP);
     desenharServicos();
   }
 

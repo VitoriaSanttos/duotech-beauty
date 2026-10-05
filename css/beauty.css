@@ -663,6 +663,16 @@ a { color: var(--rose); }
 .pacote-barra { height: 8px; border-radius: 99px; background: var(--nude-2); overflow: hidden; margin-top: .55rem; }
 .pacote-barra span { display: block; height: 100%; background: var(--rose); border-radius: 99px; }
 
+/* calculadora de pacotes (1.12) */
+.calc-linha { display: flex; align-items: center; gap: .8rem; border: 1.5px solid var(--line); border-radius: 16px; padding: .6rem .8rem; background: #fff; }
+.calc-linha.indicado { border-color: var(--rose); box-shadow: 0 0 0 3px color-mix(in srgb, var(--rose) 14%, transparent); }
+.calc-n { width: 52px; text-align: center; line-height: 1.05; color: var(--rose); }
+.calc-n b { display: block; font-size: 1.5rem; }
+.calc-n span { font-size: .7rem; color: var(--muted); }
+.pk-sug { display: flex; flex-wrap: wrap; gap: .4rem; }
+.pk-sug button { border: 1.5px solid var(--line); background: #fff; border-radius: 99px; padding: .25rem .7rem; font-size: .8rem; color: var(--plum); }
+.pk-sug button.ativo { border-color: var(--rose); background: color-mix(in srgb, var(--rose) 10%, white); }
+
 /* ficha de anamnese (1.10) */
 .anam-q { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .6rem; padding: .55rem 0; border-bottom: 1px solid var(--line); font-size: .9rem; }
 .termo { background: var(--nude); border-radius: 14px; padding: .7rem .8rem; color: var(--ink); }
