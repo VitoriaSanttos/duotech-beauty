@@ -118,10 +118,10 @@
         if (e2) toast('Pacote criado, mas não entrou no financeiro: ' + erroPt(e2), 'erro');
       }
       carregando(btn, false); m.hide(); toast('Pacote vendido! 📦', 'ok');
-      if (c.whatsapp && confirm('Mandar o resumo do pacote para a cliente no WhatsApp?')) {
-        const txt = `Oi, ${pn(c.nome)}! 💖 Seu pacote no ${app.empresa.nome} está ativo:\n\n📦 *${p.descricao}*\n💰 ${moeda(valor)}` +
-          (p.validade ? `\n📅 Use até ${D.dataBR(p.validade)}` : '') + '\n\nÉ só agendar e avisar que vai usar o pacote. Até breve!';
-        window.open(linkWa(c.whatsapp, txt), '_blank');
+      if (confirm('Pacote vendido! Quer enviar o recibo para a cliente?')) {
+        RECIBO.abrir(app, { numero: String(p.id).slice(0, 6).toUpperCase(), data: D.hojeISO(), cliente: c.nome, whatsapp: c.whatsapp,
+          itens: [{ nome: p.descricao + (p.validade ? ` (vale até ${D.dataBR(p.validade)})` : ''), valor }], desconto: 0, total: valor,
+          forma, pago: $('#pkPago').checked, pacote: { descricao: p.descricao, total: n, restam: n } });
       }
       depois && depois();
     };

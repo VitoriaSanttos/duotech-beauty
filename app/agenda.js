@@ -310,6 +310,12 @@
               <div class="col-6 so-cliente"><label class="form-label">Valor (R$)</label><input class="form-control" type="number" id="agPreco" min="0" step="0.01" inputmode="decimal"></div>
               <div class="col-12"><div id="agAvisos"></div></div>
               <div class="col-12 so-cliente"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
+              <div class="col-12" id="agRepBox"><label class="form-label"><i class="bi bi-arrow-repeat me-1"></i>Horário fixo</label>
+                <div class="row g-2"><div class="col-7"><select class="form-select" id="agRepetir">
+                  <option value="">Não repetir</option><option value="7">Toda semana</option><option value="14">A cada 2 semanas</option>
+                  <option value="21">A cada 3 semanas</option><option value="28">A cada 4 semanas</option><option value="m">Todo mês (mesmo dia)</option></select></div>
+                  <div class="col-5"><select class="form-select" id="agVezes" disabled>${[2, 3, 4, 5, 6, 8, 10, 12].map(n => `<option value="${n}" ${n === 4 ? 'selected' : ''}>${n} vezes</option>`).join('')}</select></div></div>
+                <div class="muted small mt-1" id="agRepInfo">Para a cliente que vem sempre no mesmo dia e horário.</div></div>
               <div class="col-12 so-cliente"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="agAvisar" checked>
                 <label class="form-check-label" for="agAvisar">Enviar confirmação no WhatsApp da cliente</label></div></div>
             </div>
@@ -330,6 +336,7 @@
     $$('#agModo button').forEach(b => b.classList.toggle('ativo', b.dataset.m === m));
     $$('#mAg .so-cliente').forEach(x => x.classList.toggle('d-none', m !== 'cliente'));
     $$('#mAg .so-eu').forEach(x => x.classList.toggle('d-none', m !== 'eu'));
+    $('#agRepBox').classList.toggle('d-none', m !== 'cliente' || !!agEditando);
     $('#agSalvar').innerHTML = m === 'eu' ? '<i class="bi bi-lock me-1"></i> Reservar' : agEditando ? '<i class="bi bi-check2 me-1"></i> Salvar' : '<i class="bi bi-calendar-check me-1"></i> Agendar';
     $('#agTitulo').textContent = m === 'eu' ? 'Reservar horário para mim' : agEditando ? 'Remarcar / editar' : 'Novo agendamento';
   }
@@ -351,6 +358,8 @@
     $('#agPreco').value = ag ? Number(ag.preco).toFixed(2) : '';
     $('#agObs').value = ag?.observacoes || '';
     $('#agAvisar').checked = !ag;
+    $('#agRepetir').value = ''; $('#agVezes').disabled = true;
+    $('#agRepetir').onchange = () => { $('#agVezes').disabled = !$('#agRepetir').value; };
     $('#agAvisar').closest('.form-check').querySelector('label').textContent = ag ? 'Avisar a cliente no WhatsApp' : 'Enviar confirmação no WhatsApp da cliente';
     $('#agNovaNome').value = ''; $('#agNovaWa').value = ''; $('#agNovaNasc').value = ''; $('#agMotivo').value = '';
     $('#agModo').classList.toggle('d-none', !!ag);
@@ -481,16 +490,33 @@
         preco: Number($('#agPreco').value || 0),
         observacoes: $('#agObs').value.trim() || null,
       };
+      const rep = agEditando ? '' : $('#agRepetir').value;
+      const serie = rep ? (crypto.randomUUID ? crypto.randomUUID() : null) : null;
       let r;
       if (agEditando) r = await sb.from('agendamentos').update(dados).eq('id', agEditando.id).select('id').single();
-      else r = await sb.from('agendamentos').insert({ ...dados, status: 'agendado', origem: 'balcao' }).select('id').single();
+      else r = await sb.from('agendamentos').insert({ ...dados, status: 'agendado', origem: 'balcao', serie_id: serie }).select('id').single();
       if (r.error) throw r.error;
 
+      // horário fixo: marca as próximas vezes (pula as que já estão ocupadas)
+      const marcadas = [ini], puladas = [];
+      if (rep) {
+        const vezes = Number($('#agVezes').value || 4), dur = fim - ini;
+        for (let k = 1; k < vezes; k++) {
+          const d = proximaVez(ini, rep, k), f = new Date(d.getTime() + dur);
+          const conf = await avisos(d, f);
+          if (conf.some(x => x.tipo === 'erro')) { puladas.push(d); continue; }
+          const { error: e2 } = await sb.from('agendamentos').insert({ ...dados, inicio: d.toISOString(), fim: f.toISOString(), status: 'agendado', origem: 'balcao', serie_id: serie });
+          if (e2) puladas.push(d); else marcadas.push(d);
+        }
+      }
+
       bootstrap.Modal.getInstance('#mAg').hide();
-      toast(agEditando ? 'Atendimento atualizado!' : 'Agendado! 💖', 'ok');
+      toast(agEditando ? 'Atendimento atualizado!' : rep ? `Horário fixo: ${marcadas.length} horário(s) marcados! 💖` : 'Agendado! 💖', 'ok');
+      if (puladas.length) alert(`Estes dias já estavam ocupados e ficaram de fora:\n\n${puladas.map(d => '• ' + quando(d)).join('\n')}`);
       if (cal) cal.refetchEvents();
       if ($('#agAvisar').checked && cli.whatsapp) {
-        window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini) : msgConfirmacao(cli.nome, servNome, ini)), '_blank');
+        window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini)
+          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, servNome, ini)), '_blank');
       }
     } catch (e) { toast(erroPt(e), 'erro'); }
     carregando(btn, false);
@@ -510,6 +536,16 @@
   const endereco = () => APP.empresa.endereco ? `\n📍 ${APP.empresa.endereco}` : '';
   const msgConfirmacao = (nome, serv, d) =>
     `Oi, ${pn(nome)}! ✨ Seu horário está confirmado:\n\n💅 *${serv}*\n📅 ${quando(d)}${endereco()}\n\nQualquer imprevisto, me avise por aqui. Até lá! 💖\n_${APP.empresa.nome}_`;
+  const msgSerie = (nome, serv, datas) =>
+    `Oi, ${pn(nome)}! ✨ Seu horário fixo de *${serv}* está marcado:\n\n${datas.map(d => `📅 ${new Date(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')} às ${horaBR(d)}`).join('\n')}${endereco()}\n\nQualquer imprevisto, me avise por aqui. 💖\n_${APP.empresa.nome}_`;
+  // próxima vez do horário fixo: a cada N dias ou todo mês no mesmo dia (31 vira o último dia do mês)
+  function proximaVez(ini, rep, k) {
+    if (rep !== 'm') { const d = new Date(ini); d.setDate(d.getDate() + Number(rep) * k); return d; }   // mantém a mesma hora local
+    const d = new Date(ini); const dia = d.getDate();
+    d.setDate(1); d.setMonth(d.getMonth() + k);
+    d.setDate(Math.min(dia, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+    return d;
+  }
   const msgLembrete = (nome, serv, d) =>
     `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. Posso confirmar? 😊`;
   const msgRemarcacao = (nome, serv, d) =>
@@ -572,7 +608,7 @@
     if (a.status === 'agendado') acoes = b('confirmado', 'btn-soft', 'bi-check2-circle', 'Confirmar') + b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
     if (a.status === 'confirmado') acoes = b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
     if (a.status === 'em_atendimento') acoes = b('concluir', 'btn-rose w-100', 'bi-check2-all', 'Concluir atendimento');
-    if (a.status === 'concluido') acoes = b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
+    if (a.status === 'concluido') acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
 
     const wa = cli.whatsapp ? `
@@ -593,7 +629,8 @@
           <div class="det-ic" style="background:${cat.cor}"><i class="bi ${cat.icone}"></i></div>
           <div><h5 class="modal-title mb-0">${esc(cli.nome || 'Cliente')}</h5>
             <span class="selo ${a.status} mt-1"><i class="bi ${st.icone}"></i>${st.nome}</span>
-            ${a.origem === 'link' ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-link-45deg"></i>Pelo link</span>' : ''}</div>
+            ${a.origem === 'link' ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-link-45deg"></i>Pelo link</span>' : ''}
+            ${a.serie_id ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-arrow-repeat"></i>Horário fixo</span>' : ''}</div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
@@ -645,6 +682,7 @@
           ${a.cliente_id ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="senha" title="Senha da cliente no link de agendamento"><i class="bi bi-key me-1"></i>Senha do link</button>' : ''}
         </div>
         <div class="d-flex gap-1">
+          ${ativo && a.serie_id ? '<button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelar_serie" title="Cancela este e os próximos do horário fixo">Cancelar fixo</button>' : ''}
           ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none text-warning" data-acao="faltou">Faltou</button><button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelado">Cancelar</button>'
                   : '<button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="excluir"><i class="bi bi-trash me-1"></i>Excluir</button>'}
         </div>
@@ -739,6 +777,17 @@
         }
         return;
       }
+      if (acao === 'recibo') return abrirRecibo(a, cli);
+      if (acao === 'cancelar_serie') {
+        const { data: prox } = await sb.from('agendamentos').select('id').eq('serie_id', a.serie_id).gte('inicio', a.inicio).in('status', ['agendado', 'confirmado']);
+        if (!confirm(`Cancelar este e os próximos ${Math.max(0, (prox || []).length - 1)} horário(s) do horário fixo de ${cli.nome || 'cliente'}?`)) return;
+        const { error } = await sb.from('agendamentos').update({ status: 'cancelado', cancelado_por: 'studio' })
+          .eq('serie_id', a.serie_id).gte('inicio', a.inicio).in('status', ['agendado', 'confirmado']);
+        if (error) return toast(erroPt(error), 'erro');
+        m.hide(); toast('Horário fixo cancelado.', 'ok');
+        if (cli.whatsapp && confirm('Quer avisar a cliente no WhatsApp?')) window.open(linkWa(cli.whatsapp, `Oi, ${pn(cli.nome)}! Cancelei o seu horário fixo de *${a.servico_nome}* a partir de ${quando(ini)}. Quando quiser voltar, é só me chamar 💖`), '_blank');
+        return cal && cal.refetchEvents();
+      }
       if (acao === 'excluir') {
         if (!confirm('Excluir este atendimento de vez? (Isso também tira a entrada do financeiro.)')) return;
         const { error } = await sb.from('agendamentos').delete().eq('id', a.id);
@@ -830,7 +879,7 @@
     }
   }
 
-  await mudar(a.id, {
+  const ok = await mudar(a.id, {
     status: 'concluido',
     forma_pagamento: forma,
     pago: pago,
@@ -838,20 +887,33 @@
     desconto: descontoFinal
   }, m);
 
-  if (cli.whatsapp) {
-    toast('Concluído! Toque em "Mensagem" para agradecer 💖', 'info');
+  if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
+    abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id }, cli);
   }
 };
     m.show();
   }
 
+  // recibo do atendimento (imagem com a logo, para mandar no WhatsApp)
+  async function abrirRecibo(a, cli) {
+    let pacote = null;
+    if (a.pacote_id) {
+      const { data: p } = await sb.from('pacotes').select('descricao, sessoes_total, sessoes_usadas').eq('id', a.pacote_id).maybeSingle();
+      if (p) pacote = { descricao: p.descricao, total: p.sessoes_total, restam: Math.max(0, p.sessoes_total - p.sessoes_usadas) };
+    }
+    const preco = Number(a.preco || 0), desc = Math.min(Number(a.desconto || 0), preco);
+    RECIBO.abrir(APP, { numero: String(a.id).slice(0, 6).toUpperCase(), data: isoLocal(new Date(a.inicio)), cliente: cli.nome || 'Cliente', whatsapp: cli.whatsapp,
+      itens: [{ nome: a.servico_nome, valor: preco }], desconto: desc, total: Math.max(0, preco - desc), forma: a.forma_pagamento, pago: a.pago, pacote });
+  }
+
   async function mudar(id, campos, modal) {
     const { error } = await sb.from('agendamentos').update(campos).eq('id', id);
-    if (error) return toast(erroPt(error), 'erro');
+    if (error) { toast(erroPt(error), 'erro'); return false; }
     toast({ confirmado: 'Confirmado!', em_atendimento: 'Atendimento iniciado', concluido: 'Atendimento concluído! 💰',
       faltou: 'Marcado como falta', cancelado: 'Cancelado', agendado: 'Reativado' }[campos.status] || 'Salvo!', 'ok');
     if (cal) cal.refetchEvents();
     if (campos.status === 'concluido' || campos.status === 'cancelado' || campos.status === 'faltou') modal.hide();
     else abrirDetalhe(id);
+    return true;
   }
 })();
