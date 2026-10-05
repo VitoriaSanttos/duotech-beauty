@@ -102,7 +102,15 @@ Deno.serve(async (req) => {
       const nome = ((a as any).clientes?.nome || 'Cliente').split(' ')[0];
       const titulo = { novo: 'Novo agendamento ✨', remarcado: 'Horário remarcado 🔁', cancelado: 'Horário cancelado ❌', sinal: 'Sinal pago no Pix 💰 confira' }[a.aviso_pendente as string] || 'Agenda';
       const { data: lista } = await admin.from('push_inscricoes').select('id, endpoint, p256dh, auth').eq('empresa_id', a.empresa_id);
-      const r = await enviar(lista || [], { titulo, corpo: `${nome} · ${a.servico_nome} · ${hora(a.inicio, fuso)}`, url: '/app/#agenda' });
+      let corpo = `${nome} · ${a.servico_nome} · ${hora(a.inicio, fuso)}`, url = '/app/#agenda';
+      // cancelou e tem gente na lista de espera desse dia? avisa junto (1.13)
+      if (a.aviso_pendente === 'cancelado') {
+        const dia = new Intl.DateTimeFormat('en-CA', { timeZone: fuso }).format(new Date(a.inicio));
+        const { count } = await admin.from('lista_espera').select('id', { count: 'exact', head: true })
+          .eq('empresa_id', a.empresa_id).eq('data_desejada', dia).in('status', ['aguardando', 'avisada']);
+        if (count) { corpo += ` · ${count} na lista de espera 💖`; url = '/app/#agenda?espera=' + dia; }
+      }
+      const r = await enviar(lista || [], { titulo, corpo, url });
       return resp({ ok: true, enviado: r.ok });
     }
 
