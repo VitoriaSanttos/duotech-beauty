@@ -16,12 +16,18 @@
     ['#3E6E8E', '#E4B363', 'Azul'], ['#A0526D', '#F0B6C4', 'Rosa chá'], ['#5B4B8A', '#9ADBD0', 'Uva'],
   ];
 
-  let APP, cor1, cor2, original;
+  // estilos do link de agendamento (1.14)
+  const TEMAS = [
+    ['classico', 'Clássico', 'Claro, com a cor do studio na capa', ['#FBF6F3', '#FFFFFF', 'var(--rose)']],
+    ['luxo', 'Luxo', 'Preto e dourado, letra elegante', ['#141112', '#1E1A1B', '#D4AF6A']],
+    ['rosa', 'Rosa delicado', 'Fofo, arredondado, serviços com foto', ['#FFF4F6', '#FBE3EB', 'var(--rose)']],
+  ];
+  let APP, cor1, cor2, original, tema;
 
   async function pagina(box, app) {
     APP = app;
     const e = APP.empresa;
-    cor1 = e.cor_principal; cor2 = e.cor_destaque;
+    cor1 = e.cor_principal; cor2 = e.cor_destaque; tema = e.tema_link || 'classico';
     original = [cor1, cor2];
 
     box.innerHTML = `
@@ -87,6 +93,21 @@
               <button class="btn btn-rose" id="btnSalvarCores"><i class="bi bi-check2 me-1"></i>Salvar cores</button>
             </div>
           </div>
+
+          <!-- ESTILO DO LINK -->
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-brush me-1" style="color:var(--rose)"></i> Estilo do link</h3></div>
+            <div class="temas" id="temas">${TEMAS.map(([k, n, d, c]) => `<button type="button" class="tema-op" data-t="${k}">
+              <span class="tema-mini" style="background:${c[0]}"><i style="background:${c[2]}"></i><b style="background:${c[1]}"></b><b style="background:${c[1]}"></b></span>
+              <span class="n">${n}</span><span class="d">${d}</span></button>`).join('')}</div>
+            <a class="small d-inline-block mt-2" id="verTema" target="_blank" rel="noopener" href="#"><i class="bi bi-box-arrow-up-right me-1"></i>Ver este estilo no meu link</a>
+            <hr class="my-3">
+            <div class="fw-600 mb-1" style="color:var(--plum)">Sobre mim <span class="muted small fw-normal">(aparece no topo do link)</span></div>
+            <textarea class="form-control mb-2" id="sobreTxt" rows="2" maxlength="300" placeholder="Ex.: Designer de sobrancelhas há 6 anos, apaixonada por realçar a beleza natural de cada cliente."></textarea>
+            <label class="form-label" for="sobreSelos">Destaques (até 3, separados por vírgula)</label>
+            <input class="form-control" id="sobreSelos" maxlength="80" placeholder="Ex.: 6 anos de experiência, Certificada, Atendo com hora marcada">
+            <div class="d-flex justify-content-end mt-3"><button class="btn btn-rose" id="btnSalvarEstilo"><i class="bi bi-check2 me-1"></i>Salvar estilo</button></div>
+          </div>
         </div>
 
         <!-- PRÉVIA -->
@@ -130,6 +151,18 @@
     $('#tirarLogo').onclick = async () => { if (confirm('Remover a logo?')) { await APP.salvarEmpresa({ logo_url: null }); desenharImagens(); aplicar(); } };
     $('#tirarFoto').onclick = async () => { if (confirm('Remover sua foto?')) { await APP.salvarEmpresa({ foto_url: null }); desenharImagens(); aplicar(); } };
     $('#btnCoresLogo').onclick = sugerirDaLogo;
+
+    // estilo do link + sobre mim
+    $('#sobreTxt').value = APP.empresa.sobre_texto || '';
+    $('#sobreSelos').value = (APP.empresa.sobre_selos || []).join(', ');
+    $('#temas').onclick = (ev) => { const b = ev.target.closest('.tema-op'); if (b) { tema = b.dataset.t; aplicar(); } };
+    $('#btnSalvarEstilo').onclick = async () => {
+      const selos = $('#sobreSelos').value.split(',').map(x => x.trim()).filter(Boolean).map(x => x.slice(0, 30));
+      if (selos.length > 3) return toast('Coloque no máximo 3 destaques.', 'erro');
+      const btn = $('#btnSalvarEstilo'); carregando(btn, true, 'Salvando...');
+      await APP.salvarEmpresa({ tema_link: tema, sobre_texto: $('#sobreTxt').value.trim() || null, sobre_selos: selos.length ? selos : null });
+      carregando(btn, false); aplicar();
+    };
 
     // saiu sem salvar? volta as cores salvas
     return () => { const e2 = APP.empresa; D.aplicarCores(e2.cor_principal, e2.cor_destaque); };
@@ -255,6 +288,9 @@
 
   function desenharPrevia() {
     const e = APP.empresa;
+    $$('.tema-op').forEach(b => b.classList.toggle('ativo', b.dataset.t === tema));
+    $('#verTema').href = `${APP.linkAgendamento()}?tema=${tema}`;
+    $('#previa').className = 'tela pv-tema-' + tema;
     const servs = [['Design de sobrancelha', '40 min', 50], ['Brow lamination', '1h', 150]];
     const logo = e.logo_url
       ? `<div class="pv-logo" style="background-image:${D.cssUrl(e.logo_url)}">${e.foto_url ? `<span class="pv-foto" style="background-image:${D.cssUrl(e.foto_url)}"></span>` : ''}</div>`

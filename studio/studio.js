@@ -84,11 +84,62 @@
 
   D.aplicarCores(S.cor_principal, S.cor_destaque);
   document.querySelector('meta[name=theme-color]').content = S.cor_principal;
+  aplicarTema();
   document.title = `${S.nome} · Agende seu horário`;
   desenharCapa();
   atualizarChip();
   window.addEventListener('hashchange', rotear);
   rotear();
+
+  // ---------- tema do link (1.14): clássico · luxo · rosa  (?tema=x mostra a prévia) ----------
+  function aplicarTema() {
+    const FONTES = { luxo: 'Cormorant+Garamond:wght@500;600;700', rosa: 'DM+Serif+Display:ital@0;1' };
+    const pedido = new URLSearchParams(location.search).get('tema');
+    const tema = (FONTES[pedido] || pedido === 'classico') ? pedido : S.tema;
+    if (!FONTES[tema]) return;
+    document.body.classList.add('tema-' + tema);
+    const l = document.createElement('link'); l.rel = 'stylesheet';
+    l.href = `https://fonts.googleapis.com/css2?family=${FONTES[tema]}&display=swap`;
+    document.head.appendChild(l);
+    if (tema === 'luxo') document.querySelector('meta[name=theme-color]').content = '#141112';
+  }
+
+  // barra fixa "Agendar agora" (só na tela de serviços)
+  function montarBarra() {
+    if ($('#barraAgendar')) return;
+    document.body.insertAdjacentHTML('beforeend', `<div class="barra-agendar" id="barraAgendar"><div class="dentro">
+      <button class="btn btn-rose" id="barraIr"><i class="bi bi-calendar-check me-1"></i>Agendar agora</button>
+      ${S.whatsapp ? `<a class="btn btn-wa" target="_blank" rel="noopener" aria-label="Chamar no WhatsApp" href="${linkWa(S.whatsapp, 'Oi! Vim pelo seu link de agendamento 💖')}"><i class="bi bi-whatsapp"></i></a>` : ''}
+    </div></div>`);
+    $('#barraIr').onclick = () => { const l = $('.lista-serv'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'start' }); else location.hash = ''; };
+  }
+
+  // próximo horário livre de cada serviço ("Livre hoje às 15h")
+  function livreTxt(iso) {
+    if (!iso) return '';
+    const dia = new Intl.DateTimeFormat('en-CA', { timeZone: fuso() }).format(new Date(iso));
+    const dif = Math.round((new Date(dia + 'T12:00:00') - new Date(S.hoje + 'T12:00:00')) / 864e5);
+    const quando = dif === 0 ? 'hoje' : dif === 1 ? 'amanhã' : diaSemana(dia);
+    const [h, m] = hora(iso).split(':');
+    return `● Livre ${quando} às ${+h}h${m === '00' ? '' : m}`;
+  }
+  async function carregarProximos() {
+    if (S.proximos) return;
+    S.proximos = {};
+    try { S.proximos = (await rpc('link_proximos', { p_slug: slug })) || {}; } catch (e) { return; }
+    $$('[data-livre]').forEach(el => { el.textContent = livreTxt(S.proximos[el.dataset.livre]); });
+  }
+
+  function blocoSobre() {
+    const so = S.sobre || {};
+    const selos = (so.selos || []).filter(Boolean);
+    if (!so.texto && !selos.length) return '';
+    const foto = S.foto_url ? `<div class="sobre-foto" style="background-image:${D.cssUrl(S.foto_url)}"></div>` : '<div class="sobre-foto"><i class="bi bi-person-heart"></i></div>';
+    return `<div class="sobre-card">${foto}<div>
+      <div class="t">Oi! Eu sou ${esc(pn(S.profissional) || S.nome)}</div>
+      ${so.texto ? `<div class="d">${esc(so.texto)}</div>` : ''}
+      ${selos.length ? `<div class="sobre-selos">${selos.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}</div></div>`;
+  }
 
   // =================================================================
   function desenharCapa() {
@@ -136,6 +187,7 @@
   // =================================================================
   function rotear() {
     const r = location.hash.slice(1);
+    document.body.classList.remove('com-barra');
     window.scrollTo({ top: r ? Math.max(0, $('#miolo').offsetTop - 12) : 0, behavior: 'smooth' });
     if (r.startsWith('vale/')) return telaValeVer(decodeURIComponent(r.slice(5)));
     if (!S.aberto) return telaFechada();
@@ -176,7 +228,9 @@
     }
     const cats = [...new Set(lista.map(s => s.categoria))];
     const filtrada = lista.filter(s => E.cat === 'todas' || s.categoria === E.cat);
+    montarBarra(); document.body.classList.add('com-barra');
     $('#miolo').innerHTML = `
+      ${blocoSobre()}
       ${blocoRelampago()}
       ${etapas(1)}
       <h2 class="titulo-etapa">Qual serviço você quer?</h2>
@@ -187,14 +241,15 @@
         const capa = s.foto_url ? `background-image:${D.cssUrl(s.foto_url)}` : 'background:linear-gradient(135deg, var(--rose), color-mix(in srgb, var(--rose) 45%, white))';   // cor do studio
         return `<button class="serv-card" data-s="${s.id}">
           <div class="capa" style="${capa}">${s.foto_url ? '' : `<i class="bi ${cat.icone}"></i>`}</div>
-          <div class="info"><div class="t">${esc(s.nome)}</div>
+          <div class="info">${s.id === S.mais_pedido ? '<div class="selo-top">Mais pedido</div>' : ''}<div class="t">${esc(s.nome)}</div>
             ${s.descricao ? `<div class="d">${esc(s.descricao)}</div>` : ''}
             <div class="m"><span><i class="bi bi-clock"></i> ${duracaoTxt(s.duracao_min)}</span><b>${moeda(s.preco)}</b></div>
+            <div class="livre-chip" data-livre="${s.id}">${livreTxt((S.proximos || {})[s.id])}</div>
             ${sinalDe(s) ? `<div class="chip-sinal"><i class="bi bi-shield-check"></i>Sinal ${moeda(sinalDe(s))}${modoSinal() === 'opcional' ? ' (opcional)' : ''}</div>` : ''}</div>
           <i class="bi bi-chevron-right seta"></i></button>`;
       }).join('')}</div>`;
     $('#miolo').insertAdjacentHTML('beforeend', blocoVitrine());
-    ligarRelampago(); ligarGaleria($('#miolo'));
+    ligarRelampago(); ligarGaleria($('#miolo')); carregarProximos();
     const c = $('#cats'); if (c) c.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.cat = b.dataset.c; telaServicos(); } };
     $$('[data-s]').forEach(b => b.onclick = () => {
       E.servico = S.servicos.find(s => s.id === b.dataset.s); E.dia = null; E.horario = null; E.diasCarregados = []; E.pagarSinal = null; E.relampago = null;

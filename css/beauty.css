@@ -452,6 +452,33 @@ a { color: var(--rose); }
   content: 'Enviando...'; position: absolute; inset: 0; border-radius: 18px; display: grid; place-items: center;
   background: rgba(255,255,255,.8); color: var(--rose); font-weight: 600;
 }
+.temas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; }
+.tema-op { border: 1.5px solid var(--line); background: #fff; border-radius: 16px; padding: .5rem .5rem .6rem; display: flex; flex-direction: column; gap: .2rem; text-align: left; }
+.tema-op:hover { border-color: var(--rose); }
+.tema-op.ativo { border-color: var(--plum); box-shadow: 0 0 0 3px var(--rose-soft); }
+.tema-op .n { font-size: .8rem; font-weight: 600; color: var(--plum); }
+.tema-op .d { font-size: .68rem; color: var(--muted); line-height: 1.3; }
+.tema-mini { height: 64px; border-radius: 10px; padding: 6px; display: flex; flex-direction: column; gap: 4px; border: 1px solid var(--line); }
+.tema-mini i { height: 16px; border-radius: 5px; }
+.tema-mini b { flex: 1; border-radius: 5px; }
+/* prévia com o estilo escolhido */
+.tela.pv-tema-luxo { background: #141112; }
+.pv-tema-luxo .pv-capa { background: linear-gradient(180deg, #2A2325, #141112) !important; border-radius: 0; }
+.pv-tema-luxo .pv-nome { font-family: 'Cormorant Garamond', Georgia, serif; font-size: 1.3rem; }
+.pv-tema-luxo .pv-logo { background-color: #141112; border: 1.5px solid #D4AF6A; color: #D4AF6A !important; border-radius: 50%; }
+.pv-tema-luxo .pv-etapas, .pv-tema-luxo .pv-serv, .pv-tema-luxo .pv-horas span { background: #1E1A1B; border-color: #2E2729; color: #F5EFE6; box-shadow: none; border-radius: 6px; }
+.pv-tema-luxo .pv-serv .t { color: #F5EFE6; }
+.pv-tema-luxo .pv-serv b, .pv-tema-luxo .pv-horas span[style] { color: #D4AF6A !important; }
+.pv-tema-luxo .pv-horas span[style] { background: #D4AF6A !important; border-color: #D4AF6A !important; color: #1A1410 !important; }
+.pv-tema-luxo .pv-botao { background: #D4AF6A !important; color: #1A1410; box-shadow: none !important; border-radius: 4px; text-transform: uppercase; letter-spacing: .08em; }
+.pv-tema-luxo .pv-chips span { border-radius: 3px; background: transparent; border-color: #3A3133; }
+.tela.pv-tema-rosa { background: #FFF4F6; }
+.pv-tema-rosa .pv-capa { background: radial-gradient(260px 140px at 50% -10%, color-mix(in srgb, var(--rose) 25%, white), #FFF4F6 70%) !important; color: #5A2238; border-radius: 0; }
+.pv-tema-rosa .pv-nome { font-family: 'DM Serif Display', Georgia, serif; font-size: 1.15rem; font-weight: 400; }
+.pv-tema-rosa .pv-logo { border-radius: 50%; border: 4px solid #fff; }
+.pv-tema-rosa .pv-chips span { background: #fff; border: 0; color: var(--rose); }
+.pv-tema-rosa .pv-serv, .pv-tema-rosa .pv-etapas { border-radius: 20px; }
+.pv-tema-rosa .pv-botao { border-radius: 999px; }
 .paletas { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: .5rem; }
 .paleta {
   border: 1.5px solid var(--line); background: #fff; border-radius: 16px; padding: .55rem .3rem .45rem; display: flex; flex-direction: column;
