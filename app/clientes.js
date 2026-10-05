@@ -45,7 +45,8 @@
           <option value="nome">A–Z</option><option value="visitas">Mais visitas</option>
           <option value="gasto">Mais gastou</option><option value="ultima">Visita mais recente</option><option value="pontos">Mais pontos</option>
         </select>
-        <button class="btn btn-rose ms-auto" id="btnNovaCli"><i class="bi bi-person-plus me-1"></i>Nova cliente</button>
+        <button class="btn btn-soft ms-auto" id="btnImportar"><i class="bi bi-upload me-1"></i>Importar</button>
+        <button class="btn btn-rose" id="btnNovaCli"><i class="bi bi-person-plus me-1"></i>Nova cliente</button>
       </div>
       <div class="filtros mb-3" id="cliFiltros">
         <button data-f="todas">Todas</button>
@@ -62,6 +63,7 @@
     $('#cliOrdem').onchange = (e) => { ordem = e.target.value; desenhar(); };
     $('#cliFiltros').onclick = (e) => { const b = e.target.closest('button'); if (b) { filtro = b.dataset.f; desenhar(); } };
     $('#btnNovaCli').onclick = () => editarCliente(null);
+    $('#btnImportar').onclick = () => IMPORTAR.abrir(APP, () => pagina(box, app));
     desenhar();
     if (q.get('id')) abrirFicha(q.get('id'));
   }
@@ -114,7 +116,8 @@
       l = l.slice().sort(f);
     }
     const box = $('#cliLista');
-    if (!l.length) { box.innerHTML = `<div class="col-12"><div class="card-db vazio"><i class="bi bi-people"></i>${lista.length ? 'Nenhuma cliente neste filtro.' : 'Nenhuma cliente ainda. Elas aparecem aqui quando agendam pelo link ou pelo balcão.'}</div></div>`; return; }
+    if (!l.length) { box.innerHTML = `<div class="col-12"><div class="card-db vazio"><i class="bi bi-people"></i>${lista.length ? 'Nenhuma cliente neste filtro.' : `Nenhuma cliente ainda. Elas aparecem aqui quando agendam pelo link ou pelo balcão.
+      <div class="mt-3"><button class="btn btn-rose" onclick="document.getElementById('btnImportar').click()"><i class="bi bi-upload me-1"></i>Importar minhas clientes</button></div>`}</div></div>`; return; }
     box.innerHTML = l.slice(0, 300).map(c => {
       const hoje = D.aniversarioHoje(c.nascimento);
       const dias = diasDesde(c.ultima);

@@ -40,7 +40,7 @@
     $('#kAtrasadas').textContent = studios.filter(e => ['atrasada', 'bloqueada', 'cancelada'].includes(sit(e))).length;
     $('#kMrr').textContent = moeda(k.mrr);
     render();
-    contarPendentes(); contarLeads();
+    contarPendentes(); contarLeads(); contarRisco();
   }
 
   // situação de verdade (ativa com vencimento passado = atrasada; teste acabado = atrasada)
@@ -309,7 +309,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   //  NAVEGAÇÃO ENTRE TELAS
   // =================================================================
-  const VIEWS = { studios: ['vStudios', 'Studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'] };
+  const VIEWS = { studios: ['vStudios', 'Studios'], saude: ['vSaude', 'Saúde dos studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'] };
   function trocarView() {
     const v = VIEWS[(location.hash || '#studios').slice(1)] ? (location.hash || '#studios').slice(1) : 'studios';
     Object.entries(VIEWS).forEach(([k, [id]]) => $('#' + id).classList.toggle('d-none', k !== v));
@@ -317,6 +317,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     $$('[data-view]').forEach(a => a.classList.toggle('ativo', a.dataset.view === v));
     if (v === 'pagamentos') viewPagamentos();
     if (v === 'leads') viewLeads();
+    if (v === 'saude') viewSaude();
     if (v === 'pix') viewPix();
     window.scrollTo(0, 0);
   }
@@ -327,6 +328,85 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   const recolher = (sim) => { document.body.classList.toggle('menu-recolhido', sim); try { localStorage.setItem('duo_menu', sim ? '1' : '0'); } catch (e) {} };
   try { recolher(localStorage.getItem('duo_menu') === '1'); } catch (e) {}
   $('#btnMenu').onclick = () => recolher(!document.body.classList.contains('menu-recolhido'));
+
+  // =================================================================
+  //  SAÚDE DOS STUDIOS (1.15): quem está usando, quem pode cancelar
+  // =================================================================
+  const diasDesde = (iso) => iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : null;
+  function diagnostico(s) {
+    const p = [], pn = (s.profissional || s.nome || '').split(' ')[0];
+    const idade = diasDesde(s.criado_em), semAg = diasDesde(s.ultimo_ag || s.criado_em);
+    const link = `${location.origin}/${s.slug}`;
+    if (!s.servicos) p.push({ n: 'risco', t: 'Nenhum serviço cadastrado', m: `Oi, ${pn}! 💖 Vi que os seus serviços ainda não estão no DuoTech. Quer que eu cadastre com você? Me manda a sua tabela de preços em foto.` });
+    if (semAg >= 7) p.push({ n: 'risco', t: `Nenhum agendamento novo há ${semAg} dias`, m: `Oi, ${pn}! Tudo bem? 💖 Passando para saber como está sendo usar o DuoTech. Posso te ajudar em alguma coisa?` });
+    if (s.situacao === 'ativa' && s.pago_ate && s.pago_ate < D.hojeISO()) p.push({ n: 'risco', t: `Mensalidade venceu em ${dataBR(s.pago_ate)}`, m: `Oi, ${pn}! 💖 Sua mensalidade do DuoTech venceu dia ${dataBR(s.pago_ate)}. Para não pausar seu acesso, é só pagar pelo Pix em Minha assinatura. Qualquer dúvida, me chama!` });
+    if (s.situacao === 'teste') {
+      const d = diasAte(s.teste_ate);
+      if (d < 0) p.push({ n: 'risco', t: `O teste acabou há ${-d} dia(s)`, m: `Oi, ${pn}! 💖 Seu teste grátis do DuoTech terminou. Para continuar com tudo o que você cadastrou, é só entrar em Minha assinatura e pagar pelo Pix. Te ajudo?` });
+      else if (d <= 5) p.push({ n: 'atencao', t: d === 0 ? 'O teste acaba hoje' : `O teste acaba em ${d} dia(s)`, m: `Oi, ${pn}! 💖 Seu teste grátis termina dia ${dataBR(s.teste_ate)}. Para continuar, é só entrar em Minha assinatura e pagar pelo Pix. Ficou alguma dúvida?` });
+    }
+    if (!s.link_total && idade >= 3) p.push({ n: 'atencao', t: 'Ainda não recebeu agendamento pelo link', m: `Oi, ${pn}! 💖 Já colocou o seu link na bio do Instagram? É ele que faz as clientes agendarem sozinhas: ${link} . Quer que eu te ajude? Leva 2 minutinhos.` });
+    if (!s.tem_pix) p.push({ n: 'atencao', t: 'Sem chave Pix (o sinal não funciona)', m: `Oi, ${pn}! 💖 Faltou só colocar a sua chave Pix no DuoTech (Serviços → Sinal e Pix). Com ela, as clientes pagam o sinal e quase ninguém falta. Te ajudo?` });
+    if (!s.avisos) p.push({ n: 'atencao', t: 'Avisos no celular desligados', m: `Oi, ${pn}! 💖 Ativa os avisos no celular (Mais → Avisos no celular)? Assim ele toca a cada agendamento novo.` });
+    if (!s.tem_logo) p.push({ n: 'leve', t: 'Sem logo nem foto no link' });
+    const nivel = p.some(x => x.n === 'risco') ? 'risco' : p.some(x => x.n === 'atencao') ? 'atencao' : 'ok';
+    return { nivel, p };
+  }
+  let saude = [], filtroSaude = 'todos';
+  async function contarRisco() {
+    const { data } = await sb.rpc('saude_plataforma');
+    saude = data || [];
+    const n = saude.filter(s => !['cancelada', 'bloqueada'].includes(s.situacao) && diagnostico(s).nivel === 'risco').length;
+    const b = $('#bRisco'); if (b) { b.textContent = n || ''; b.classList.toggle('d-none', !n); }
+  }
+  async function viewSaude() {
+    const box = $('#vSaude');
+    box.innerHTML = '<div class="esqueleto" style="height:240px"></div>';
+    const { data, error } = await sb.rpc('saude_plataforma');
+    if (error) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(error))}</div>`; return; }
+    saude = (data || []).filter(s => !['cancelada'].includes(s.situacao));
+    const lista = saude.map(s => ({ s, d: diagnostico(s) }));
+    const cont = (n) => lista.filter(x => x.d.nivel === n).length;
+    const ordem = { risco: 0, atencao: 1, ok: 2 };
+    const NOME = { risco: ['Em risco', 'bad', 'bi-exclamation-octagon'], atencao: ['Atenção', 'gold', 'bi-exclamation-triangle'], ok: ['Saudável', 'ok', 'bi-heart-pulse'] };
+    const desenhar = () => {
+      const vis = lista.filter(x => filtroSaude === 'todos' || x.d.nivel === filtroSaude).sort((a, b) => ordem[a.d.nivel] - ordem[b.d.nivel]);
+      box.innerHTML = `
+        <div class="row g-3 mb-3">
+          <div class="col-6 col-lg-3"><div class="kpi bad"><div class="ic"><i class="bi bi-exclamation-octagon"></i></div><div class="valor">${cont('risco')}</div><div class="rotulo">Em risco de cancelar</div></div></div>
+          <div class="col-6 col-lg-3"><div class="kpi gold"><div class="ic"><i class="bi bi-exclamation-triangle"></i></div><div class="valor">${cont('atencao')}</div><div class="rotulo">Precisam de atenção</div></div></div>
+          <div class="col-6 col-lg-3"><div class="kpi ok"><div class="ic"><i class="bi bi-heart-pulse"></i></div><div class="valor">${cont('ok')}</div><div class="rotulo">Saudáveis</div></div></div>
+          <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-link-45deg"></i></div><div class="valor">${saude.reduce((t, s) => t + Number(s.link_30d || 0), 0)}</div><div class="rotulo">Agendamentos pelo link (30 dias)</div></div></div>
+        </div>
+        <div class="filtros mb-3" id="fSaude">${[['todos', 'Todos'], ['risco', 'Em risco'], ['atencao', 'Atenção'], ['ok', 'Saudáveis']].map(([k, n]) =>
+          `<button data-f="${k}" class="${filtroSaude === k ? 'ativo' : ''}">${n}</button>`).join('')}</div>
+        <p class="muted small">Toque no WhatsApp para mandar a mensagem certa para cada caso. A ideia é ajudar <b>antes</b> de ela desistir.</p>
+        <div class="row g-3">${vis.map(({ s, d }) => {
+          const [nn, cls, ic] = NOME[d.nivel];
+          const msg = (d.p.find(x => x.m) || {}).m;
+          return `<div class="col-md-6 col-xl-4"><div class="card-db saude-card ${d.nivel}">
+            <div class="d-flex align-items-start gap-2 mb-2">
+              <div class="flex-grow-1 min-w-0"><div class="fw-600" style="color:var(--plum)">${esc(s.nome)}</div>
+                <div class="small muted">/${esc(s.slug)} · ${esc(planos[s.plano]?.nome || s.plano)}${s.lancamento ? ' · fundadora' : ''}</div></div>
+              <span class="selo-saude ${cls}"><i class="bi ${ic} me-1"></i>${nn}</span>
+            </div>
+            <div class="saude-num">
+              <div><b>${s.ag_7d}</b><span>agend. 7 dias</span></div>
+              <div><b>${s.link_30d}</b><span>pelo link 30d</span></div>
+              <div><b>${s.feitos_30d}</b><span>feitos 30d</span></div>
+              <div><b>${s.clientes}</b><span>clientes</span></div>
+            </div>
+            ${d.p.length ? `<ul class="saude-prob">${d.p.map(x => `<li class="${x.n}">${esc(x.t)}</li>`).join('')}</ul>` : '<div class="small" style="color:var(--ok)"><i class="bi bi-check2-circle me-1"></i>Tudo certo: está usando bem.</div>'}
+            <div class="small muted mt-2">Último agendamento: ${s.ultimo_ag ? (diasDesde(s.ultimo_ag) === 0 ? 'hoje' : `há ${diasDesde(s.ultimo_ag)} dia(s)`) : 'nenhum'}</div>
+            <div class="d-flex gap-2 mt-3">
+              <button class="btn btn-soft btn-sm flex-fill" data-entrar="${s.id}"><i class="bi bi-box-arrow-in-right me-1"></i>Entrar</button>
+              ${s.whatsapp ? `<a class="btn btn-wa btn-sm flex-fill" target="_blank" rel="noopener" href="${linkWa(s.whatsapp, msg || `Oi, ${(s.profissional || '').split(' ')[0]}! 💖 Tudo certo com o DuoTech? Precisando, é só me chamar.`)}"><i class="bi bi-whatsapp me-1"></i>${msg ? 'Ajudar' : 'Falar'}</a>` : ''}
+            </div></div></div>`;
+        }).join('') || '<div class="col-12"><div class="card-db vazio"><i class="bi bi-emoji-smile"></i>Nenhum studio neste filtro.</div></div>'}</div>`;
+      $('#fSaude').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { filtroSaude = b.dataset.f; desenhar(); } };
+    };
+    desenhar();
+  }
 
   async function contarLeads() {
     const { count } = await sb.from('leads').select('id', { count: 'exact', head: true }).eq('status', 'nova');

@@ -744,3 +744,35 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 .menu a .trava { margin-left: auto; }
 .plano-card.recomendado { border: 2px solid var(--rose); }
 .indica-link { font-family: ui-monospace, monospace; font-size: .85rem; background: var(--nude); border-radius: 12px; padding: .55rem .7rem; word-break: break-all; }
+
+/* painel de saúde dos studios (1.15) */
+.saude-card { border-left: 0; position: relative; }
+.saude-card.risco { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--bad) 45%, transparent), var(--shadow); }
+.saude-card.atencao { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--gold) 55%, transparent), var(--shadow); }
+.selo-saude { font-size: .72rem; font-weight: 600; border-radius: 999px; padding: .2rem .6rem; white-space: nowrap; }
+.selo-saude.bad { background: #FBE6E9; color: #A33347; }
+.selo-saude.gold { background: var(--gold-soft); color: #7A5A1C; }
+.selo-saude.ok { background: #E4F4EC; color: #2F7A5A; }
+.saude-num { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .4rem; text-align: center; margin: .3rem 0 .6rem; }
+.saude-num div { background: var(--nude); border-radius: 12px; padding: .4rem .2rem; }
+.saude-num b { display: block; color: var(--plum); font-size: 1.05rem; }
+.saude-num span { font-size: .64rem; color: var(--muted); line-height: 1.1; display: block; }
+.saude-prob { list-style: none; padding: 0; margin: 0; font-size: .84rem; }
+.saude-prob li { padding: .15rem 0 .15rem 1.2rem; position: relative; }
+.saude-prob li::before { content: ''; position: absolute; left: .2rem; top: .55rem; width: 8px; height: 8px; border-radius: 50%; }
+.saude-prob li.risco::before { background: var(--bad); }
+.saude-prob li.atencao::before { background: var(--gold); }
+.saude-prob li.leve::before { background: var(--line); }
+
+/* importar clientes (1.15) */
+.imp-opcoes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .6rem; }
+@media (max-width: 480px) { .imp-opcoes { grid-template-columns: 1fr; } }
+.imp-op { border: 1.5px dashed var(--line); border-radius: 18px; padding: .9rem; display: flex; flex-direction: column; gap: .15rem; cursor: pointer; background: #fff; }
+.imp-op:hover { border-color: var(--rose); }
+.imp-op .bi { font-size: 1.5rem; color: var(--rose); }
+.imp-op b { color: var(--plum); }
+.imp-op span { font-size: .78rem; color: var(--muted); }
+.imp-resumo { display: flex; flex-wrap: wrap; gap: .4rem; }
+.imp-resumo span { background: var(--nude-2); border-radius: 999px; padding: .2rem .7rem; font-size: .8rem; }
+.imp-resumo .ok { background: #E4F4EC; color: #2F7A5A; }
+.imp-resumo .bad { background: #FBE6E9; color: #A33347; }
