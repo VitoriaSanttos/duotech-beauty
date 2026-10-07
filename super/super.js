@@ -598,6 +598,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
               <div class="muted small mt-1">Aparece o botão "Ver um studio de exemplo". Crie um studio só para demonstração.</div></div>
             <div class="col-12"><label class="form-label">Seu WhatsApp (recebe comprovantes e as interessadas da página)</label><input class="form-control" id="pxWa" inputmode="tel" value="${esc(foneBonito(c.whatsapp || ''))}"></div>
             <div class="col-6"><label class="form-label">Tolerância depois do vencimento</label><div class="input-group"><input class="form-control" id="pxTol" type="number" min="0" max="30" value="${c.tolerancia_dias ?? 5}" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">dias</span></div></div>
+            <div class="col-12"><div class="ret-quimica"><div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" id="pxAsaas" ${c.asaas_ativo ? 'checked' : ''}>
+              <label class="form-check-label" for="pxAsaas"><b>Cobrança automática (Asaas)</b></label></div>
+              <div class="muted small">Os studios pagam um Pix (ou cartão/boleto) gerado pelo Asaas e o acesso é liberado sozinho. Ligue só depois de cadastrar as chaves do Asaas nos Secrets do Supabase (passo a passo no arquivo ASAAS.md). O "Já paguei" continua como opção.</div></div></div>
             <div class="col-6"><label class="form-label">Liberação após "Já paguei"</label><div class="input-group"><input class="form-control" id="pxAn" type="number" min="1" max="10" value="${c.analise_dias ?? 3}" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">dias</span></div></div>
           </div>
           <button class="btn btn-rose w-100 mt-3" id="pxSalvar"><i class="bi bi-check2 me-1"></i>Salvar</button>
@@ -647,7 +650,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       const { error } = await sb.from('plataforma_config').update({ pix_tipo: $('#pxTipo').value, pix_chave: $('#pxChave').value.trim(),
         pix_nome: $('#pxNome').value.trim(), pix_cidade: $('#pxCidade').value.trim(), whatsapp: D.soNumeros($('#pxWa').value) || null,
         tolerancia_dias: Number($('#pxTol').value || 5), analise_dias: Number($('#pxAn').value || 3), site_url: location.origin,
-        demo_slug: slugify($('#pxDemo').value) || null,
+        demo_slug: slugify($('#pxDemo').value) || null, asaas_ativo: $('#pxAsaas').checked,
         atualizado_em: new Date().toISOString() }).eq('id', 1);
       carregando(b, false);
       if (error) return toast(erroPt(error), 'erro');

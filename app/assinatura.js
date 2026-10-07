@@ -30,7 +30,9 @@
       sb.rpc('minhas_indicacoes'),
     ]);
     const indicacoes = rIndica.data || [];
-    const planos = rp.data || [], cfg = rc.data || {}, faturas = rf.data || [];
+    const planos = rp.data || [], cfg = rc.data || {};
+    // cobranças automáticas que ficaram sem pagar não aparecem no histórico
+    const faturas = (rf.data || []).filter(f => !(f.forma === 'asaas' && ['pendente', 'cancelada'].includes(f.status)));
     const emBreve = (p) => p.id === 'diamante' && !cfg.pro_liberado && p.id !== e.plano_id;   // Diamante ainda não lançado
     const itens = (p) => p.id === 'diamante' ? [...ITENS.diamante, ...AUTOMACAO.map(t => cfg.pro_liberado ? t : `${t} <span class="selo teste">em breve</span>`)] : (ITENS[p.id] || []);
     const plano = planos.find(p => p.id === e.plano_id) || planos[0];
@@ -111,8 +113,17 @@
 
       <div class="row g-3">
         <div class="col-lg-6"><div class="card-db pix-box h-100">
-          <div class="card-titulo justify-content-center"><h3><i class="bi bi-qr-code me-1" style="color:var(--rose)"></i> Pagar com Pix · ${moeda(valor)}</h3></div>
-          ${cfg.pix_chave ? `
+          <div class="card-titulo justify-content-center"><h3><i class="bi bi-qr-code me-1" style="color:var(--rose)"></i> Pagar · ${moeda(valor)}</h3></div>
+          ${cfg.asaas_ativo ? `
+            <div id="autoPag">
+              <p class="small muted mb-2">Pix com <b>confirmação na hora</b>: pagou, seu acesso já fica liberado. Também dá para pagar com cartão ou boleto.</p>
+              <div id="docBox" class="d-none mb-2 text-start"><label class="form-label small mb-1">Seu CPF ou CNPJ (pedido para emitir a cobrança)</label>
+                <input class="form-control" id="docNum" inputmode="numeric" maxlength="18" placeholder="000.000.000-00"></div>
+              <button class="btn btn-rose w-100" id="btnGerarPix"><i class="bi bi-qr-code me-1"></i>Gerar Pix de ${moeda(valor)}</button>
+              <div id="autoRes"></div>
+            </div>
+            <details class="mt-3 text-start"><summary class="small muted">Prefiro pagar o Pix direto e mandar o comprovante</summary><div class="mt-2 text-center">` : ''}
+${cfg.pix_chave ? `
             <div class="pix-qr" id="pixQr"></div>
             <div class="muted small mb-2">Abra o app do banco → Pix → <b>Ler QR Code</b> ou <b>Pix copia e cola</b></div>
             <div class="pix-copia" id="pixCopia"></div>
@@ -123,6 +134,8 @@
             <div class="muted small mt-2">Recebedor: ${esc(cfg.pix_nome || '')} · ${C.EMPRESA_DONA || 'DuoTech'}</div>`
           : `<p class="muted">Combine o pagamento com a DuoTech pelo WhatsApp.</p>
              <a class="btn btn-wa" target="_blank" rel="noopener" href="${linkWa(C.SUPORTE_WHATSAPP, `Olá! Quero pagar o plano ${alvo.nome} (${moeda(valor)}) do studio ${e.nome}.`)}"><i class="bi bi-whatsapp me-1"></i>Falar com a DuoTech</a>`}
+
+          ${cfg.asaas_ativo ? '</div></details>' : ''}
         </div></div>
         <div class="col-lg-6"><div class="card-db h-100">
           <div class="card-titulo"><h3><i class="bi bi-receipt me-1" style="color:var(--rose)"></i> Pagamentos</h3></div>
@@ -158,6 +171,7 @@
 
     ligarIndica(e);
 
+    if (cfg.asaas_ativo) ligarAutomatico(e, valor);
     if (cfg.pix_chave && window.PIX) {
       const codigo = window.PIX.payload({ tipo: cfg.pix_tipo, chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor,
         txid: ('BTY' + e.slug.replace(/[^a-z0-9]/g, '')).toUpperCase().slice(0, 25), descricao: `${alvo.nome} ${e.nome}` });
@@ -177,6 +191,44 @@
         APP.recarregarPagina();
       };
     }
+  }
+
+  // ---------- cobrança automática (Asaas): Pix que confirma sozinho ----------
+  let vigia = null;
+  function ligarAutomatico(e, valor) {
+    const b = $('#btnGerarPix'); if (!b) return;
+    clearInterval(vigia);
+    b.onclick = async () => {
+      const doc = ($('#docNum').value || '').replace(/\D/g, '');
+      carregando(b, true, 'Gerando...');
+      let r;
+      try { r = await D.funcao('cobranca', { acao: 'pagar', ciclo, p_empresa: e.id, cpf_cnpj: doc || undefined }); }
+      catch (err) { carregando(b, false); return toast(erroPt(err), 'erro'); }
+      carregando(b, false);
+      if (r.precisa_documento) { $('#docBox').classList.remove('d-none'); $('#docNum').focus(); return toast('Coloque seu CPF ou CNPJ e toque de novo.', 'info'); }
+      if (r.erro) return toast(r.erro, 'erro');
+      $('#docBox').classList.add('d-none'); b.classList.add('d-none');
+      $('#autoRes').innerHTML = `
+        ${r.pix ? `<img class="pix-img" alt="QR Code Pix" src="data:image/png;base64,${r.pix.imagem}">
+          <div class="muted small mb-2">Abra o app do banco → Pix → <b>Ler QR Code</b> ou <b>Pix copia e cola</b></div>
+          <div class="pix-copia">${esc(r.pix.copia_cola)}</div>
+          <button class="btn btn-soft w-100 mt-2" id="autoCopiar"><i class="bi bi-clipboard me-1"></i>Copiar código Pix</button>` : ''}
+        ${r.link ? `<a class="btn btn-ghost w-100 mt-2" href="${esc(r.link)}" target="_blank" rel="noopener"><i class="bi bi-credit-card me-1"></i>Pagar com cartão ou boleto</a>` : ''}
+        <div class="small mt-2" id="autoStatus"><span class="spinner-border spinner-border-sm me-1"></span>Esperando o pagamento… pode deixar esta tela aberta.</div>`;
+      const c = $('#autoCopiar'); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(r.pix.copia_cola); toast('Código Pix copiado! Cole no app do banco.', 'ok'); } catch (err) { toast('Selecione e copie o código acima.', 'info'); } };
+      // confere a cada 5 s se o Asaas já confirmou (até 15 min)
+      let voltas = 0;
+      vigia = setInterval(async () => {
+        if (!document.getElementById('autoStatus') || ++voltas > 180) return clearInterval(vigia);
+        const st = await D.funcao('cobranca', { acao: 'status', fatura_id: r.fatura_id, p_empresa: e.id }).catch(() => null);
+        if (st && st.status === 'paga') {
+          clearInterval(vigia);
+          $('#autoStatus').innerHTML = '<b style="color:var(--ok)"><i class="bi bi-check-circle-fill me-1"></i>Pagamento confirmado! Obrigada 💖</b>';
+          toast('Pagamento confirmado! Seu acesso está liberado. 💖', 'ok');
+          await APP.recarregarEmpresa(); setTimeout(() => APP.recarregarPagina(), 1500);
+        }
+      }, 5000);
+    };
   }
 
   // ---------- Indique e ganhe ----------
