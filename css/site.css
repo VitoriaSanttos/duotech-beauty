@@ -217,3 +217,18 @@ a { color: var(--rose); }
 }
 @media (max-width: 350px) { .topo-acoes .btn-link { display: none; } }
 .em-breve-tag { display: inline-block; font-size: .72rem; font-weight: 600; background: #EAF0FB; color: #3F63B5; border-radius: 99px; padding: .05rem .5rem; margin-left: .2rem; }
+
+/* ---------- vagas de fundadora esgotadas ---------- */
+.esgotado-site { max-width: 720px; margin: 0 auto 1.6rem; display: flex; gap: .9rem; align-items: center; background: #fff; border: 1.5px solid var(--rose);
+  border-radius: 18px; padding: .9rem 1.1rem; color: var(--plum); font-size: .95rem; }
+.esgotado-site > i { font-size: 1.6rem; color: var(--rose); }
+
+/* ---------- seção para cabeleireiras ---------- */
+.sec-cabelo { background: linear-gradient(180deg, #F6EDE7, var(--nude)); }
+.cabelo-in { display: grid; grid-template-columns: 1fr 1.6fr; gap: 2rem; align-items: center; }
+.cabelo-in h2 { color: var(--plum); margin: .4rem 0 .6rem; }
+.cabelo-in p { color: var(--muted); }
+.cabelo-lista { display: grid; grid-template-columns: repeat(2, 1fr); gap: 1rem; }
+.cabelo-lista .rec i { color: #9C6B53; }
+@media (max-width: 860px) { .cabelo-in { grid-template-columns: 1fr; gap: 1.2rem; } }
+@media (max-width: 520px) { .cabelo-lista { grid-template-columns: 1fr; } }

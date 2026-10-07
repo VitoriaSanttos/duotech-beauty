@@ -3,8 +3,8 @@
 // =====================================================================
 (function () {
   // Dias de teste grátis mostrados nos textos montados por este script.
-  // Quando as 10 vagas de fundadora acabarem, troque este número.
-  const TESTE_DIAS = 30;
+  // (as vagas de fundadora esgotaram em 07/10: teste de 15 dias)
+  const TESTE_DIAS = 15;
 
   const C = window.CONFIG || {};
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: false } });
