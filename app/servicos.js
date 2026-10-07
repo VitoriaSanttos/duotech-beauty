@@ -150,7 +150,7 @@
               <div class="col-6"><label class="form-label">Sinal no link</label>
                 <select class="form-select" id="sSinalTipo"><option value="padrao">Padrão do studio</option><option value="valor">Valor fixo</option><option value="nao">Sem sinal</option></select>
                 <input class="form-control mt-2 d-none" id="sSinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$ 0,00"></div>
-              <div class="col-12"><div class="ret-quimica">
+              <div class="col-12" id="sRetQCol"><div class="ret-quimica">
                 <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="sRetQ">
                   <label class="form-check-label" for="sRetQ"><b>A cliente precisa voltar depois</b> <span class="muted small">(ex.: lavagem 72h após progressiva)</span></label></div>
                 <div class="row g-2 mt-1 d-none" id="sRetQBox">
@@ -195,7 +195,9 @@
     durServ.set(s?.duracao_min || 60); marcarDur();
     $('#sDesc').value = s?.descricao || '';
     $('#sRetorno').value = s?.dias_retorno || '';
-    // retorno pós-química
+    // retorno pós-química (só para studios da área de cabelo)
+    const cabelo = APP.temArea('cabelo');
+    $('#sRetQCol').classList.toggle('d-none', !cabelo);
     $('#sRetQ').checked = !!s?.retorno_horas;
     $('#sRetH').value = s?.retorno_horas || 72; $('#sRetMin').value = s?.retorno_min || 30;
     $('#sRetNome').value = s?.retorno_nome || ''; $('#sCuidados').value = s?.cuidados || '';
@@ -242,15 +244,17 @@
           duracao_min: dur,
           descricao: $('#sDesc').value.trim() || null,
           dias_retorno: Number($('#sRetorno').value) || null,
-          retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,
-          retorno_min: $('#sRetQ').checked ? (Number($('#sRetMin').value) || 30) : null,
-          retorno_nome: $('#sRetQ').checked ? ($('#sRetNome').value.trim() || null) : null,
-          cuidados: $('#sRetQ').checked ? ($('#sCuidados').value.trim() || null) : null,
           sinal_valor: $('#sSinalTipo').value === 'padrao' ? null : $('#sSinalTipo').value === 'nao' ? 0 : (Number($('#sSinal').value) || null),
           aparece_no_link: $('#sLink').checked,
           ativo: $('#sAtivo').checked,
           foto_url: fotoUrl,
         };
+        if (cabelo) Object.assign(dados, {
+          retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,
+          retorno_min: $('#sRetQ').checked ? (Number($('#sRetMin').value) || 30) : null,
+          retorno_nome: $('#sRetQ').checked ? ($('#sRetNome').value.trim() || null) : null,
+          cuidados: $('#sRetQ').checked ? ($('#sCuidados').value.trim() || null) : null,
+        });
         if (novo) dados.ordem = servicos.length;
         const r = novo ? await sb.from('servicos').insert(dados) : await sb.from('servicos').update(dados).eq('id', s.id);
         if (r.error) throw r.error;

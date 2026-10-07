@@ -612,9 +612,9 @@
     if (a.status === 'confirmado') acoes = b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
     if (a.status === 'em_atendimento') acoes = b('concluir', 'btn-rose w-100', 'bi-check2-all', 'Concluir atendimento');
     if (a.status === 'concluido') {
-      const sq = servicos.find(x => x.id === a.servico_id), cab = window.CABELO && APP.temRecurso('cabelo') && sq && (sq.categoria === 'cabelo' || sq.retorno_horas);
-      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (window.FICHA_TEC ? b('formula', 'btn-soft', 'bi-clipboard2-pulse', a.ficha || a.ficha_tecnica ? 'Ficha técnica ✓' : 'Ficha técnica') : '')
-        + (cab && sq.retorno_horas ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
+      const sq = servicos.find(x => x.id === a.servico_id), cab = window.CABELO && APP.temRecurso('cabelo') && APP.temArea('cabelo') && sq && sq.retorno_horas;
+      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (window.FICHA_TEC && APP.temArea('cabelo') ? b('formula', 'btn-soft', 'bi-clipboard2-pulse', a.ficha || a.ficha_tecnica ? 'Ficha técnica ✓' : 'Ficha técnica') : '')
+        + (cab ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
     }
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
 
@@ -653,7 +653,7 @@
           ${cli.whatsapp ? `<div><i class="bi bi-whatsapp"></i><span>${foneBonito(cli.whatsapp)}</span></div>` : ''}
           ${a.observacoes ? `<div><i class="bi bi-chat-left-text"></i><span>${esc(a.observacoes)}</span></div>` : ''}
         </div>
-        ${window.FICHA_TEC && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
+        ${window.FICHA_TEC && APP.temArea('cabelo') && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
         <div id="detUltFicha"></div>
         ${sinalHtml}
 
@@ -909,7 +909,7 @@
   if (ok && usoPacote && usoPacote.restam === 0) await PACOTES.receberFim(APP, pacoteUsado);
   // cabelo: química que pede retorno (ex.: lavagem 72h depois) → já oferece marcar
   const sRet = servicos.find(x => x.id === a.servico_id);
-  if (ok && sRet && sRet.retorno_horas && window.CABELO && APP.temRecurso('cabelo')) {
+  if (ok && sRet && sRet.retorno_horas && window.CABELO && APP.temRecurso('cabelo') && APP.temArea('cabelo')) {
     if (await CABELO.oferecerRetorno(APP, a, cli, sRet)) cal && cal.refetchEvents();
   }
   if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
@@ -917,7 +917,7 @@
   }
 };
     // a cliente chegou: mostra a última ficha técnica dela (fórmula, produtos, técnica)
-    if (window.FICHA_TEC && a.cliente_id && a.status !== 'concluido') FICHA_TEC.ultima(a.cliente_id, a.id).then(u => {
+    if (window.FICHA_TEC && APP.temArea('cabelo') && a.cliente_id && a.status !== 'concluido') FICHA_TEC.ultima(a.cliente_id, a.id).then(u => {
       const box = $('#detUltFicha'); if (!u || !box || FICHA_TEC.vazia(FICHA_TEC.daAg(u))) return;
       box.innerHTML = `<details class="ult-ficha"><summary><i class="bi bi-clipboard2-pulse me-1"></i>Última ficha técnica · ${new Date(u.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })} · ${esc(u.servico_nome)}</summary>${FICHA_TEC.resumoHtml(u)}</details>`;
     }).catch(() => {});

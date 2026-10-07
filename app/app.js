@@ -95,6 +95,7 @@
     get empresa() { return empresa; },
     get plano() { return plano; },
     temRecurso,
+    temArea: (k) => (empresa?.areas || []).includes(k),   // área de atuação definida pela DuoTech no /super
     travado,
     linkAgendamento: () => linkAgendamento(),
     recarregarEmpresa: () => carregarEmpresa(),
@@ -362,8 +363,8 @@
         <button class="btn btn-link btn-sm text-decoration-none muted p-0" data-fechar-novidades>Já vi</button></div>
       <a class="novidade" href="#servicos?aba=pacotes"><span class="mais-ic" style="background:#B76E79"><i class="bi bi-box2-heart"></i></span>
         <span class="flex-grow-1"><b>Pacotes com valor por tipo/tamanho</b><small>Ex.: pacote de escova (curto, médio, longo), recebendo no início, no fim ou a cada sessão</small></span><i class="bi bi-chevron-right"></i></a>
-      <a class="novidade" href="#cabelo"><span class="mais-ic" style="background:#9C6B53"><i class="bi bi-scissors"></i></span>
-        <span class="flex-grow-1"><b>Painel da cabeleireira</b><small>Lavagem de 72h depois da química, cuidados no WhatsApp e fórmulas das clientes</small></span><i class="bi bi-chevron-right"></i></a>
+      ${(empresa.areas || []).includes('cabelo') ? `<a class="novidade" href="#cabelo"><span class="mais-ic" style="background:#9C6B53"><i class="bi bi-scissors"></i></span>
+        <span class="flex-grow-1"><b>Painel da cabeleireira</b><small>Lavagem de 72h depois da química, cuidados no WhatsApp e ficha técnica das clientes</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
     </div>`;
   }
   document.addEventListener('click', (ev) => {

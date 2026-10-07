@@ -147,13 +147,9 @@
             <input class="form-control" id="nDias" type="number" min="0" max="90" value="15">
           </div>
           <div class="col-12">
-            <label class="form-label">Área de atuação (cria serviços de exemplo)</label>
-            <div class="d-flex flex-wrap gap-3">
-              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="sobrancelha"> <span class="form-check-label">Sobrancelhas</span></label>
-              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="unhas"> <span class="form-check-label">Unhas</span></label>
-              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="laser"> <span class="form-check-label">Laser</span></label>
-              <label class="form-check"><input class="form-check-input" type="checkbox" name="area" value="cilios"> <span class="form-check-label">Cílios</span></label>
-            </div>
+            <label class="form-label">Área de atuação</label>
+            <div class="d-flex flex-wrap gap-3" id="nAreas"></div>
+            <div class="form-text">Define o que aparece no sistema dela (ex.: Cabelo libera o painel da cabeleireira e a ficha técnica) e cria serviços de exemplo.</div>
           </div>
 
           <div class="col-12"><hr class="my-1"><div class="fw-600" style="color:var(--plum)">Login da profissional</div></div>
@@ -234,6 +230,9 @@
             </select>
           </div>
           <div class="col-md-4"><label class="form-label">Instância do WhatsApp</label><input class="form-control" id="eInst"></div>
+          <div class="col-12"><label class="form-label">Área de atuação</label>
+            <div class="d-flex flex-wrap gap-3" id="eAreas"></div>
+            <div class="form-text">Cabelo libera o painel da cabeleireira, a ficha técnica e o retorno pós-química.</div></div>
           <div class="col-md-6"><label class="form-label">Teste grátis até</label><input class="form-control" id="eTeste" type="date"></div>
           <div class="col-md-6"><label class="form-label">Pago até</label><input class="form-control" id="ePago" type="date"></div>
           <div class="col-12">
