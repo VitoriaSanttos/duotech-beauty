@@ -299,6 +299,7 @@
           <div class="valor">${r.clientes_total}</div><div class="rotulo">Clientes cadastradas</div></div></div>
       </div>
 
+      ${cartaoNovidades()}
       ${cartaoMeta(Number(r.faturamento_mes) || 0, feitosMes || 0, (voltar || []).filter(v => !v.avisada_em || (Date.now() - new Date(v.avisada_em)) > 15 * 864e5).length)}
 
       <div class="row g-3">
@@ -352,6 +353,25 @@
   }
 
   // ---------- meta do mês (1.13) ----------
+  // novidades da versão: atalhos para o que acabou de chegar (some quando ela fecha)
+  const NOVIDADES_ID = 'novidades-1.17';
+  function cartaoNovidades() {
+    try { if (localStorage.getItem(NOVIDADES_ID)) return ''; } catch (e) {}
+    return `<div class="card-db novidades mb-3" id="cardNovidades">
+      <div class="card-titulo"><h3><i class="bi bi-stars me-1" style="color:var(--gold)"></i> Novidades no sistema</h3>
+        <button class="btn btn-link btn-sm text-decoration-none muted p-0" data-fechar-novidades>Já vi</button></div>
+      <a class="novidade" href="#servicos?aba=pacotes"><span class="mais-ic" style="background:#B76E79"><i class="bi bi-box2-heart"></i></span>
+        <span class="flex-grow-1"><b>Pacotes com valor por tipo/tamanho</b><small>Ex.: pacote de escova (curto, médio, longo), recebendo no início, no fim ou a cada sessão</small></span><i class="bi bi-chevron-right"></i></a>
+      <a class="novidade" href="#cabelo"><span class="mais-ic" style="background:#9C6B53"><i class="bi bi-scissors"></i></span>
+        <span class="flex-grow-1"><b>Painel da cabeleireira</b><small>Lavagem de 72h depois da química, cuidados no WhatsApp e fórmulas das clientes</small></span><i class="bi bi-chevron-right"></i></a>
+    </div>`;
+  }
+  document.addEventListener('click', (ev) => {
+    if (!ev.target.closest('[data-fechar-novidades]')) return;
+    try { localStorage.setItem(NOVIDADES_ID, '1'); } catch (e) {}
+    const c = document.getElementById('cardNovidades'); if (c) c.remove();
+  });
+
   function cartaoMeta(feito, atend, voltar) {
     const meta = Number(empresa.meta_mensal) || 0;
     const dicaVoltar = voltar ? `<a href="#clientes?f=voltar" class="meta-dica"><i class="bi bi-arrow-repeat me-1"></i>${voltar} cliente(s) passaram do tempo de voltar. Chamar agora →</a>` : '';
@@ -464,6 +484,7 @@
       </div>
       <div class="mais-grupo-t">Vender mais</div>
       <div class="mais-grupo">
+        ${linha('#servicos?aba=pacotes', 'bi-box2-heart', '#B76E79', 'Pacotes', 'Pacotes com valor por tipo/tamanho')}
         ${linha('#vitrine', 'bi-shop-window', '#C9A45C', 'Vitrine do link', 'Galeria, avaliações e horário relâmpago')}
         ${linha('#vendas', 'bi-bag-heart', '#B76E79', 'Vendas online', 'Vale-presente e clube de assinatura')}
       </div>

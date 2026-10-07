@@ -801,3 +801,7 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 .cab-pend .item .corpo { flex: 1 1 200px; min-width: 0; }
 .cab-pend .item .s, .cab-formula { white-space: normal; overflow: visible; text-overflow: clip; }
 .cab-pend .item > .d-flex { margin-left: auto; }
+.novidades .novidade { display: flex; align-items: center; gap: .75rem; padding: .6rem .3rem; border-top: 1px solid var(--line); color: inherit; text-decoration: none; }
+.novidades .novidade b { display: block; color: var(--plum); font-size: .92rem; }
+.novidades .novidade small { display: block; color: var(--muted, #8C7A7E); font-size: .78rem; line-height: 1.3; }
+.novidades .novidade .mais-ic { width: 38px; height: 38px; flex-shrink: 0; }
