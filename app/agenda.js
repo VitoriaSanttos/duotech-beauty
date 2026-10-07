@@ -21,7 +21,7 @@
   const FORMAS = [['pix', 'Pix', 'bi-qr-code'], ['dinheiro', 'Dinheiro', 'bi-cash'], ['cartao_credito', 'Crédito', 'bi-credit-card'],
     ['cartao_debito', 'Débito', 'bi-credit-card-2-front'], ['cortesia', 'Cortesia', 'bi-gift']];
 
-  let APP, cal = null, servicos = [], mostrarCancelados = false;
+  let APP, cal = null, servicos = [], mostrarCancelados = false, durAg = null;
   const celular = () => window.matchMedia('(max-width: 767.98px)').matches;
 
   // ---------------------------------------------------------------
@@ -306,7 +306,7 @@
               </div>
               <div class="col-6"><label class="form-label">Dia</label><input class="form-control" type="date" id="agData" required></div>
               <div class="col-6"><label class="form-label">Horário</label><input class="form-control" type="time" id="agHora" step="${iv * 60}" required></div>
-              <div class="col-6"><label class="form-label">Duração (min)</label><input class="form-control" type="number" id="agDur" min="5" max="600" step="5" required></div>
+              <div class="col-6"><label class="form-label">Duração</label>${D.campoDuracao('agDur')}</div>
               <div class="col-6 so-cliente"><label class="form-label">Valor (R$)</label><input class="form-control" type="number" id="agPreco" min="0" step="0.01" inputmode="decimal"></div>
               <div class="col-12"><div id="agAvisos"></div></div>
               <div class="col-12 so-cliente"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
@@ -343,6 +343,7 @@
 
   function abrirNovo({ inicio, fim, ag, cliente } = {}) {
     modalAg();
+    durAg = D.ligarDuracao('agDur', () => checar());
     agEditando = ag || null;
     agCliente = cliente || (ag && ag.clientes ? { id: ag.cliente_id, nome: ag.clientes.nome, whatsapp: ag.clientes.whatsapp } : null);
     const ini = new Date(ag ? ag.inicio : inicio || proximoHorario());
@@ -354,7 +355,7 @@
     $('#agServNome').value = ag ? ag.servico_nome : '';
     $('#agServNome').classList.toggle('d-none', !(ag && !ag.servico_id));
     const durSel = fim ? Math.round((new Date(fim) - ini) / 60000) : null;
-    $('#agDur').value = ag ? Math.round((new Date(ag.fim) - new Date(ag.inicio)) / 60000) : (durSel && durSel > 30 ? durSel : 60);
+    durAg.set(ag ? Math.round((new Date(ag.fim) - new Date(ag.inicio)) / 60000) : (durSel && durSel > 30 ? durSel : 60));
     $('#agPreco').value = ag ? Number(ag.preco).toFixed(2) : '';
     $('#agObs').value = ag?.observacoes || '';
     $('#agAvisar').checked = !ag;
@@ -372,10 +373,10 @@
     $('#agServ').onchange = () => {
       const s = servicos.find(x => x.id === $('#agServ').value);
       $('#agServNome').classList.toggle('d-none', $('#agServ').value !== 'outro');
-      if (s) { $('#agDur').value = s.duracao_min; $('#agPreco').value = Number(s.preco).toFixed(2); }
+      if (s) { durAg.set(s.duracao_min); $('#agPreco').value = Number(s.preco).toFixed(2); }
       checar();
     };
-    ['agData', 'agHora', 'agDur'].forEach(id => $('#' + id).onchange = checar);
+    ['agData', 'agHora'].forEach(id => $('#' + id).onchange = checar);
 
     $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
     $('#agCliBusca').onfocus = () => { if (!$('#agCliBusca').value) buscarCliente(); };
@@ -452,6 +453,8 @@
   async function salvarAg(ev) {
     ev.preventDefault();
     const btn = $('#agSalvar');
+    const dur = durAg ? durAg.get() : 0;
+    if (dur < 5 || dur > D.DUR_MAX) return toast('Coloque a duração: de 5 minutos até 12 horas.', 'erro');
     if (modo === 'eu') return reservarParaMim(btn);
     if (!agCliente) return toast('Escolha ou cadastre a cliente.', 'erro');
     const servId = $('#agServ').value;
