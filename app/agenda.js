@@ -613,7 +613,7 @@
     if (a.status === 'em_atendimento') acoes = b('concluir', 'btn-rose w-100', 'bi-check2-all', 'Concluir atendimento');
     if (a.status === 'concluido') {
       const sq = servicos.find(x => x.id === a.servico_id), cab = window.CABELO && APP.temRecurso('cabelo') && sq && (sq.categoria === 'cabelo' || sq.retorno_horas);
-      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (cab ? b('formula', 'btn-soft', 'bi-eyedropper', a.ficha_tecnica ? 'Fórmula ✓' : 'Fórmula') : '')
+      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (window.FICHA_TEC ? b('formula', 'btn-soft', 'bi-clipboard2-pulse', a.ficha || a.ficha_tecnica ? 'Ficha técnica ✓' : 'Ficha técnica') : '')
         + (cab && sq.retorno_horas ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
     }
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
@@ -653,6 +653,8 @@
           ${cli.whatsapp ? `<div><i class="bi bi-whatsapp"></i><span>${foneBonito(cli.whatsapp)}</span></div>` : ''}
           ${a.observacoes ? `<div><i class="bi bi-chat-left-text"></i><span>${esc(a.observacoes)}</span></div>` : ''}
         </div>
+        ${window.FICHA_TEC && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
+        <div id="detUltFicha"></div>
         ${sinalHtml}
 
         <div id="detConcluir" class="d-none">
@@ -786,7 +788,7 @@
         return;
       }
       if (acao === 'recibo') return abrirRecibo(a, cli);
-      if (acao === 'formula') { m.hide(); return CABELO.editarFicha({ ...a, clientes: cli }); }
+      if (acao === 'formula') { m.hide(); return FICHA_TEC.editar(APP, a, cli, (salvou) => { if (salvou) abrirDetalhe(a.id); }); }
       if (acao === 'retorno') {
         m.hide();
         const marcou = await CABELO.oferecerRetorno(APP, a, cli, servicos.find(x => x.id === a.servico_id));
@@ -914,6 +916,11 @@
     abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id }, cli);
   }
 };
+    // a cliente chegou: mostra a última ficha técnica dela (fórmula, produtos, técnica)
+    if (window.FICHA_TEC && a.cliente_id && a.status !== 'concluido') FICHA_TEC.ultima(a.cliente_id, a.id).then(u => {
+      const box = $('#detUltFicha'); if (!u || !box || FICHA_TEC.vazia(FICHA_TEC.daAg(u))) return;
+      box.innerHTML = `<details class="ult-ficha"><summary><i class="bi bi-clipboard2-pulse me-1"></i>Última ficha técnica · ${new Date(u.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })} · ${esc(u.servico_nome)}</summary>${FICHA_TEC.resumoHtml(u)}</details>`;
+    }).catch(() => {});
     m.show();
   }
 

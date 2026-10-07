@@ -240,7 +240,9 @@
     const abas = {
       historico: () => f.historico.length ? `<div class="lista">${f.historico.map(a => `
           <div class="item"><div class="hora" style="min-width:64px;font-size:.78rem">${new Date(a.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
-            <div class="corpo"><div class="t">${esc(a.servico)}</div><div class="s">${horaBR(a.inicio)} · ${moeda(a.valor)}${a.status === 'concluido' && !a.pago ? ' · <b class="text-danger">não pago</b>' : ''}</div></div>
+            <div class="corpo"><div class="t">${esc(a.servico)}</div><div class="s">${horaBR(a.inicio)} · ${moeda(a.valor)}${a.status === 'concluido' && !a.pago ? ' · <b class="text-danger">não pago</b>' : ''}</div>
+              ${window.FICHA_TEC ? FICHA_TEC.resumoHtml(a) : ''}
+              ${window.FICHA_TEC && a.status === 'concluido' ? `<button class="btn btn-link btn-sm p-0 text-decoration-none" data-ficha-tec="${a.id}"><i class="bi bi-clipboard2-pulse me-1"></i>${FICHA_TEC.vazia(FICHA_TEC.daAg(a)) ? 'Anotar ficha técnica' : 'Editar ficha técnica'}</button>` : ''}</div>
             <span class="selo ${a.status}">${STATUS[a.status]}</span></div>`).join('')}</div>`
         : '<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento ainda.</div>',
       pontos: () => !APP.temRecurso('fidelidade') ? APP.travado('fidelidade', true) : `
@@ -293,6 +295,11 @@
       const r = $('#fResgatar'); if (r) r.onclick = () => resgatar(c, f.pontos);
       const vp = $('#fVenderPacote'); if (vp) vp.onclick = () => PACOTES.vender(APP, c, () => abrirFicha(c.id));
       if (fichaAba === 'pacotes') PACOTES.ligarCartoes($('#fConteudo'), () => abrirFicha(c.id), APP);
+      $$('[data-ficha-tec]', $('#fConteudo')).forEach(b => b.onclick = () => {
+        const a = f.historico.find(x => x.id === b.dataset.fichaTec);
+        bootstrap.Modal.getInstance('#mFicha')?.hide();
+        FICHA_TEC.editar(APP, { ...a, servico_nome: a.servico, cliente_id: c.id }, c, () => abrirFicha(c.id));
+      });
       const na = $('#fNovaAnam'); if (na) na.onclick = () => ANAMNESE.nova(APP, c, () => abrirFicha(c.id));
       if (fichaAba === 'anamnese') ANAMNESE.ligarLista($('#fConteudo'), APP, c);
       const aj = $('#fAjustar'); if (aj) aj.onclick = async () => {
