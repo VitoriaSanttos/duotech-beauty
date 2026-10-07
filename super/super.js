@@ -190,10 +190,13 @@
       senha: $('#nSenha').value,
       obs_duotech: $('#nObs').value.trim(),
     };
+    let r;
+    try { r = await funcao('plataforma', dados); }
+    catch (e) { toast(erroPt(e), 'erro'); carregando(btn, false); return; }
+    // o studio já existe: a mensagem com login e senha aparece mesmo se algum passo abaixo falhar
+    mNovo.hide();
+    toast('Studio criado! 🎉', 'ok');
     try {
-      const r = await funcao('plataforma', dados);
-      mNovo.hide();
-      toast('Studio criado! 🎉', 'ok');
       if (r.empresa?.id && dados.areas.length) {
         const { error: ea } = await sb.from('empresas').update({ areas: dados.areas }).eq('id', r.empresa.id);
         if (ea) toast('Studio criado, mas a área não foi salva: ' + erroPt(ea), 'erro');
@@ -205,13 +208,22 @@
         else toast(`Indicação de ${ri.quem} registrada 💖`, 'ok');
       }
       if (leadDoNovo) { await sb.from('leads').update({ status: 'teste', empresa_id: r.empresa?.id || null, atualizado_em: new Date().toISOString() }).eq('id', leadDoNovo); leadDoNovo = null; contarLeads(); }
-      await carregar();
-      mostrarAcessos(r.empresa, dados.email, dados.senha);
-    } catch (e) { toast(erroPt(e), 'erro'); }
+    } catch (e) { toast('Studio criado, mas: ' + erroPt(e), 'erro'); }
     carregando(btn, false);
+    mostrarAcessos({ ...dados, ...(r.empresa || {}) }, dados.email, dados.senha);
+    carregar().catch(() => {});
   };
 
-  function mostrarAcessos(emp, email, senha) {
+  // espera a janela anterior fechar antes de abrir a dos acessos (abrir duas ao mesmo tempo pode falhar)
+  const esperarFechar = (sel) => new Promise(res => {
+    const el = document.querySelector(sel);
+    if (!el || !el.classList.contains('show')) return res();
+    el.addEventListener('hidden.bs.modal', () => res(), { once: true });
+    setTimeout(res, 800);
+  });
+
+  async function mostrarAcessos(emp, email, senha) {
+    await Promise.all([esperarFechar('#mNovo'), esperarFechar('#mEditar')]);
     const nome = emp.profissional || emp.nome;
     const texto =
 `Oi, ${nome}! ✨ Seu sistema *${C.APP_NOME}* está pronto.
@@ -306,7 +318,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     try {
       const r = await funcao('plataforma', { acao: 'trocar_senha', empresa_id: editando.id, senha });
       mEditar.hide();
-      mostrarAcessos(editando, r.email, senha);
+      mostrarAcessos(editando, r.email || editando.email, senha);
     } catch (e) { toast(erroPt(e), 'erro'); }
     carregando(btn, false);
   };
