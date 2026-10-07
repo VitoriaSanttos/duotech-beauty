@@ -355,23 +355,43 @@
 
   // ---------- meta do mês (1.13) ----------
   // novidades da versão: atalhos para o que acabou de chegar (some quando ela fecha)
-  const NOVIDADES_ID = 'novidades-1.22';
+  // ---------- Novidades no sistema (card no Início) ----------
+  // A CADA VERSÃO: coloque os itens novos no TOPO da lista, com a versão. O card volta a aparecer
+  // para todas (mesmo quem tocou em "Já vi") e mostra as novidades das 2 últimas versões.
+  // area: só aparece para studios daquela área (definida no /super); sem area = para todas.
+  const NOVIDADES = [
+    { v: '1.24', ic: 'bi-list-check', cor: '#C9A45C', t: 'Primeiros passos no Início', s: 'Uma lista com o que falta para o seu studio ficar pronto: serviços, horários, clientes, Pix, link e avisos', href: '#inicio' },
+    { v: '1.24', ic: 'bi-clipboard2-pulse', cor: '#9C6B53', area: 'cabelo', t: 'Ficha técnica de cabelo', s: 'Técnica, produtos com quantidade e fórmula de cada cliente: Clientes → abra a cliente → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-eye', cor: '#8E6C8A', area: 'cilios', t: 'Ficha lash', s: 'Curvatura, espessura e mapping de cada cliente: Clientes → abra a cliente → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-brush', cor: '#B76E79', area: 'sobrancelha', t: 'Ficha de sobrancelha', s: 'Técnica, formato, cor da henna e tempo de fixação de cada cliente: Clientes → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-palette', cor: '#D46A92', area: 'unhas', t: 'Ficha de unhas', s: 'Técnica, formato, tamanho e cores de cada cliente: Clientes → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-download', cor: '#6B8F71', t: 'Baixe seus dados', s: 'Clientes e atendimentos em planilha: Mais → Configurações → Seus dados', href: '#config' },
+    { v: '1.23', ic: 'bi-collection', cor: '#B76E79', t: 'Vários serviços para a mesma cliente', s: 'No novo agendamento: "Adicionar outro serviço". Eles ficam um depois do outro', href: '#agenda' },
+    { v: '1.23', ic: 'bi-box-arrow-in-down-right', cor: '#C9A45C', t: 'Encaixe no mesmo horário', s: 'Mãe e filha juntas? Ligue "Encaixe" no agendamento. O link continua sem deixar choque', href: '#agenda' },
+    { v: '1.22', ic: 'bi-whatsapp', cor: '#25D366', area: 'cilios', t: 'Cuidados pós-aplicação e manutenção', s: 'Ao concluir cílios, os cuidados vão no WhatsApp e a manutenção já sai marcada', href: '#servicos' },
+    { v: '1.19', ic: 'bi-clock-history', cor: '#9C6B53', area: 'cabelo', t: 'Serviços de até 12 horas', s: 'Duração em horas e minutos no serviço e no agendamento', href: '#servicos' },
+    { v: '1.17', ic: 'bi-scissors', cor: '#9C6B53', area: 'cabelo', t: 'Painel da cabeleireira', s: 'Lavagem de 72h depois da química e cuidados no WhatsApp', href: '#cabelo' },
+    { v: '1.16', ic: 'bi-box2-heart', cor: '#B76E79', t: 'Pacotes com valor por tipo/tamanho', s: 'Recebendo no início, no fim ou a cada sessão', href: '#servicos?aba=pacotes' },
+  ];
+  const novidadesVisiveis = () => {
+    const minhas = NOVIDADES.filter(n => !n.area || (empresa.areas || []).includes(n.area));
+    const versoes = [...new Set(minhas.map(n => n.v))].slice(0, 2);
+    return { itens: minhas.filter(n => versoes.includes(n.v)), id: 'novidades-' + (versoes[0] || '') };
+  };
   function cartaoNovidades() {
-    try { if (localStorage.getItem(NOVIDADES_ID)) return ''; } catch (e) {}
+    const { itens, id } = novidadesVisiveis();
+    if (!itens.length) return '';
+    try { if (localStorage.getItem(id)) return ''; } catch (e) {}
     return `<div class="card-db novidades mb-3" id="cardNovidades">
       <div class="card-titulo"><h3><i class="bi bi-stars me-1" style="color:var(--gold)"></i> Novidades no sistema</h3>
         <button class="btn btn-link btn-sm text-decoration-none muted p-0" data-fechar-novidades>Já vi</button></div>
-      <a class="novidade" href="#servicos?aba=pacotes"><span class="mais-ic" style="background:#B76E79"><i class="bi bi-box2-heart"></i></span>
-        <span class="flex-grow-1"><b>Pacotes com valor por tipo/tamanho</b><small>Ex.: pacote de escova (curto, médio, longo), recebendo no início, no fim ou a cada sessão</small></span><i class="bi bi-chevron-right"></i></a>
-      ${(empresa.areas || []).includes('cabelo') ? `<a class="novidade" href="#cabelo"><span class="mais-ic" style="background:#9C6B53"><i class="bi bi-scissors"></i></span>
-        <span class="flex-grow-1"><b>Painel da cabeleireira</b><small>Lavagem de 72h depois da química, cuidados no WhatsApp e ficha técnica das clientes</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
-      ${(empresa.areas || []).includes('cilios') ? `<a class="novidade" href="#servicos"><span class="mais-ic" style="background:#8E6C8A"><i class="bi bi-eye"></i></span>
-        <span class="flex-grow-1"><b>Ficha lash e cuidados pós-aplicação</b><small>Curvatura, espessura e mapping de cada cliente (Clientes → Histórico), cuidados no WhatsApp e manutenção marcada ao concluir</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
+      ${itens.map(n => `<a class="novidade" href="${n.href}"><span class="mais-ic" style="background:${n.cor}"><i class="bi ${n.ic}"></i></span>
+        <span class="flex-grow-1"><b>${esc(n.t)}</b><small>${esc(n.s)}</small></span><i class="bi bi-chevron-right"></i></a>`).join('')}
     </div>`;
   }
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest('[data-fechar-novidades]')) return;
-    try { localStorage.setItem(NOVIDADES_ID, '1'); } catch (e) {}
+    try { localStorage.setItem(novidadesVisiveis().id, '1'); } catch (e) {}
     const c = document.getElementById('cardNovidades'); if (c) c.remove();
   });
 
