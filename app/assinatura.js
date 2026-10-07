@@ -26,7 +26,7 @@
       sb.from('planos').select('*').eq('ativo', true).order('ordem'),
       sb.from('plataforma_config').select('*').eq('id', 1).maybeSingle(),
       sb.from('faturas').select('*').eq('empresa_id', e.id).order('criado_em', { ascending: false }).limit(12),
-      sb.rpc('minha_assinatura'),
+      sb.rpc('minha_assinatura', { p_empresa: e.id }),   // studio aberto (vale também quando a DuoTech entra pelo /super)
       sb.rpc('minhas_indicacoes'),
     ]);
     const indicacoes = rIndica.data || [];
@@ -56,8 +56,9 @@
         </div>
       </div>`;
     else if (ma.lancamento) oferta = `
-      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: Pro por ${moeda(ma.lanc_preco)}/mês${ma.lanc_preco_diamante ? ` e Diamante por ${moeda(ma.lanc_preco_diamante)}/mês` : ''}
-        ${ma.restantes ? `por mais ${plural(ma.restantes)}` : '<b>para sempre</b>'}. Hoje você paga ${moeda(ma.valor)}/mês.</div></div>`;
+      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: ${moeda(ma.valor)}/mês
+        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}.
+        ${ma.lanc_preco_diamante && !ma.diamante_liberado ? `Quando o Diamante lançar: 7 dias grátis e ${moeda(ma.lanc_preco_diamante)}/mês${ma.lanc_meses ? ` nos ${ma.lanc_meses} primeiros meses` : ''}.` : ''}</div></div>`;
     if (ma.diamante_em_breve) oferta += `
       <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático e a IA estão chegando:
         até eles entrarem no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;

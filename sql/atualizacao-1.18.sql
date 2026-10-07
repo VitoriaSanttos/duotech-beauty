@@ -39,3 +39,26 @@ begin
     execute d;
   end if;
 end $$;
+
+-- ---------------------------------------------------------------------
+--  "Minha assinatura" do studio aberto pela DuoTech (/super → entrar no studio):
+--  antes procurava o studio do usuário logado e caía no preço cheio.
+-- ---------------------------------------------------------------------
+create or replace function minha_assinatura(p_empresa uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare eid uuid; e empresas; cfg plataforma_config; usadas int; ja_pagou boolean;
+begin
+  eid := case when p_empresa is not null and acesso_empresa(p_empresa) then p_empresa else minha_empresa() end;
+  if eid is null then raise exception 'Sem acesso'; end if;
+  select * into e from empresas where id = eid;
+  select * into cfg from plataforma_config where id = 1;
+  select count(*) into usadas from empresas where lancamento;
+  ja_pagou := exists (select 1 from faturas where empresa_id = eid and status = 'paga');
+  return _preco_mensal(e) || jsonb_build_object(
+    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_preco_diamante', cfg.lanc_preco_diamante, 'lanc_meses', cfg.lanc_meses,
+    'vagas_restantes', greatest(cfg.lanc_vagas - usadas, 0), 'na_oferta', e.lancamento,
+    'diamante_liberado', coalesce(cfg.pro_liberado, false),
+    'pode_entrar', cfg.lanc_ativo and not e.lancamento and not ja_pagou and usadas < cfg.lanc_vagas);
+end $$;
+revoke execute on function minha_assinatura(uuid) from public, anon;
+grant execute on function minha_assinatura(uuid) to authenticated;
