@@ -46,7 +46,7 @@
   // ---------- o que cada plano libera ----------
   // telas inteiras que pedem um recurso do plano (o banco diz quais recursos cada plano tem)
   const PAG_RECURSO = { financeiro: 'financeiro', relatorios: 'relatorios', estoque: 'estoque', fidelidade: 'fidelidade',
-    vitrine: 'vitrine', vendas: 'vendas', aparencia: 'aparencia' };
+    vitrine: 'vitrine', vendas: 'vendas', aparencia: 'aparencia', cabelo: 'cabelo' };
   const VENDE = {
     financeiro: ['Financeiro', 'Entradas, despesas, contas a pagar e o lucro do mês, tudo calculado sozinho.'],
     relatorios: ['Relatórios', 'Faturamento, serviços que mais vendem e melhores clientes por dia, semana e mês.'],
@@ -62,6 +62,7 @@
     retorno: ['Hora de voltar', 'Veja quem passou do tempo de voltar e chame no WhatsApp com a mensagem pronta.'],
     espera: ['Lista de espera', 'Dia lotado? A cliente entra na fila pelo link e você chama quando abrir vaga.'],
     cupons: ['Cupons de desconto', 'Crie cupons para usar no link de agendamento e veja quantas vezes foram usados.'],
+    cabelo: ['Painel da cabeleireira', 'Retorno de 72h pós-química marcado na hora, cuidados no WhatsApp e a fórmula de cada cliente guardada.'],
     ia: ['Assistente IA', 'Resumo do mês, legendas para posts e respostas prontas para as clientes.'],
     whatsapp_auto: ['WhatsApp automático', 'Confirmação, lembretes e parabéns saem sozinhos do seu WhatsApp.'],
   };
@@ -149,10 +150,11 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo'].includes(nomePag))));
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
     marcarTravados();
+    if (window.CABELO) CABELO.revelar(APP).catch(() => {});
     const box = $('#pagina');
     box.style.animation = 'none'; box.offsetHeight; box.style.animation = '';
     const req = PAG_RECURSO[nomePag];
@@ -453,6 +455,7 @@
       <div class="mais-grupo-t">Gestão</div>
       <div class="mais-grupo">
         ${linha('#servicos', 'bi-magic', '#B76E79', 'Serviços e horários', 'Preços, duração, dias de trabalho e folgas')}
+        ${linha('#cabelo', 'bi-scissors', '#9C6B53', 'Cabelo', 'Retorno de 72h, cuidados e fórmulas', 'data-so-cabelo style="display:none"')}
         ${linha('#fidelidade', 'bi-trophy', '#C9A45C', 'Clube fidelidade', 'Pontos, prêmios e ranking das clientes')}
         ${linha('#relatorios', 'bi-bar-chart-line', '#6B8F71', 'Relatórios', 'Dia, semana e mês')}
         ${linha('#whatsapp', 'bi-whatsapp', '#25D366', 'WhatsApp', 'Lembretes, parabéns, retorno e assistente IA')}
@@ -476,6 +479,7 @@
         <a class="mais-linha" href="#" data-sair><span class="mais-ic" style="background:#C2475A"><i class="bi bi-box-arrow-left"></i></span>
           <span class="mais-txt"><b>Sair</b><small>Encerrar sessão neste aparelho</small></span></a>
       </div>`;
+    if (window.CABELO) CABELO.revelar(APP).catch(() => {});
   }
 
   // link secreto (.ics) que o Google Agenda assina

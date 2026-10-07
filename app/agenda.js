@@ -608,7 +608,11 @@
     if (a.status === 'agendado') acoes = b('confirmado', 'btn-soft', 'bi-check2-circle', 'Confirmar') + b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
     if (a.status === 'confirmado') acoes = b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
     if (a.status === 'em_atendimento') acoes = b('concluir', 'btn-rose w-100', 'bi-check2-all', 'Concluir atendimento');
-    if (a.status === 'concluido') acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
+    if (a.status === 'concluido') {
+      const sq = servicos.find(x => x.id === a.servico_id), cab = window.CABELO && APP.temRecurso('cabelo') && sq && (sq.categoria === 'cabelo' || sq.retorno_horas);
+      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (cab ? b('formula', 'btn-soft', 'bi-eyedropper', a.ficha_tecnica ? 'Fórmula ✓' : 'Fórmula') : '')
+        + (cab && sq.retorno_horas ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
+    }
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
 
     const wa = cli.whatsapp ? `
@@ -779,6 +783,13 @@
         return;
       }
       if (acao === 'recibo') return abrirRecibo(a, cli);
+      if (acao === 'formula') { m.hide(); return CABELO.editarFicha({ ...a, clientes: cli }); }
+      if (acao === 'retorno') {
+        m.hide();
+        const marcou = await CABELO.oferecerRetorno(APP, a, cli, servicos.find(x => x.id === a.servico_id));
+        if (marcou === false) toast('O retorno desse atendimento já está marcado.', 'info');
+        return cal && cal.refetchEvents();
+      }
       if (acao === 'cancelar_serie') {
         const { data: prox } = await sb.from('agendamentos').select('id').eq('serie_id', a.serie_id).gte('inicio', a.inicio).in('status', ['agendado', 'confirmado']);
         if (!confirm(`Cancelar este e os próximos ${Math.max(0, (prox || []).length - 1)} horário(s) do horário fixo de ${cli.nome || 'cliente'}?`)) return;
@@ -891,6 +902,11 @@
 
   // última sessão de um pacote "recebe no fim": hora de cobrar
   if (ok && usoPacote && usoPacote.restam === 0) await PACOTES.receberFim(APP, pacoteUsado);
+  // cabelo: química que pede retorno (ex.: lavagem 72h depois) → já oferece marcar
+  const sRet = servicos.find(x => x.id === a.servico_id);
+  if (ok && sRet && sRet.retorno_horas && window.CABELO && APP.temRecurso('cabelo')) {
+    if (await CABELO.oferecerRetorno(APP, a, cli, sRet)) cal && cal.refetchEvents();
+  }
   if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
     abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id }, cli);
   }

@@ -5,6 +5,14 @@
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR, horaBR, CATEGORIAS, duracaoTxt } = D;
 
+  // texto sugerido de cuidados pós-química (a profissional pode mudar)
+  const CUIDADOS_PADRAO = (h) => `• Não lave o cabelo nas próximas ${h || 72} horas
+• Não prenda: nada de elástico, piranha, grampo ou boné
+• Não coloque o cabelo atrás da orelha
+• Evite suor, chuva, piscina e mar nesse período
+• Se puder, durma com fronha de cetim`;
+  window.CUIDADOS_PADRAO = CUIDADOS_PADRAO;
+
   const DIAS = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado'], [0, 'Domingo']];
 
   window.PAGINAS_APP = window.PAGINAS_APP || {};
@@ -97,7 +105,7 @@
           <div class="info">
             <div class="t">${esc(s.nome)}</div>
             <div class="s"><i class="bi bi-clock me-1"></i>${duracaoTxt(s.duracao_min)}
-              ${s.dias_retorno ? `<span class="ms-2"><i class="bi bi-arrow-repeat me-1"></i>volta em ${s.dias_retorno} dias</span>` : ''}</div>
+              ${s.dias_retorno ? `<span class="ms-2"><i class="bi bi-arrow-repeat me-1"></i>volta em ${s.dias_retorno} dias</span>` : ''}${s.retorno_horas ? `<span class="ms-2"><i class="bi bi-droplet me-1"></i>retorno ${s.retorno_horas}h</span>` : ''}</div>
             <div class="d-flex align-items-center gap-2 mt-1">
               <span class="preco">${moeda(s.preco)}</span>
               ${!s.ativo ? '<span class="selo cancelada">Inativo</span>' : !s.aparece_no_link ? '<span class="selo agendado">Só no balcão</span>' : ''}
@@ -141,6 +149,20 @@
               <div class="col-6"><label class="form-label">Sinal no link</label>
                 <select class="form-select" id="sSinalTipo"><option value="padrao">Padrão do studio</option><option value="valor">Valor fixo</option><option value="nao">Sem sinal</option></select>
                 <input class="form-control mt-2 d-none" id="sSinal" type="number" min="0" step="0.01" inputmode="decimal" placeholder="R$ 0,00"></div>
+              <div class="col-12"><div class="ret-quimica">
+                <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="sRetQ">
+                  <label class="form-check-label" for="sRetQ"><b>A cliente precisa voltar depois</b> <span class="muted small">(ex.: lavagem 72h após progressiva)</span></label></div>
+                <div class="row g-2 mt-1 d-none" id="sRetQBox">
+                  <div class="col-12"><div class="filtros flex-wrap" id="sRetHRap">${[24, 48, 72, 96].map(h => `<button type="button" data-h="${h}">${h}h</button>`).join('')}</div></div>
+                  <div class="col-5"><label class="form-label small mb-1">Depois de</label>
+                    <div class="input-group"><input class="form-control" id="sRetH" type="number" min="1" max="720" value="72"><span class="input-group-text">horas</span></div></div>
+                  <div class="col-7"><label class="form-label small mb-1">Duração do retorno</label>
+                    <div class="input-group"><input class="form-control" id="sRetMin" type="number" min="5" max="600" step="5" value="30"><span class="input-group-text">min</span></div></div>
+                  <div class="col-12"><label class="form-label small mb-1">Nome do retorno</label><input class="form-control" id="sRetNome" maxlength="60" placeholder="Lavagem pós-química"></div>
+                  <div class="col-12"><label class="form-label small mb-1">Cuidados que vão para a cliente no WhatsApp</label>
+                    <textarea class="form-control" id="sCuidados" rows="5" maxlength="1000"></textarea>
+                    <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sCuidPadrao"><i class="bi bi-magic me-1"></i>Usar o texto sugerido</button></div>
+                </div></div></div>
               <div class="col-12">
                 <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sLink"><label class="form-check-label" for="sLink">Aparece no link de agendamento</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sAtivo"><label class="form-check-label" for="sAtivo">Serviço ativo</label></div>
@@ -171,6 +193,17 @@
     $('#sDur').value = s?.duracao_min || 60; marcarDur();
     $('#sDesc').value = s?.descricao || '';
     $('#sRetorno').value = s?.dias_retorno || '';
+    // retorno pós-química
+    $('#sRetQ').checked = !!s?.retorno_horas;
+    $('#sRetH').value = s?.retorno_horas || 72; $('#sRetMin').value = s?.retorno_min || 30;
+    $('#sRetNome').value = s?.retorno_nome || ''; $('#sCuidados').value = s?.cuidados || '';
+    const marcarH = () => $$('#sRetHRap button').forEach(b => b.classList.toggle('ativo', b.dataset.h === String($('#sRetH').value)));
+    const verRetQ = () => { $('#sRetQBox').classList.toggle('d-none', !$('#sRetQ').checked);
+      if ($('#sRetQ').checked && !$('#sCuidados').value.trim()) $('#sCuidados').value = CUIDADOS_PADRAO($('#sRetH').value); };
+    $('#sRetQ').onchange = verRetQ; $('#sRetH').oninput = marcarH;
+    $('#sRetHRap').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { $('#sRetH').value = b.dataset.h; marcarH(); } };
+    $('#sCuidPadrao').onclick = () => { $('#sCuidados').value = CUIDADOS_PADRAO($('#sRetH').value); };
+    marcarH(); verRetQ();
     const e0 = APP.empresa;
     $('#sSinalTipo').options[0].textContent = e0.sinal_modo === 'desligado' ? 'Padrão do studio (desligado)' : `Padrão do studio (${e0.sinal_percentual}%)`;
     $('#sSinalTipo').value = s?.sinal_valor == null ? 'padrao' : Number(s.sinal_valor) > 0 ? 'valor' : 'nao';
@@ -205,6 +238,10 @@
           duracao_min: Number($('#sDur').value || 60),
           descricao: $('#sDesc').value.trim() || null,
           dias_retorno: Number($('#sRetorno').value) || null,
+          retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,
+          retorno_min: $('#sRetQ').checked ? (Number($('#sRetMin').value) || 30) : null,
+          retorno_nome: $('#sRetQ').checked ? ($('#sRetNome').value.trim() || null) : null,
+          cuidados: $('#sRetQ').checked ? ($('#sCuidados').value.trim() || null) : null,
           sinal_valor: $('#sSinalTipo').value === 'padrao' ? null : $('#sSinalTipo').value === 'nao' ? 0 : (Number($('#sSinal').value) || null),
           aparece_no_link: $('#sLink').checked,
           ativo: $('#sAtivo').checked,

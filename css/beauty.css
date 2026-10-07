@@ -789,3 +789,15 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 .pm-recebe button span { color: var(--muted, #8C7A7E); font-size: .7rem; line-height: 1.25; }
 .pm-recebe button.ativo { border-color: var(--rose); background: var(--rose-soft); }
 @media (max-width: 420px) { .pm-recebe { grid-template-columns: 1fr; } .pm-recebe button { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: .45rem; } .pm-recebe button span { flex-basis: 100%; } }
+
+/* ---------- 1.17 · painel cabelo ---------- */
+.cab-hero { display: flex; align-items: center; gap: .8rem; background: linear-gradient(135deg, var(--rose-soft), var(--card, #fff)); border-radius: 18px; padding: .85rem 1rem; border: 1.5px solid var(--line); }
+.cab-hero-ic { width: 46px; height: 46px; border-radius: 14px; background: #9C6B53; color: #fff; display: grid; place-items: center; font-size: 1.35rem; flex-shrink: 0; }
+.cab-t { font-weight: 600; color: var(--plum); font-size: .9rem; padding: .35rem .5rem .2rem; }
+.cab-dica { display: flex; align-items: flex-start; padding: .9rem 1rem; }
+.cab-formula { white-space: pre-line; }
+.ret-quimica { border: 1.5px dashed var(--line); border-radius: 16px; padding: .7rem .8rem; }
+.cab-pend .item { flex-wrap: wrap; }
+.cab-pend .item .corpo { flex: 1 1 200px; min-width: 0; }
+.cab-pend .item .s, .cab-formula { white-space: normal; overflow: visible; text-overflow: clip; }
+.cab-pend .item > .d-flex { margin-left: auto; }
