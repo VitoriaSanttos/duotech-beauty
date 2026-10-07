@@ -735,7 +735,8 @@
             forma = pacoteUsado ? 'pacote' : 'pix'; $('#detDesc').value = Number(a.desconto || 0).toFixed(2);
             marcarForma(); total();
           };
-        }
+          if (a.pacote_id === pac.id || a.forma_pagamento === 'pacote') $('#detPacoteBtn').click();   // sessão marcada pelo pacote
+        } else if (forma === 'pacote') { forma = 'pix'; marcarForma(); }
         if (a.cliente_id && a.servico_id) {   // clube de assinatura: tem crédito para este serviço?
           const { data: cl } = await sb.rpc('clube_da_cliente', { p_cliente: a.cliente_id });
           const item = cl && cl.em_dia && (cl.saldo || []).find(i => i.servico_id === a.servico_id);
@@ -837,6 +838,7 @@
   );
 
   const pago = $('#detPago').checked;
+  let usoPacote = null;
 
   if (clubeUsado) {
     const { data: r, error: er } = await sb.rpc('clube_usar', {
@@ -849,7 +851,7 @@
   }
 
   if (pacoteUsado) {
-    try { await PACOTES.usar(pacoteUsado, a.id); }
+    try { usoPacote = await PACOTES.usar(pacoteUsado, a.id); }
     catch (er) { return toast(erroPt(er), 'erro'); }
   }
 
@@ -887,6 +889,8 @@
     desconto: descontoFinal
   }, m);
 
+  // última sessão de um pacote "recebe no fim": hora de cobrar
+  if (ok && usoPacote && usoPacote.restam === 0) await PACOTES.receberFim(APP, pacoteUsado);
   if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
     abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id }, cli);
   }

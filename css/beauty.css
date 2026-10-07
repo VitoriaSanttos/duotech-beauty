@@ -776,3 +776,16 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 .imp-resumo span { background: var(--nude-2); border-radius: 999px; padding: .2rem .7rem; font-size: .8rem; }
 .imp-resumo .ok { background: #E4F4EC; color: #2F7A5A; }
 .imp-resumo .bad { background: #FBE6E9; color: #A33347; }
+
+/* ---------- 1.16 · modelos de pacote ---------- */
+.pm-card { border: 1.5px solid var(--line); border-radius: 16px; padding: .75rem .9rem; background: var(--card, #fff); height: 100%; }
+.pm-card.off { opacity: .55; }
+.pm-vars { display: flex; flex-wrap: wrap; gap: .35rem; margin-top: .55rem; }
+.pm-vars span { background: var(--rose-soft); color: var(--plum); border-radius: 99px; padding: .2rem .65rem; font-size: .78rem; }
+.pm-recebe { display: grid; grid-template-columns: repeat(3, 1fr); gap: .45rem; }
+.pm-recebe button { border: 1.5px solid var(--line); background: #fff; border-radius: 14px; padding: .6rem .45rem; text-align: left;
+  display: flex; flex-direction: column; gap: .15rem; font-size: .8rem; color: var(--plum); }
+.pm-recebe button i { color: var(--rose); font-size: 1.15rem; }
+.pm-recebe button span { color: var(--muted, #8C7A7E); font-size: .7rem; line-height: 1.25; }
+.pm-recebe button.ativo { border-color: var(--rose); background: var(--rose-soft); }
+@media (max-width: 420px) { .pm-recebe { grid-template-columns: 1fr; } .pm-recebe button { flex-direction: row; flex-wrap: wrap; align-items: center; column-gap: .45rem; } .pm-recebe button span { flex-basis: 100%; } }

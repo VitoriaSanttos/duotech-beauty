@@ -292,7 +292,7 @@
     function ligarAba() {
       const r = $('#fResgatar'); if (r) r.onclick = () => resgatar(c, f.pontos);
       const vp = $('#fVenderPacote'); if (vp) vp.onclick = () => PACOTES.vender(APP, c, () => abrirFicha(c.id));
-      if (fichaAba === 'pacotes') PACOTES.ligarCartoes($('#fConteudo'), () => abrirFicha(c.id));
+      if (fichaAba === 'pacotes') PACOTES.ligarCartoes($('#fConteudo'), () => abrirFicha(c.id), APP);
       const na = $('#fNovaAnam'); if (na) na.onclick = () => ANAMNESE.nova(APP, c, () => abrirFicha(c.id));
       if (fichaAba === 'anamnese') ANAMNESE.ligarLista($('#fConteudo'), APP, c);
       const aj = $('#fAjustar'); if (aj) aj.onclick = async () => {
