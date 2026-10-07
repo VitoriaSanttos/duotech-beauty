@@ -355,7 +355,7 @@
 
   // ---------- meta do mês (1.13) ----------
   // novidades da versão: atalhos para o que acabou de chegar (some quando ela fecha)
-  const NOVIDADES_ID = 'novidades-1.17';
+  const NOVIDADES_ID = 'novidades-1.22';
   function cartaoNovidades() {
     try { if (localStorage.getItem(NOVIDADES_ID)) return ''; } catch (e) {}
     return `<div class="card-db novidades mb-3" id="cardNovidades">
@@ -365,6 +365,8 @@
         <span class="flex-grow-1"><b>Pacotes com valor por tipo/tamanho</b><small>Ex.: pacote de escova (curto, médio, longo), recebendo no início, no fim ou a cada sessão</small></span><i class="bi bi-chevron-right"></i></a>
       ${(empresa.areas || []).includes('cabelo') ? `<a class="novidade" href="#cabelo"><span class="mais-ic" style="background:#9C6B53"><i class="bi bi-scissors"></i></span>
         <span class="flex-grow-1"><b>Painel da cabeleireira</b><small>Lavagem de 72h depois da química, cuidados no WhatsApp e ficha técnica das clientes</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
+      ${(empresa.areas || []).includes('cilios') ? `<a class="novidade" href="#servicos"><span class="mais-ic" style="background:#8E6C8A"><i class="bi bi-eye"></i></span>
+        <span class="flex-grow-1"><b>Ficha lash e cuidados pós-aplicação</b><small>Curvatura, espessura e mapping de cada cliente (Clientes → Histórico), cuidados no WhatsApp e manutenção marcada ao concluir</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
     </div>`;
   }
   document.addEventListener('click', (ev) => {

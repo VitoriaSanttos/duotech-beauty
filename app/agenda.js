@@ -613,7 +613,7 @@
     if (a.status === 'em_atendimento') acoes = b('concluir', 'btn-rose w-100', 'bi-check2-all', 'Concluir atendimento');
     if (a.status === 'concluido') {
       const sq = servicos.find(x => x.id === a.servico_id), cab = window.CABELO && APP.temRecurso('cabelo') && APP.temArea('cabelo') && sq && sq.retorno_horas;
-      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (window.FICHA_TEC && APP.temArea('cabelo') ? b('formula', 'btn-soft', 'bi-clipboard2-pulse', a.ficha || a.ficha_tecnica ? 'Ficha técnica ✓' : 'Ficha técnica') : '')
+      acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (window.FICHA_TEC && FICHA_TEC.disponivel(APP) ? b('formula', 'btn-soft', 'bi-clipboard2-pulse', a.ficha || a.ficha_tecnica ? 'Ficha técnica ✓' : 'Ficha técnica') : '')
         + (cab ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
     }
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
@@ -653,7 +653,7 @@
           ${cli.whatsapp ? `<div><i class="bi bi-whatsapp"></i><span>${foneBonito(cli.whatsapp)}</span></div>` : ''}
           ${a.observacoes ? `<div><i class="bi bi-chat-left-text"></i><span>${esc(a.observacoes)}</span></div>` : ''}
         </div>
-        ${window.FICHA_TEC && APP.temArea('cabelo') && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
+        ${window.FICHA_TEC && FICHA_TEC.disponivel(APP) && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
         <div id="detUltFicha"></div>
         ${sinalHtml}
 
@@ -912,12 +912,26 @@
   if (ok && sRet && sRet.retorno_horas && window.CABELO && APP.temRecurso('cabelo') && APP.temArea('cabelo')) {
     if (await CABELO.oferecerRetorno(APP, a, cli, sRet)) cal && cal.refetchEvents();
   }
+  // cílios: cuidados pós-aplicação no WhatsApp e já marcar a manutenção
+  if (ok && sRet && sRet.categoria === 'cilios' && APP.temArea('cilios')) {
+    if (sRet.cuidados && cli.whatsapp && confirm(`Mandar os cuidados pós-aplicação para ${pn(cli.nome)} no WhatsApp?`)) {
+      window.open(linkWa(cli.whatsapp, `Oi, ${pn(cli.nome)}! ✨ Seus cílios ficaram lindos! Para durarem mais:\n\n${sRet.cuidados.trim()}\n\nQualquer dúvida, me chama aqui. 💖\n_${APP.empresa.nome}_`), '_blank');
+    }
+    if (sRet.dias_retorno && a.cliente_id) {
+      const prox = new Date(new Date(a.inicio).getTime() + sRet.dias_retorno * 864e5);
+      if (confirm(`Já marcar a manutenção de ${pn(cli.nome)} para ${prox.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' })} (daqui ${sRet.dias_retorno} dias)?`)) {
+        abrirNovo({ inicio: prox, cliente: { id: a.cliente_id, nome: cli.nome, whatsapp: cli.whatsapp } });
+        if (servicos.some(x => x.id === sRet.id)) { $('#agServ').value = sRet.id; $('#agServ').onchange(); }
+        return;
+      }
+    }
+  }
   if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
     abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id }, cli);
   }
 };
     // a cliente chegou: mostra a última ficha técnica dela (fórmula, produtos, técnica)
-    if (window.FICHA_TEC && APP.temArea('cabelo') && a.cliente_id && a.status !== 'concluido') FICHA_TEC.ultima(a.cliente_id, a.id).then(u => {
+    if (window.FICHA_TEC && FICHA_TEC.disponivel(APP) && a.cliente_id && a.status !== 'concluido') FICHA_TEC.ultima(a.cliente_id, a.id).then(u => {
       const box = $('#detUltFicha'); if (!u || !box || FICHA_TEC.vazia(FICHA_TEC.daAg(u))) return;
       box.innerHTML = `<details class="ult-ficha"><summary><i class="bi bi-clipboard2-pulse me-1"></i>Última ficha técnica · ${new Date(u.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })} · ${esc(u.servico_nome)}</summary>${FICHA_TEC.resumoHtml(u)}</details>`;
     }).catch(() => {});
