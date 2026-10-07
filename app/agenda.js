@@ -157,7 +157,7 @@
   async function buscarEventos(info, ok, falha) {
     try {
       let q = sb.from('agendamentos')
-        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, sinal_valor, sinal_pago, sinal_informado_em, clientes(nome, whatsapp), servicos(categoria)')
+        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, encaixe, grupo_id, sinal_valor, sinal_pago, sinal_informado_em, clientes(nome, whatsapp), servicos(categoria)')
         .eq('empresa_id', APP.empresa.id)
         .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString());
       if (!mostrarCancelados) q = q.not('status', 'in', '(cancelado,faltou)');
@@ -169,7 +169,7 @@
         const cat = CATEGORIAS[a.servicos?.categoria] || CATEGORIAS.outros;
         return {
           id: a.id, start: a.inicio, end: a.fim,
-          title: `${a.clientes?.nome || 'Cliente'} · ${a.servico_nome}`,
+          title: `${a.encaixe ? '⤵ ' : ''}${a.clientes?.nome || 'Cliente'} · ${a.servico_nome}`,
           backgroundColor: cat.cor, borderColor: cat.cor,
           classNames: ['ev-' + a.status],
           editable: ['agendado', 'confirmado'].includes(a.status),
@@ -303,12 +303,17 @@
                   <option value="outro">Outro (digitar)</option>
                 </select>
                 <input class="form-control mt-2 d-none" id="agServNome" placeholder="Nome do serviço" maxlength="80">
+                <div id="agExtras"></div>
+                <button type="button" class="btn btn-link btn-sm p-0 mt-1 text-decoration-none" id="agAddServ"><i class="bi bi-plus-circle me-1"></i>Adicionar outro serviço para a mesma cliente</button>
+                <div class="small muted mt-1" id="agExtrasInfo"></div>
               </div>
               <div class="col-6"><label class="form-label">Dia</label><input class="form-control" type="date" id="agData" required></div>
               <div class="col-6"><label class="form-label">Horário</label><input class="form-control" type="time" id="agHora" step="${iv * 60}" required></div>
               <div class="col-6"><label class="form-label">Duração</label>${D.campoDuracao('agDur')}</div>
               <div class="col-6 so-cliente"><label class="form-label">Valor (R$)</label><input class="form-control" type="number" id="agPreco" min="0" step="0.01" inputmode="decimal"></div>
               <div class="col-12"><div id="agAvisos"></div></div>
+              <div class="col-12 so-cliente"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="agEncaixe">
+                <label class="form-check-label" for="agEncaixe"><b>Encaixe</b> <span class="muted small">(marcar mesmo tendo outra cliente no mesmo horário, ex.: mãe e filha)</span></label></div></div>
               <div class="col-12 so-cliente"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
               <div class="col-12" id="agRepBox"><label class="form-label"><i class="bi bi-arrow-repeat me-1"></i>Horário fixo</label>
                 <div class="row g-2"><div class="col-7"><select class="form-select" id="agRepetir">
@@ -357,6 +362,8 @@
     const durSel = fim ? Math.round((new Date(fim) - ini) / 60000) : null;
     durAg.set(ag ? Math.round((new Date(ag.fim) - new Date(ag.inicio)) / 60000) : (durSel && durSel > 30 ? durSel : 60));
     $('#agPreco').value = ag ? Number(ag.preco).toFixed(2) : '';
+    $('#agExtras').innerHTML = ''; $('#agAddServ').classList.toggle('d-none', !!ag); $('#agEncaixe').checked = !!(ag && ag.encaixe);
+    infoExtras();
     $('#agObs').value = ag?.observacoes || '';
     $('#agAvisar').checked = !ag;
     $('#agRepetir').value = ''; $('#agVezes').disabled = true;
@@ -377,6 +384,17 @@
       checar();
     };
     ['agData', 'agHora'].forEach(id => $('#' + id).onchange = checar);
+    $('#agEncaixe').onchange = checar;
+    $('#agAddServ').onclick = () => {
+      $('#agExtras').insertAdjacentHTML('beforeend', `<div class="ag-extra d-flex gap-2 align-items-center mt-2">
+        <span class="muted small">+</span>
+        <select class="form-select form-select-sm" data-extra><option value="">Escolha o serviço…</option>${servicos.filter(x => x.ativo !== false).map(x =>
+          `<option value="${x.id}">${esc(x.nome)} · ${duracaoTxt(x.duracao_min)} · ${moeda(x.preco)}</option>`).join('')}</select>
+        <button type="button" class="btn btn-link text-danger p-0" data-tirar title="Tirar"><i class="bi bi-x-lg"></i></button></div>`);
+      infoExtras(); checar();
+    };
+    $('#agExtras').onchange = () => { infoExtras(); checar(); };
+    $('#agExtras').onclick = (e) => { if (e.target.closest('[data-tirar]')) { e.target.closest('.ag-extra').remove(); infoExtras(); checar(); } };
 
     $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
     $('#agCliBusca').onfocus = () => { if (!$('#agCliBusca').value) buscarCliente(); };
@@ -435,9 +453,22 @@
     if (cal) cal.refetchEvents();
   }
 
+  // serviços a mais para a mesma cliente (ficam um depois do outro)
+  const extrasEscolhidos = () => $$('#agExtras [data-extra]').map(sel => servicos.find(x => x.id === sel.value)).filter(Boolean);
+  function infoExtras() {
+    const ex = extrasEscolhidos(), box = $('#agExtrasInfo'); if (!box) return;
+    $('#agRepetir').disabled = ex.length > 0;
+    if (ex.length && $('#agRepetir').value) { $('#agRepetir').value = ''; $('#agVezes').disabled = true; }
+    if (!ex.length) { box.innerHTML = ''; return; }
+    const [ini, fim] = lerHorario();
+    const durTot = Math.round((fim - ini) / 60000), valor = Number($('#agPreco').value || 0) + ex.reduce((t, x) => t + Number(x.preco || 0), 0);
+    box.innerHTML = `<i class="bi bi-collection me-1"></i>${ex.length + 1} serviços, um depois do outro · total ${duracaoTxt(durTot)} · ${moeda(valor)}${isNaN(fim) ? '' : ` · termina às ${horaBR(fim)}`}`;
+  }
+  // início e fim do bloco inteiro (serviço principal + extras)
   function lerHorario() {
     const ini = new Date(`${$('#agData').value}T${$('#agHora').value}`);
-    const fim = new Date(ini.getTime() + Number($('#agDur').value || 0) * 60000);
+    const extra = extrasEscolhidos().reduce((t, x) => t + Number(x.duracao_min || 0), 0);
+    const fim = new Date(ini.getTime() + (Number($('#agDur').value || 0) + extra) * 60000);
     return [ini, fim];
   }
 
@@ -445,7 +476,10 @@
     if (!$('#agData').value || !$('#agHora').value || !$('#agDur').value) return [];
     const [ini, fim] = lerHorario();
     if (isNaN(ini)) return [];
-    const lista = await avisos(ini, fim, agEditando?.id);
+    let lista = await avisos(ini, fim, agEditando?.id);
+    infoExtras();
+    if (modo !== 'eu' && $('#agEncaixe') && $('#agEncaixe').checked) lista = lista.map(a => a.tipo === 'erro' ? { tipo: 'aviso', txt: a.txt.replace('Choca com', 'Encaixe junto com') } : a);
+    else if (lista.some(a => a.tipo === 'erro') && modo !== 'eu') lista.push({ tipo: 'aviso', txt: 'É um encaixe (ex.: mãe e filha)? Ligue "Encaixe" abaixo para marcar mesmo assim.' });
     $('#agAvisos').innerHTML = lista.map(a => `<div class="aviso-linha ${a.tipo}"><i class="bi ${a.tipo === 'erro' ? 'bi-x-octagon' : 'bi-exclamation-triangle'} me-1"></i>${esc(a.txt)}</div>`).join('');
     return lista;
   }
@@ -464,7 +498,10 @@
     const [ini, fim] = lerHorario();
     if (isNaN(ini)) return toast('Confira o dia e o horário.', 'erro');
     const lista = await checar();
-    if (lista.some(a => a.tipo === 'erro')) return toast('Esse horário já está ocupado.', 'erro');
+    const encaixe = $('#agEncaixe').checked;
+    if (lista.some(a => a.tipo === 'erro')) return toast('Esse horário já está ocupado. Se for encaixe, ligue "Encaixe".', 'erro');
+    const extras = agEditando ? [] : extrasEscolhidos();
+    if ($$('#agExtras [data-extra]').some(sel => !sel.value)) return toast('Escolha o serviço extra (ou tire a linha).', 'erro');
 
     carregando(btn, true, 'Salvando...');
     try {
@@ -486,12 +523,15 @@
         agCliente = cli;
       }
 
+      const fim1 = new Date(ini.getTime() + dur * 60000);   // fim do serviço principal (os extras vêm depois)
+      const grupo = extras.length ? (crypto.randomUUID ? crypto.randomUUID() : null) : (agEditando ? agEditando.grupo_id : null);
       const dados = {
         empresa_id: APP.empresa.id, cliente_id: cli.id,
         servico_id: serv ? serv.id : null, servico_nome: servNome,
-        inicio: ini.toISOString(), fim: fim.toISOString(),
+        inicio: ini.toISOString(), fim: fim1.toISOString(),
         preco: Number($('#agPreco').value || 0),
         observacoes: $('#agObs').value.trim() || null,
+        encaixe, grupo_id: grupo,
       };
       const rep = agEditando ? '' : $('#agRepetir').value;
       const serie = rep ? (crypto.randomUUID ? crypto.randomUUID() : null) : null;
@@ -500,26 +540,37 @@
       else r = await sb.from('agendamentos').insert({ ...dados, status: 'agendado', origem: 'balcao', serie_id: serie }).select('id').single();
       if (r.error) throw r.error;
 
+      // serviços a mais para a mesma cliente: um depois do outro, no mesmo grupo
+      let t = fim1;
+      for (const x of extras) {
+        const f = new Date(t.getTime() + Number(x.duracao_min || 60) * 60000);
+        const { error: ex } = await sb.from('agendamentos').insert({ ...dados, servico_id: x.id, servico_nome: x.nome, preco: Number(x.preco || 0),
+          inicio: t.toISOString(), fim: f.toISOString(), status: 'agendado', origem: 'balcao' });
+        if (ex) throw ex;
+        t = f;
+      }
+      const nomeTudo = [servNome, ...extras.map(x => x.nome)].join(' + ');
+
       // horário fixo: marca as próximas vezes (pula as que já estão ocupadas)
       const marcadas = [ini], puladas = [];
       if (rep) {
-        const vezes = Number($('#agVezes').value || 4), dur = fim - ini;
+        const vezes = Number($('#agVezes').value || 4), dur = fim1 - ini;
         for (let k = 1; k < vezes; k++) {
           const d = proximaVez(ini, rep, k), f = new Date(d.getTime() + dur);
           const conf = await avisos(d, f);
-          if (conf.some(x => x.tipo === 'erro')) { puladas.push(d); continue; }
+          if (!encaixe && conf.some(x => x.tipo === 'erro')) { puladas.push(d); continue; }
           const { error: e2 } = await sb.from('agendamentos').insert({ ...dados, inicio: d.toISOString(), fim: f.toISOString(), status: 'agendado', origem: 'balcao', serie_id: serie });
           if (e2) puladas.push(d); else marcadas.push(d);
         }
       }
 
       bootstrap.Modal.getInstance('#mAg').hide();
-      toast(agEditando ? 'Atendimento atualizado!' : rep ? `Horário fixo: ${marcadas.length} horário(s) marcados! 💖` : 'Agendado! 💖', 'ok');
+      toast(agEditando ? 'Atendimento atualizado!' : rep ? `Horário fixo: ${marcadas.length} horário(s) marcados! 💖` : extras.length ? `${extras.length + 1} serviços agendados! 💖` : 'Agendado! 💖', 'ok');
       if (puladas.length) alert(`Estes dias já estavam ocupados e ficaram de fora:\n\n${puladas.map(d => '• ' + quando(d)).join('\n')}`);
       if (cal) cal.refetchEvents();
       if ($('#agAvisar').checked && cli.whatsapp) {
         window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini)
-          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, servNome, ini)), '_blank');
+          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, nomeTudo, ini)), '_blank');
       }
     } catch (e) { toast(erroPt(e), 'erro'); }
     carregando(btn, false);
@@ -637,7 +688,9 @@
           <div><h5 class="modal-title mb-0">${esc(cli.nome || 'Cliente')}</h5>
             <span class="selo ${a.status} mt-1"><i class="bi ${st.icone}"></i>${st.nome}</span>
             ${a.origem === 'link' ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-link-45deg"></i>Pelo link</span>' : ''}
-            ${a.serie_id ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-arrow-repeat"></i>Horário fixo</span>' : ''}</div>
+            ${a.serie_id ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-arrow-repeat"></i>Horário fixo</span>' : ''}
+            ${a.encaixe ? '<span class="selo confirmado mt-1 ms-1"><i class="bi bi-box-arrow-in-down-right"></i>Encaixe</span>' : ''}
+            ${a.grupo_id ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-collection"></i>Vários serviços</span>' : ''}</div>
         </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
