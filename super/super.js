@@ -102,6 +102,7 @@
           <div class="info">
             <span><i class="bi bi-gem me-1"></i>${esc(planos[e.plano_id]?.nome || e.plano_id)}${e.lancamento ? ' <b style="color:var(--gold)">· fundadora</b>' : ''}</span>
             <span><i class="bi bi-calendar-event me-1"></i>${vencimentoTexto(e)}</span>
+            ${(e.areas || []).length ? `<span><i class="bi bi-tags me-1"></i>${e.areas.map(a => esc((AREAS.find(x => x[0] === a) || [a, a])[1])).join(', ')}</span>` : ''}
             ${e.cidade ? `<span><i class="bi bi-geo-alt me-1"></i>${esc(e.cidade)}</span>` : ''}
             ${e.whatsapp ? `<span><i class="bi bi-whatsapp me-1"></i>${esc(foneBonito(e.whatsapp))}</span>` : ''}
           </div>
@@ -139,6 +140,14 @@
     location.href = '/app/?empresa=' + id;
   }
 
+  // ---------- área de atuação (o que aparece no sistema de cada studio) ----------
+  const AREAS = [['cabelo', 'Cabelo'], ['sobrancelha', 'Sobrancelhas'], ['cilios', 'Cílios'], ['unhas', 'Unhas'],
+    ['estetica', 'Estética'], ['laser', 'Laser'], ['maquiagem', 'Maquiagem'], ['outros', 'Outros']];
+  const caixasArea = (box, nome, marcadas) => {
+    $(box).innerHTML = AREAS.map(([v, t]) => `<label class="form-check"><input class="form-check-input" type="checkbox" name="${nome}" value="${v}" ${(marcadas || []).includes(v) ? 'checked' : ''}> <span class="form-check-label">${t}</span></label>`).join('');
+  };
+  const areasMarcadas = (nome) => $$(`input[name=${nome}]:checked`).map(i => i.value);
+
   // ---------- novo studio ----------
   let slugManual = false;
   let leadDoNovo = null;
@@ -150,6 +159,7 @@
     leadDoNovo = pre ? pre.id : null;
     $('#nPlano').value = 'pro';
     $('#nIndica').value = pre && /^indica:/.test(pre.origem || '') ? pre.origem.slice(7) : '';
+    caixasArea('#nAreas', 'area', pre && pre.area && AREAS.some(a => a[0] === pre.area) ? [pre.area] : []);
     if (pre) {
       $('#nNome').value = pre.instagram ? pre.instagram.replace(/[._]/g, ' ') : ('Studio ' + (pre.nome || '').split(' ')[0]);
       $('#nSlug').value = slugify($('#nNome').value);
@@ -184,6 +194,10 @@
       const r = await funcao('plataforma', dados);
       mNovo.hide();
       toast('Studio criado! 🎉', 'ok');
+      if (r.empresa?.id && dados.areas.length) {
+        const { error: ea } = await sb.from('empresas').update({ areas: dados.areas }).eq('id', r.empresa.id);
+        if (ea) toast('Studio criado, mas a área não foi salva: ' + erroPt(ea), 'erro');
+      }
       const indica = $('#nIndica').value.trim();
       if (indica && r.empresa?.id) {
         const { data: ri, error: ei } = await sb.rpc('registrar_indicacao', { p_indicada: r.empresa.id, p_codigo: indica });
@@ -237,6 +251,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     sb.from('empresas_notas').select('obs').eq('empresa_id', e.id).maybeSingle()
       .then(({ data }) => { if (editando && editando.id === e.id) $('#eObs').value = (data && data.obs) || ''; });
     $('#eLanc').checked = !!e.lancamento;
+    caixasArea('#eAreas', 'eArea', e.areas);
     $('#eSenha').value = '';
     mEditar.show();
   }
@@ -270,6 +285,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       instancia_whatsapp: $('#eInst').value.trim() || null,
       teste_ate: $('#eTeste').value || editando.teste_ate,
       pago_ate: $('#ePago').value || null,
+      areas: areasMarcadas('eArea'),
       lancamento: $('#eLanc').checked, lancamento_em: $('#eLanc').checked ? (editando.lancamento_em || new Date().toISOString()) : null,
     }).eq('id', editando.id);
     if (!error) {   // anotações da DuoTech ficam numa tabela só sua (o studio não enxerga)

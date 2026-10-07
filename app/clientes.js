@@ -241,8 +241,8 @@
       historico: () => f.historico.length ? `<div class="lista">${f.historico.map(a => `
           <div class="item"><div class="hora" style="min-width:64px;font-size:.78rem">${new Date(a.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
             <div class="corpo"><div class="t">${esc(a.servico)}</div><div class="s">${horaBR(a.inicio)} · ${moeda(a.valor)}${a.status === 'concluido' && !a.pago ? ' · <b class="text-danger">não pago</b>' : ''}</div>
-              ${window.FICHA_TEC ? FICHA_TEC.resumoHtml(a) : ''}
-              ${window.FICHA_TEC && a.status === 'concluido' ? `<button class="btn btn-link btn-sm p-0 text-decoration-none" data-ficha-tec="${a.id}"><i class="bi bi-clipboard2-pulse me-1"></i>${FICHA_TEC.vazia(FICHA_TEC.daAg(a)) ? 'Anotar ficha técnica' : 'Editar ficha técnica'}</button>` : ''}</div>
+              ${window.FICHA_TEC && APP.temArea('cabelo') ? FICHA_TEC.resumoHtml(a) : ''}
+              ${window.FICHA_TEC && APP.temArea('cabelo') && a.status === 'concluido' ? `<button class="btn btn-link btn-sm p-0 text-decoration-none" data-ficha-tec="${a.id}"><i class="bi bi-clipboard2-pulse me-1"></i>${FICHA_TEC.vazia(FICHA_TEC.daAg(a)) ? 'Anotar ficha técnica' : 'Editar ficha técnica'}</button>` : ''}</div>
             <span class="selo ${a.status}">${STATUS[a.status]}</span></div>`).join('')}</div>`
         : '<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento ainda.</div>',
       pontos: () => !APP.temRecurso('fidelidade') ? APP.travado('fidelidade', true) : `

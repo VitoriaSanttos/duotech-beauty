@@ -41,13 +41,8 @@
   // ---------------------------------------------------------------
   //  Mostrar o "Cabelo" no menu só para quem tem serviço de cabelo
   // ---------------------------------------------------------------
-  let temCabelo = null;
   async function revelar(app) {
-    if (temCabelo === null) {
-      const { data } = await sb.from('servicos').select('id').eq('empresa_id', app.empresa.id)
-        .or('categoria.eq.cabelo,retorno_horas.not.is.null').limit(1);
-      temCabelo = !!(data && data.length);
-    }
+    const temCabelo = !!(app && app.temArea && app.temArea('cabelo'));
     $$('[data-so-cabelo]').forEach(el => { el.style.display = temCabelo ? '' : 'none'; });
   }
 
@@ -123,6 +118,11 @@
   let busca = '', APP_ATUAL = window.APP;
   async function pagina(box, app) {
     APP_ATUAL = app;
+    if (!app.temArea('cabelo')) {
+      box.innerHTML = `<div class="card-db vazio"><i class="bi bi-scissors"></i><b>Painel para cabeleireiras</b>
+        <div class="small mt-1">Este painel aparece para studios da área de cabelo. Trabalha com cabelo? Fale com a DuoTech pelo WhatsApp que a gente libera para você. 💖</div></div>`;
+      return;
+    }
     const { data: servs, error } = await sb.from('servicos').select('id, nome, categoria, retorno_horas, retorno_nome, retorno_min, cuidados').eq('empresa_id', app.empresa.id);
     if (error) throw error;
     const sQuimica = (servs || []).filter(s => s.retorno_horas), idsQ = sQuimica.map(s => s.id);
