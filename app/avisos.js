@@ -27,6 +27,22 @@
     return reg ? reg.pushManager.getSubscription() : null;
   }
 
+  // inscreve no serviço de avisos do celular; se o serviço falhar, tenta de novo uma vez
+  async function inscrever(reg, chave) {
+    const pedir = () => reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ParaBytes(chave) });
+    try { return await pedir(); }
+    catch (e1) {
+      if (!/push service|Registration failed|AbortError/i.test(`${e1.name} ${e1.message}`)) throw e1;
+      await new Promise(r => setTimeout(r, 1500));
+      const velha = await reg.pushManager.getSubscription().catch(() => null);
+      if (velha) await velha.unsubscribe().catch(() => {});
+      try { return await pedir(); }
+      catch (e2) { throw new Error(MSG_SERVICO); }
+    }
+  }
+  const brave = () => !!(navigator.brave);
+  const MSG_SERVICO = 'O celular não conseguiu ligar os avisos (o serviço de notificações do Google não respondeu). Veja as dicas em "Não está tocando?" logo abaixo.';
+
   async function ativar() {
     if (!suporta()) throw new Error(ehIOS() ? 'No iPhone, primeiro adicione o sistema à Tela de Início e abra por lá.' : 'Este navegador não aceita avisos. Use o Google Chrome.');
     const perm = await Notification.requestPermission();
@@ -40,7 +56,7 @@
       const atual = btoa(String.fromCharCode(...new Uint8Array(sub.options.applicationServerKey))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
       if (atual !== chave) { await sub.unsubscribe(); sub = null; }
     }
-    if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64ParaBytes(chave) });
+    if (!sub) sub = await inscrever(reg, chave);
     const j = sub.toJSON();
     const { error } = await sb.rpc('registrar_push', { p_empresa: APP.empresa.id, p_endpoint: j.endpoint, p_p256dh: j.keys.p256dh, p_auth: j.keys.auth });
     if (error) throw error;
@@ -136,7 +152,16 @@
     const reg = suporta() ? await navigator.serviceWorker.getRegistration('/').catch(() => null) : null;
     add(!!reg, 'App instalado no navegador', 'Feche e abra o sistema de novo.');
     const sub = reg ? await reg.pushManager.getSubscription().catch(() => null) : null;
-    add(!!sub, 'Este aparelho está inscrito', 'Toque em Ligar avisos.');
+    add(!!sub, 'Este aparelho está inscrito', 'Toque em Ligar avisos. Se aparecer erro de "serviço de notificações", siga as dicas abaixo.');
+    if (!sub && !ehIOS()) itens.push(`<div class="item"><i class="bi bi-lightbulb" style="font-size:1.2rem;color:var(--gold)"></i><div class="corpo"><div class="t" style="white-space:normal">Se der erro ao ligar os avisos</div>
+      <div class="s" style="white-space:normal">
+        ${brave() ? '<b>Você está no Brave:</b> ele bloqueia avisos. Use o <b>Google Chrome</b> ou, no Brave, ative Configurações → Privacidade → "Usar serviços do Google para mensagens push".<br>' : ''}
+        1. Use o <b>Google Chrome</b> (não o navegador do Instagram, Samsung Internet ou modo anônimo).<br>
+        2. Desligue VPN, bloqueador de anúncios ou "DNS privado" e o modo economia de bateria/dados.<br>
+        3. Atualize o Chrome e o <b>Google Play Services</b> na Play Store.<br>
+        4. Confira se a data e a hora do celular estão automáticas.<br>
+        5. Tente de novo. Se continuar, no Chrome: cadeado 🔒 → Configurações do site → <b>Limpar e redefinir</b>, entre de novo e toque em Ligar avisos.<br>
+        Celulares sem os serviços do Google (alguns Huawei/Honor) não recebem avisos: deixe o sistema aberto que ele toca o som.</div></div></div>`);
     try {
       const v = await funcao('notificar', { acao: 'verificar' });
       add(true, 'Função "notificar" encontrada');
