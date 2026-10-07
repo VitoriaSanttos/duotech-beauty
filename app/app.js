@@ -300,6 +300,7 @@
           <div class="valor">${r.clientes_total}</div><div class="rotulo">Clientes cadastradas</div></div></div>
       </div>
 
+      ${passosIniciais()}
       ${cartaoNovidades()}
       ${cartaoMeta(Number(r.faturamento_mes) || 0, feitosMes || 0, (voltar || []).filter(v => !v.avisada_em || (Date.now() - new Date(v.avisada_em)) > 15 * 864e5).length)}
 
@@ -328,7 +329,6 @@
               <button class="btn btn-rose btn-sm" data-copiar-link><i class="bi bi-share me-1"></i>Enviar</button></div>
             <p class="muted small mt-2 mb-0">Coloque na bio do Instagram e no status do WhatsApp. As clientes escolhem o serviço e o horário livre sozinhas.</p>
           </div>
-          ${passosIniciais()}
         </div>
       </div>`;
 
@@ -407,23 +407,46 @@
     toast(v.trim() ? 'Meta salva! Bora bater 💪' : 'Meta removida.', 'ok'); ir();
   }
 
+  // ---------- primeiros passos guiados (some quando tudo estiver feito) ----------
+  const PASSOS_OCULTO = () => 'passos-ocultos-' + empresa.id;
   function passosIniciais() {
+    try { if (localStorage.getItem(PASSOS_OCULTO())) return ''; } catch (e) {}
+    setTimeout(preencherPassos, 0);
+    return '<div class="card-db" id="cardPassos"><div class="esqueleto" style="height:180px"></div></div>';
+  }
+  async function preencherPassos() {
+    const box = $('#cardPassos'); if (!box) return;
+    const [rs, rc, rl] = await Promise.all([
+      sb.from('servicos').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id).eq('ativo', true),
+      sb.from('clientes').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id),
+      sb.from('agendamentos').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id).eq('origem', 'link'),
+    ]);
+    let avisos = false;
+    try { const reg = await navigator.serviceWorker.getRegistration('/'); avisos = !!(reg && await reg.pushManager.getSubscription()) && Notification.permission === 'granted'; } catch (e) {}
+    const h = empresa.horarios || {};
     const passos = [
-      { ok: !!(empresa.logo_url || empresa.foto_url), txt: 'Colocar sua logo, foto e cores', href: '#aparencia' },
-      { ok: !!empresa.whatsapp, txt: 'Informar o WhatsApp do studio', href: '#config' },
-      { ok: false, txt: 'Revisar serviços, preços e horários', href: '#servicos' },
-      { ok: false, txt: 'Ligar os avisos no celular', href: '#avisos' },
-      { ok: false, txt: 'Colocar o link na bio do Instagram', href: '#', copiar: true },
+      { ok: (rs.count || 0) > 0, txt: 'Cadastrar seus serviços e preços', dica: 'Nome, preço e quanto tempo leva', href: '#servicos' },
+      { ok: Object.values(h).some(t => (t || []).length), txt: 'Colocar seus dias e horários de trabalho', dica: 'O link só mostra horários livres dentro deles', href: '#servicos?aba=horarios' },
+      { ok: (rc.count || 0) >= 5, txt: 'Trazer suas clientes', dica: 'Importe da planilha, da lista ou dos contatos do celular', href: '#clientes' },
+      { ok: !!empresa.pix_chave, txt: 'Cadastrar sua chave Pix', dica: 'Para o sinal: a cliente paga e não falta', href: '#servicos?aba=sinal' },
+      { ok: (rl.count || 0) > 0, txt: 'Colocar o link na bio e receber o 1º agendamento', dica: 'Toque aqui para copiar o seu link', href: '#', copiar: true },
+      { ok: avisos, txt: 'Ligar os avisos neste celular', dica: 'Ele toca a cada agendamento novo', href: '#avisos' },
+      { ok: !!(empresa.logo_url || empresa.foto_url), txt: 'Colocar sua logo, foto e cores', dica: 'Seu link fica com a cara do seu studio', href: '#aparencia' },
     ];
-    if (passos.slice(0, 2).every(p => p.ok)) return '';
-    return `<div class="card-db">
-      <div class="card-titulo"><h3><i class="bi bi-list-check me-1" style="color:var(--gold)"></i> Primeiros passos</h3></div>
-      <div class="lista">${passos.map(p => `
-        <a class="item text-decoration-none" href="${p.href}" ${p.copiar ? 'data-copiar-link' : ''}>
-          <i class="bi ${p.ok ? 'bi-check-circle-fill' : 'bi-circle'}" style="color:${p.ok ? 'var(--ok)' : 'var(--muted)'};font-size:1.2rem"></i>
-          <div class="corpo"><div class="t" style="${p.ok ? 'text-decoration:line-through;opacity:.6' : ''}">${p.txt}</div></div>
-          <i class="bi bi-chevron-right muted"></i>
-        </a>`).join('')}</div></div>`;
+    const feitos = passos.filter(p => p.ok).length;
+    if (feitos === passos.length) { box.remove(); return; }
+    const pct = Math.round(feitos / passos.length * 100);
+    box.innerHTML = `
+      <div class="card-titulo"><h3><i class="bi bi-list-check me-1" style="color:var(--gold)"></i> Primeiros passos · ${feitos} de ${passos.length}</h3>
+        <button class="btn btn-link btn-sm text-decoration-none muted p-0" id="passosEsconder">Esconder</button></div>
+      <div class="passos-barra"><span style="width:${pct}%"></span></div>
+      <div class="lista">${passos.map((p, i) => `
+        <a class="item text-decoration-none ${p.ok ? 'feito' : ''}" href="${p.href}" ${p.copiar ? 'data-copiar-link' : ''}>
+          <i class="bi ${p.ok ? 'bi-check-circle-fill' : 'bi-' + (i + 1) + '-circle'}" style="color:${p.ok ? 'var(--ok)' : 'var(--rose)'};font-size:1.25rem"></i>
+          <div class="corpo"><div class="t" style="${p.ok ? 'text-decoration:line-through;opacity:.6' : ''}">${p.txt}</div>${p.ok ? '' : `<div class="s">${p.dica}</div>`}</div>
+          ${p.ok ? '' : '<i class="bi bi-chevron-right muted"></i>'}
+        </a>`).join('')}</div>`;
+    $('#passosEsconder').onclick = () => { try { localStorage.setItem(PASSOS_OCULTO(), '1'); } catch (e) {} box.remove(); };
   }
 
   function desenharGrafico(semana) {
@@ -533,6 +556,44 @@
   // =================================================================
   //  CONFIGURAÇÕES
   // =================================================================
+  // ---------- baixar meus dados (planilha CSV, de 1000 em 1000) ----------
+  async function buscarTudo(fazer) {
+    const todos = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await fazer().range(de, de + 999);
+      if (error) throw error;
+      todos.push(...(data || []));
+      if (!data || data.length < 1000 || todos.length >= 50000) break;
+    }
+    return todos;
+  }
+  function baixarCsv(nome, linhas) {
+    const csv = '\ufeff' + linhas.map(c => c.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+  }
+  async function exportar(tipo, btn) {
+    carregando(btn, true, 'Preparando...');
+    try {
+      const hoje = hojeISO(), base = (empresa.slug || 'studio');
+      if (tipo === 'clientes') {
+        const l = await buscarTudo(() => sb.from('clientes').select('nome, whatsapp, email, nascimento, alergias, observacoes, criado_em').eq('empresa_id', empresa.id).order('nome'));
+        baixarCsv(`clientes-${base}-${hoje}.csv`, [['Nome', 'WhatsApp', 'E-mail', 'Nascimento', 'Alergias', 'Observações', 'Cadastrada em']]
+          .concat(l.map(c => [c.nome, c.whatsapp ? foneBonito(c.whatsapp) : '', c.email, c.nascimento ? D.dataBR(c.nascimento) : '', c.alergias, c.observacoes, c.criado_em ? D.dataBR(c.criado_em.slice(0, 10)) : ''])));
+        toast(`${l.length} cliente(s) baixadas! 💖`, 'ok');
+      } else {
+        const l = await buscarTudo(() => sb.from('agendamentos').select('inicio, servico_nome, status, preco, desconto, forma_pagamento, pago, ficha_tecnica, clientes(nome, whatsapp)')
+          .eq('empresa_id', empresa.id).order('inicio', { ascending: false }));
+        const ST = { agendado: 'Agendado', confirmado: 'Confirmado', em_atendimento: 'Em atendimento', concluido: 'Concluído', cancelado: 'Cancelado', faltou: 'Faltou' };
+        baixarCsv(`atendimentos-${base}-${hoje}.csv`, [['Data', 'Hora', 'Cliente', 'WhatsApp', 'Serviço', 'Situação', 'Valor', 'Forma', 'Pago', 'Ficha técnica']]
+          .concat(l.map(a => [D.dataBR(D.isoLocal(new Date(a.inicio))), horaBR(a.inicio), a.clientes?.nome, a.clientes?.whatsapp ? foneBonito(a.clientes.whatsapp) : '', a.servico_nome,
+            ST[a.status] || a.status, String((Number(a.preco || 0) - Number(a.desconto || 0)).toFixed(2)).replace('.', ','), a.forma_pagamento, a.pago ? 'sim' : 'não', a.ficha_tecnica])));
+        toast(`${l.length} atendimento(s) baixados! 💖`, 'ok');
+      }
+    } catch (e) { toast(erroPt(e), 'erro'); }
+    carregando(btn, false);
+  }
+
   function pagConfig(box) {
     const e = empresa;
     box.innerHTML = `
@@ -574,10 +635,20 @@
             <p class="small muted">Seus atendimentos aparecem no Google Agenda do celular, junto com seus compromissos. O Google atualiza sozinho algumas vezes por dia (só leitura: para marcar e mudar, use o DuoTech).</p>
             <div id="gAgenda"></div>
           </div>
+
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-download me-1" style="color:var(--rose)"></i> Seus dados</h3></div>
+            <p class="small muted">Os dados são seus. Baixe quando quiser, em planilha (abre no Excel e no Google Planilhas).</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-soft btn-sm" data-exportar="clientes"><i class="bi bi-people me-1"></i>Baixar clientes</button>
+              <button class="btn btn-soft btn-sm" data-exportar="atendimentos"><i class="bi bi-calendar-check me-1"></i>Baixar atendimentos</button>
+            </div>
+          </div>
         </div>
       </div>`;
     desenharGoogleAgenda();
 
+    $$('[data-exportar]', box).forEach(b => b.onclick = () => exportar(b.dataset.exportar, b));
     $('#fDados').onsubmit = async (ev) => {
       ev.preventDefault();
       const btn = $('#btnDados'); carregando(btn, true, 'Salvando...');
