@@ -638,6 +638,15 @@
     const { data: a, error } = await sb.from('agendamentos')
       .select('*, clientes(nome, whatsapp), servicos(categoria)').eq('id', id).single();
     if (error) return toast(erroPt(error), 'erro');
+    // vários serviços da mesma cliente (mesmo grupo): mostra todos e o total
+    let grupo = [];
+    if (a.grupo_id) {
+      const { data: g } = await sb.from('agendamentos').select('id, servico_nome, preco, desconto, status, inicio')
+        .eq('grupo_id', a.grupo_id).neq('id', a.id).not('status', 'in', '(cancelado,faltou)').order('inicio');
+      grupo = g || [];
+    }
+    const outrosAbertos = grupo.filter(x => x.status !== 'concluido');
+    const somaOutros = () => outrosAbertos.reduce((t, x) => t + Number(x.preco || 0) - Number(x.desconto || 0), 0);
     const cat = CATEGORIAS[a.servicos?.categoria] || CATEGORIAS.outros;
     const st = STATUS[a.status];
     const cli = a.clientes || {};
@@ -706,6 +715,9 @@
           ${cli.whatsapp ? `<div><i class="bi bi-whatsapp"></i><span>${foneBonito(cli.whatsapp)}</span></div>` : ''}
           ${a.observacoes ? `<div><i class="bi bi-chat-left-text"></i><span>${esc(a.observacoes)}</span></div>` : ''}
         </div>
+        ${grupo.length ? `<div class="grupo-det"><div class="fw-600 small mb-1" style="color:var(--plum)"><i class="bi bi-collection me-1"></i>Atendimento com ${grupo.length + 1} serviços</div>
+          ${[a, ...grupo].sort((x, y) => new Date(x.inicio) - new Date(y.inicio)).map(x => `<div class="d-flex justify-content-between small"><span>${horaBR(x.inicio)} · ${esc(x.servico_nome)}${x.id === a.id ? ' <b>(este)</b>' : ''}${x.status === 'concluido' ? ' ✓' : ''}</span><span>${moeda(Number(x.preco || 0) - Number(x.desconto || 0))}</span></div>`).join('')}
+          <div class="d-flex justify-content-between fw-600 mt-1 pt-1 border-top"><span>Total</span><span>${moeda(valor + grupo.reduce((t, x) => t + Number(x.preco || 0) - Number(x.desconto || 0), 0))}</span></div></div>` : ''}
         ${window.FICHA_TEC && FICHA_TEC.disponivel(APP) && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
         <div id="detUltFicha"></div>
         ${sinalHtml}
@@ -727,6 +739,8 @@
             <input class="form-control text-uppercase" id="detPresCod" maxlength="8" placeholder="Código de vale-presente">
             <button class="btn btn-soft" type="button" id="detPresOk">Aplicar</button></div>
           <div id="detPresInfo" class="small mt-1"></div>
+          ${outrosAbertos.length ? `<div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="detJuntos" checked>
+            <label class="form-check-label" for="detJuntos">Concluir junto: ${outrosAbertos.map(x => `${esc(x.servico_nome)} (${moeda(Number(x.preco || 0) - Number(x.desconto || 0))})`).join(' + ')}</label></div>` : ''}
           <div class="form-check form-switch mt-2"><input class="form-check-input" type="checkbox" id="detPago" checked><label class="form-check-label" for="detPago">Já recebi</label></div>
           <div class="d-flex justify-content-between align-items-center mt-3">
             <div>Total: <b id="detTotal" style="color:var(--plum);font-size:1.15rem">${moeda(valor)}</b></div>
@@ -753,7 +767,8 @@
     const m = bootstrap.Modal.getOrCreateInstance('#mDet');
     let forma = a.forma_pagamento || 'pix', valeUsado = null, presenteUsado = null, clubeUsado = false, pacoteUsado = null;
     const marcarForma = () => $$('#detFormas button').forEach(x => x.classList.toggle('ativo', x.dataset.f === forma));
-    const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)); $('#detTotal').textContent = moeda(t);
+    const juntos = () => !!($('#detJuntos') && $('#detJuntos').checked);
+    const total = () => { const t = Math.max(0, Number($('#detPreco').value || 0) - Number($('#detDesc').value || 0)) + (juntos() ? somaOutros() : 0); $('#detTotal').textContent = moeda(t);
       if ($('#detFalta')) $('#detFalta').textContent = moeda(Math.max(0, t - sinal)); };
 
     $$('#detConteudo [data-acao]').forEach(btn => btn.onclick = async () => {
@@ -840,7 +855,7 @@
         }
         return;
       }
-      if (acao === 'recibo') return abrirRecibo(a, cli);
+      if (acao === 'recibo') return abrirRecibo({ ...a, extras: grupo.filter(x => x.status === 'concluido').map(x => ({ nome: x.servico_nome, valor: Number(x.preco || 0) - Number(x.desconto || 0) })) }, cli);
       if (acao === 'formula') { m.hide(); return FICHA_TEC.editar(APP, a, cli, (salvou) => { if (salvou) abrirDetalhe(a.id); }); }
       if (acao === 'retorno') {
         m.hide();
@@ -895,6 +910,7 @@
       if (pacoteUsado) { pacoteUsado = null; const ic = $('#detPacoteBtn i'); if (ic) ic.className = 'bi bi-circle'; }
       if (forma === 'cortesia') { $('#detDesc').value = $('#detPreco').value; total(); } });
     ['detPreco', 'detDesc'].forEach(i => $('#' + i).oninput = total);
+    if ($('#detJuntos')) { $('#detJuntos').onchange = total; total(); }
     $('#detPresOk').onclick = async () => {
       const cod = $('#detPresCod').value.trim().toUpperCase(); if (!cod) return;
       const { data: p } = await sb.from('presentes').select('*').eq('empresa_id', APP.empresa.id).eq('codigo', cod).maybeSingle();
@@ -960,6 +976,14 @@
     }
   }
 
+  // vários serviços: conclui os outros do mesmo atendimento com a mesma forma de pagamento
+  const concluidosJuntos = juntos() ? outrosAbertos : [];
+  if (concluidosJuntos.length) {
+    const { error: eg } = await sb.from('agendamentos').update({ status: 'concluido', forma_pagamento: forma === 'pacote' ? 'pix' : forma, pago })
+      .in('id', concluidosJuntos.map(x => x.id));
+    if (eg) return toast(erroPt(eg), 'erro');
+  }
+
   const ok = await mudar(a.id, {
     status: 'concluido',
     forma_pagamento: forma,
@@ -990,7 +1014,8 @@
     }
   }
   if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
-    abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id }, cli);
+    abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id,
+      extras: concluidosJuntos.map(x => ({ nome: x.servico_nome, valor: Number(x.preco || 0) - Number(x.desconto || 0) })) }, cli);
   }
 };
     // a cliente chegou: mostra a última ficha técnica dela (fórmula, produtos, técnica)
@@ -1008,9 +1033,10 @@
       const { data: p } = await sb.from('pacotes').select('descricao, sessoes_total, sessoes_usadas').eq('id', a.pacote_id).maybeSingle();
       if (p) pacote = { descricao: p.descricao, total: p.sessoes_total, restam: Math.max(0, p.sessoes_total - p.sessoes_usadas) };
     }
-    const preco = Number(a.preco || 0), desc = Math.min(Number(a.desconto || 0), preco);
+    const preco = Number(a.preco || 0), desc = Math.min(Number(a.desconto || 0), preco), extras = a.extras || [];
     RECIBO.abrir(APP, { numero: String(a.id).slice(0, 6).toUpperCase(), data: isoLocal(new Date(a.inicio)), cliente: cli.nome || 'Cliente', whatsapp: cli.whatsapp,
-      itens: [{ nome: a.servico_nome, valor: preco }], desconto: desc, total: Math.max(0, preco - desc), forma: a.forma_pagamento, pago: a.pago, pacote });
+      itens: [{ nome: a.servico_nome, valor: preco }, ...extras], desconto: desc, total: Math.max(0, preco - desc) + extras.reduce((t, x) => t + x.valor, 0),
+      forma: a.forma_pagamento, pago: a.pago, pacote });
   }
 
   async function mudar(id, campos, modal) {
