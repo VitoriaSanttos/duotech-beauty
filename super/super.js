@@ -145,7 +145,7 @@
   function abrirNovo(pre) {
     $('#formNovo').reset();
     $('#nSenha').value = gerarSenha();
-    $('#nDias').value = 30;
+    $('#nDias').value = 15;
     slugManual = false;
     leadDoNovo = pre ? pre.id : null;
     $('#nPlano').value = 'pro';
@@ -174,7 +174,7 @@
       whatsapp: D.soNumeros($('#nWhats').value),
       cidade: $('#nCidade').value.trim(),
       plano_id: $('#nPlano').value,
-      dias_teste: Number($('#nDias').value || 30),
+      dias_teste: Number($('#nDias').value || 15),
       areas: $$('input[name=area]:checked').map(i => i.value),
       email: $('#nEmail').value.trim().toLowerCase(),
       senha: $('#nSenha').value,
@@ -418,7 +418,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   const ST_L = { nova: ['Nova', 'bi-star-fill', '#C2475A'], contatada: ['Contatada', 'bi-chat-dots', '#D9922E'], demonstracao: ['Demonstração', 'bi-camera-video', '#8E6C8A'],
     teste: ['Em teste', 'bi-hourglass-split', '#3E6E8E'], assinou: ['Assinou', 'bi-gem', '#3E9C74'], perdida: ['Perdida', 'bi-x-circle', '#8C7A7E'] };
-  const AREA = { sobrancelha: 'Sobrancelhas', unhas: 'Unhas', cilios: 'Cílios', laser: 'Laser', estetica: 'Estética', outro: 'Outra' };
+  const AREA = { cabelo: 'Cabelo', sobrancelha: 'Sobrancelhas', unhas: 'Unhas', cilios: 'Cílios', laser: 'Laser', estetica: 'Estética', outro: 'Outra' };
   const COMO = { whatsapp: 'agenda pelo WhatsApp', caderno: 'usa caderno', outro_app: 'usa outro app', nao_agenda: 'ainda não atende' };
   let filtroLead = 'abertas';
   async function viewLeads() {
@@ -432,7 +432,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     const lista = filtroLead === 'abertas' ? abertas : l.filter(x => x.status === filtroLead);
     const conv = l.length ? Math.round(cont('assinou') / l.length * 100) : 0;
     const site = location.origin + '/';
-    const msg = (x) => `Oi, ${x.nome.split(' ')[0]}! Aqui é da DuoTech 💖 Vi que você se cadastrou para testar o DuoTech Beauty${x.area ? ` (${(AREA[x.area] || x.area).toLowerCase()})` : ''}. Posso te mostrar em 10 minutinhos como funciona e já deixar seu studio pronto para o teste de 30 dias grátis?`;
+    const msg = (x) => `Oi, ${x.nome.split(' ')[0]}! Aqui é da DuoTech 💖 Vi que você se cadastrou para testar o DuoTech Beauty${x.area ? ` (${(AREA[x.area] || x.area).toLowerCase()})` : ''}. Posso te mostrar em 10 minutinhos como funciona e já deixar seu studio pronto para o teste de 15 dias grátis?`;
     box.innerHTML = `
       <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-person-heart"></i></div><div class="valor">${l.length}</div><div class="rotulo">Cadastros na página</div></div></div>

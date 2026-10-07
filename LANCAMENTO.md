@@ -54,3 +54,22 @@
 | "Could not find the function minha_assinatura" | Rode o `atualizacao-1.6.sql` |
 | Cartão da oferta não aparece | Oferta fechada, vagas esgotadas, studio no Pro ou studio que já pagou alguma mensalidade |
 | "As vagas da oferta de lançamento acabaram" | Aumente as vagas no `/super` ou dê a oferta na mão em Editar studio |
+
+---
+
+## Combinado com as fundadoras (07/10/2026)
+
+Fundadoras: **anasantoshair**, **natanacoimbranails** e **kellymorinistudio** (vagas esgotadas).
+
+- **Pro:** R$ 39,90 nos **3 primeiros meses pagos**; do 4º mês em diante, R$ 49,90.
+  (já configurado: /super → Meu Pix e planos → Oferta de lançamento, "meses" = 3)
+- **Diamante, quando lançar:** só essas 3 fundadoras (se ainda forem clientes) ganham
+  **7 dias grátis no Diamante** para testar e depois pagam **R$ 49,90 nos 3 primeiros meses do Diamante**;
+  depois, R$ 69,90 (preço normal). Os 3 meses do Diamante contam a partir do lançamento, separados dos 3 meses do Pro
+  (atualização 1.18: o sistema marca sozinho o dia em que o Diamante foi liberado).
+
+### No dia de lançar o Diamante
+1. Ligar o Diamante no /super → Meu Pix e planos.
+2. Passar as fundadoras ativas para o plano Diamante com 7 dias grátis (peça ao Claude:
+   "libera o Diamante com 7 dias grátis para as fundadoras").
+3. Avisar cada uma no WhatsApp.
