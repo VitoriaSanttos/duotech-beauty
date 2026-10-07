@@ -20,7 +20,7 @@
     APP = app;
     const [de, ate] = limites();
 
-    const [rl, rp, rr] = await Promise.all([
+    const [rl, rp, rr, re] = await Promise.all([
       // Lançamentos do mês
       sb.from('financeiro')
         .select('*')
@@ -58,12 +58,22 @@
         .not('status', 'in', '("cancelado","faltou")')
         .eq('pago', false)
         .or('forma_pagamento.is.null,forma_pagamento.not.in.(cortesia,pacote)')
-        .order('inicio', { ascending: true })
+        .order('inicio', { ascending: true }),
+
+      // A receber (entradas lançadas e ainda não recebidas — ex.: pacote pago no fim)
+      sb.from('financeiro')
+        .select('*')
+        .eq('empresa_id', APP.empresa.id)
+        .eq('tipo', 'entrada')
+        .eq('pago', false)
+        .order('vencimento', { ascending: true, nullsFirst: false })
     ]);
 
     if (rl.error) throw rl.error;
     if (rp.error) throw rp.error;
     if (rr.error) throw rr.error;
+    if (re.error) throw re.error;
+    const entPend = re.data || [];
 
     const lanc = rl.data || [];
     const pagar = rp.data || [];
@@ -89,7 +99,8 @@
     const ent = soma(lanc.filter(x => x.tipo === 'entrada' && x.pago));
     const sai = soma(lanc.filter(x => x.tipo === 'saida' && x.pago));
     const totPagar = soma(pagar);
-    const totReceber = receber.reduce((s, a) => s + Number(a.saldoReceber || 0), 0);
+    const totReceber = receber.reduce((s, a) => s + Number(a.saldoReceber || 0), 0) + soma(entPend);
+    const nReceber = receber.length + entPend.length;
 
     const nomeMes = mes
       .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
@@ -111,7 +122,7 @@
       <div class="abas" id="finAbas">
         <button data-a="lanc">Lançamentos</button>
         <button data-a="pagar">Contas a pagar${pagar.length ? ` (${pagar.length})` : ''}</button>
-        <button data-a="receber">A receber${receber.length ? ` (${receber.length})` : ''}</button>
+        <button data-a="receber">A receber${nReceber ? ` (${nReceber})` : ''}</button>
       </div>
       <div id="finConteudo"></div>`;
 
@@ -170,8 +181,21 @@
       //  Os futuros aparecem apenas como previsão ("Agendado").
       // ---------------------------------------------------------------
       if (aba === 'receber') {
+        const hoje = D.hojeISO();
         c.innerHTML = `
+          ${entPend.length ? `<div class="card-db p-2 mb-3">
+            <div class="small fw-600 px-2 pt-1" style="color:var(--plum)"><i class="bi bi-box2-heart me-1"></i>Pacotes e outros valores combinados</div>
+            <div class="lista">${entPend.map(x => {
+              const venc = x.vencimento || x.data, atras = venc && venc < hoje;
+              return `<div class="item">
+                <div class="hora" style="min-width:60px;font-size:.78rem;${atras ? 'color:var(--bad)' : ''}">${venc ? dataBR(venc).slice(0, 5) : '—'}</div>
+                <div class="corpo"><div class="t">${esc(x.descricao || x.categoria)}</div><div class="s">${esc(x.categoria)}${atras ? ' · <b class="text-danger">atrasado</b>' : ''}</div></div>
+                <b style="white-space:nowrap">${moeda(x.valor)}</b>
+                <select class="form-select form-select-sm" style="width:auto" data-fforma="${x.id}">${Object.entries(FORMAS).slice(0, 4)
+                  .map(([k, n]) => `<option value="${k}" ${x.forma === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
+                <button class="btn btn-soft btn-sm" data-frec="${x.id}">Recebi</button></div>`; }).join('')}</div></div>` : ''}
           <div class="card-db p-2">
+            ${entPend.length ? '<div class="small fw-600 px-2 pt-1" style="color:var(--plum)"><i class="bi bi-calendar-check me-1"></i>Atendimentos</div>' : ''}
             <div class="lista">
               ${receber.map(a => `
                 <div class="item">
@@ -213,7 +237,7 @@
               `).join('') || `
                 <div class="vazio">
                   <i class="bi bi-emoji-smile"></i>
-                  Nada para receber. Tudo em dia!
+                  ${entPend.length ? 'Nenhum atendimento a receber.' : 'Nada para receber. Tudo em dia!'}
                 </div>
               `}
             </div>
@@ -230,6 +254,15 @@
           if (error) return toast(erroPt(error), 'erro');
 
           toast('Recebido! Entrou no financeiro.', 'ok');
+          APP.recarregarPagina();
+        });
+
+        // valor combinado (pacote no fim etc.): entra no caixa na data de hoje
+        $$('[data-frec]', c).forEach(b => b.onclick = async () => {
+          const forma = $(`[data-fforma="${b.dataset.frec}"]`).value;
+          const { error } = await sb.from('financeiro').update({ pago: true, forma, data: D.hojeISO() }).eq('id', b.dataset.frec);
+          if (error) return toast(erroPt(error), 'erro');
+          toast('Recebido! Entrou no caixa de hoje. 💰', 'ok');
           APP.recarregarPagina();
         });
       }

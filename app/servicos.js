@@ -22,6 +22,7 @@
         <button data-aba="horarios"><i class="bi bi-clock me-1"></i>Horários</button>
         <button data-aba="folgas"><i class="bi bi-calendar-x me-1"></i>Folgas e bloqueios</button>
         <button data-aba="sinal"><i class="bi bi-shield-check me-1"></i>Sinal e Pix</button>
+        <button data-aba="pacotes"><i class="bi bi-box2-heart me-1"></i>Pacotes</button>
         <button data-aba="cupons"><i class="bi bi-ticket-perforated me-1"></i>Cupons</button>
       </div>
       <div id="conteudoAba"></div>`;
@@ -39,6 +40,7 @@
     try {
       if (aba === 'horarios') return abaHorarios(c);
       if (aba === 'folgas') return await abaFolgas(c);
+      if (aba === 'pacotes') return APP.temRecurso('pacotes') ? await PAC_MODELOS.aba(c, APP) : (c.innerHTML = APP.travado('pacotes'));
       if (aba === 'cupons') return APP.temRecurso('cupons') ? await CUPONS.aba(c, APP) : (c.innerHTML = APP.travado('cupons'));
       if (aba === 'sinal') return APP.temRecurso('sinal') ? abaSinal(c) : (c.innerHTML = APP.travado('sinal'));
       return await abaServicos(c);
