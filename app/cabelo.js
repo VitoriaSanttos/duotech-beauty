@@ -114,36 +114,22 @@
   //  Ficha técnica (fórmula) de um atendimento
   // ---------------------------------------------------------------
   function editarFicha(a, depois) {
-    if (!$('#mFicha')) document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="mFicha" tabindex="-1"><div class="modal-dialog"></div></div>');
-    $('#mFicha .modal-dialog').innerHTML = `<div class="modal-content">
-      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-eyedropper me-1" style="color:var(--rose)"></i>Fórmula · ${esc(pn(a.clientes?.nome))}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body">
-        <div class="small muted mb-2">${esc(a.servico_nome)} · ${dataBR(isoLocal(new Date(a.inicio)))}</div>
-        <textarea class="form-control" id="fichaTxt" rows="6" maxlength="1000" placeholder="Ex.: Raiz 6.0 + 7.1 (1:1) · OX 20 vol · 35 min\nComprimento: banho 8.1 · OX 10 vol · 20 min\nProduto: progressiva X, 2 passadas de chapinha a 210°">${esc(a.ficha_tecnica || '')}</textarea>
-        <div class="form-text">Fica guardada no histórico da cliente: na próxima vez é só repetir.</div>
-      </div>
-      <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button type="button" class="btn btn-rose" id="fichaOk"><i class="bi bi-check2 me-1"></i>Salvar</button></div></div>`;
-    const m = bootstrap.Modal.getOrCreateInstance('#mFicha');
-    $('#fichaOk').onclick = async () => {
-      const { error } = await sb.from('agendamentos').update({ ficha_tecnica: $('#fichaTxt').value.trim() || null }).eq('id', a.id);
-      if (error) return toast(erroPt(error), 'erro');
-      m.hide(); toast('Fórmula salva! 🧪', 'ok'); depois && depois();
-    };
-    m.show();
+    return FICHA_TEC.editar(APP_ATUAL, { ...a, cliente_id: a.cliente_id }, a.clientes || {}, (salvou) => { if (salvou && depois) depois(); });
   }
 
   // ---------------------------------------------------------------
   //  PÁGINA
   // ---------------------------------------------------------------
-  let busca = '';
+  let busca = '', APP_ATUAL = window.APP;
   async function pagina(box, app) {
+    APP_ATUAL = app;
     const { data: servs, error } = await sb.from('servicos').select('id, nome, categoria, retorno_horas, retorno_nome, retorno_min, cuidados').eq('empresa_id', app.empresa.id);
     if (error) throw error;
     const sQuimica = (servs || []).filter(s => s.retorno_horas), idsQ = sQuimica.map(s => s.id);
     const idsCabelo = (servs || []).filter(s => s.categoria === 'cabelo' || s.retorno_horas).map(s => s.id);
     const servDe = (id) => (servs || []).find(s => s.id === id);
     const desde = new Date(Date.now() - 15 * 864e5).toISOString();
-    const COLS = 'id, inicio, fim, status, servico_id, servico_nome, cliente_id, ficha_tecnica, retorno_dispensado, retorno_de, clientes(nome, whatsapp)';
+    const COLS = 'id, inicio, fim, status, servico_id, servico_nome, cliente_id, ficha, ficha_tecnica, retorno_dispensado, retorno_de, clientes(nome, whatsapp)';
     const [rq, rr, rh] = await Promise.all([
       idsQ.length ? sb.from('agendamentos').select(COLS).eq('empresa_id', app.empresa.id).in('servico_id', idsQ)
         .eq('status', 'concluido').gte('inicio', desde).order('inicio', { ascending: false }) : { data: [] },
@@ -209,7 +195,7 @@
           <input class="form-control form-control-sm" style="max-width:220px" id="cabBusca" placeholder="Buscar cliente" value="${esc(busca)}">
         </div>
         <div class="lista" id="cabHist"></div>
-        <div class="small muted px-2 pb-1">Atendimentos de cabelo dos últimos 4 meses. Toque para anotar a fórmula.</div>
+        <div class="small muted px-2 pb-1">Atendimentos de cabelo dos últimos 4 meses. Toque para anotar a ficha técnica (técnica, produtos e fórmula).</div>
       </div>`;
 
     const hist = rh.data || [];
@@ -219,7 +205,7 @@
       $('#cabHist').innerHTML = l.map(a => `<div class="item" data-ficha="${a.id}" style="cursor:pointer">
           <div class="hora" style="min-width:52px;font-size:.78rem">${new Date(a.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</div>
           <div class="corpo"><div class="t">${esc(a.clientes?.nome || 'Cliente')} <span class="muted small fw-normal">· ${esc(a.servico_nome)}</span></div>
-            <div class="s cab-formula">${a.ficha_tecnica ? esc(a.ficha_tecnica) : '<span class="muted"><i class="bi bi-plus-circle me-1"></i>anotar fórmula</span>'}</div></div>
+            ${FICHA_TEC.vazia(FICHA_TEC.daAg(a)) ? '<div class="s"><span class="muted"><i class="bi bi-plus-circle me-1"></i>anotar ficha técnica</span></div>' : FICHA_TEC.resumoHtml(a)}</div>
         </div>`).join('') || '<div class="vazio py-3"><i class="bi bi-scissors"></i>Nenhum atendimento de cabelo concluído ainda.</div>';
       $$('[data-ficha]', box).forEach(el => el.onclick = () => editarFicha(hist.find(x => x.id === el.dataset.ficha), () => app.recarregarPagina()));
     };
