@@ -181,6 +181,30 @@
     return h ? `${h}h${m ? String(m).padStart(2, '0') : ''}` : `${m} min`;
   };
 
+  // campo de duração em horas + minutos (até 12h). O valor em minutos fica no input escondido #<id>.
+  const DUR_MAX = 720;
+  const campoDuracao = (id) => `<div class="dur-hm">
+      <input class="form-control" id="${id}H" type="number" min="0" max="12" step="1" inputmode="numeric" placeholder="0" aria-label="Horas"><span>h</span>
+      <select class="form-select" id="${id}M" aria-label="Minutos">${Array.from({ length: 12 }, (_, i) => i * 5).map(m => `<option value="${m}">${String(m).padStart(2, '0')}</option>`).join('')}</select><span>min</span>
+      <input type="hidden" id="${id}"></div>`;
+  // liga os campos: devolve set(minutos) / get(); aoMudar(minutos) roda quando ela mexe
+  function ligarDuracao(id, aoMudar) {
+    const h = $('#' + id + 'H'), m = $('#' + id + 'M'), x = $('#' + id);
+    const get = () => Number(x.value || 0);
+    const set = (min) => {
+      min = Math.max(0, Math.min(DUR_MAX, Math.round(Number(min || 0) / 5) * 5));
+      x.value = min; h.value = Math.floor(min / 60); m.value = String(min % 60);
+    };
+    const mexeu = () => {
+      let hh = Math.max(0, Math.min(12, parseInt(h.value || '0', 10) || 0)), mm = Number(m.value || 0);
+      if (hh === 12) { mm = 0; m.value = '0'; }
+      x.value = hh * 60 + mm;
+      aoMudar && aoMudar(get());
+    };
+    h.oninput = mexeu; h.onchange = () => { if (h.value !== '' && Number(h.value) > 12) h.value = 12; mexeu(); }; m.onchange = mexeu;
+    return { set, get };
+  }
+
   // modelos de mensagem (iguais aos do banco); o studio pode editar em WhatsApp → Modelos
   const MODELOS = {
     confirmacao: 'Oi, {nome}! ✨ Seu horário está confirmado:\n\n💅 *{servico}*\n📅 {dia}, às {hora}\n\nQualquer imprevisto, me avise por aqui. Até lá! 💖\n_{studio}_',
@@ -196,9 +220,9 @@
   const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
   const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
-  const VERSAO = '1.18.0';
+  const VERSAO = '1.19.0';
 
-  window.DB = { urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+  window.DB = { campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };
 })();

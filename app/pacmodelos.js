@@ -89,7 +89,7 @@
             <div class="form-text">A sessão é descontada do pacote quando você conclui esse serviço na agenda.</div></div>
           <div class="col-6"><label class="form-label">Sessões</label><input class="form-control" type="number" id="pmSess" min="2" max="60" required value="${m.sessoes}"></div>
           <div class="col-6"><label class="form-label">Duração de cada</label>
-            <div class="input-group"><input class="form-control" type="number" id="pmDur" min="5" max="600" step="5" value="${m.duracao_min || ''}" placeholder="120"><span class="input-group-text">min</span></div></div>
+            ${D.campoDuracao('pmDur')}</div>
           <div class="col-12"><label class="form-label">Frequência</label>
             <select class="form-select" id="pmFreq">${FREQ.map(([v, n]) => `<option value="${v}" ${String(m.intervalo_dias || '') === v ? 'selected' : ''}>${n}</option>`).join('')}</select>
             <div class="form-text" id="pmDuraTxt"></div></div>
@@ -125,7 +125,9 @@
     box.onclick = (e) => { if (e.target.closest('[data-rm]')) { if ($$('.pm-var', box).length > 1) e.target.closest('.pm-var').remove(); resumo(); } };
     $('#pmAddVar').onclick = () => { box.insertAdjacentHTML('beforeend', linha({ nome: '', valor: '' })); $$('[data-vn]', box).pop().focus(); };
     $('#pmSess').oninput = resumo; $('#pmFreq').onchange = resumo;
-    $('#pmServ').onchange = () => { const d = $('#pmServ').selectedOptions[0].dataset.dur; if (d && !$('#pmDur').value) $('#pmDur').value = d; };
+    const durPm = D.ligarDuracao('pmDur');
+    if (m.duracao_min) durPm.set(m.duracao_min); else { $('#pmDurH').value = ''; }
+    $('#pmServ').onchange = () => { const d = $('#pmServ').selectedOptions[0].dataset.dur; if (d && !durPm.get()) durPm.set(d); };
     $('#pmRecebe').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; pag = b.dataset.p; $$('#pmRecebe button').forEach(x => x.classList.toggle('ativo', x === b)); };
     resumo();
     const modal = bootstrap.Modal.getOrCreateInstance('#mPm');
@@ -146,7 +148,7 @@
       const n = parseInt($('#pmSess').value, 10);
       if (!(n >= 2 && n <= 60)) return toast('O pacote precisa ter de 2 a 60 sessões.', 'erro');
       const dados = { empresa_id: app.empresa.id, nome: $('#pmNome').value.trim(), servico_id: $('#pmServ').value || null, sessoes: n,
-        intervalo_dias: $('#pmFreq').value ? Number($('#pmFreq').value) : null, duracao_min: $('#pmDur').value ? Number($('#pmDur').value) : null,
+        intervalo_dias: $('#pmFreq').value ? Number($('#pmFreq').value) : null, duracao_min: durPm.get() >= 5 ? durPm.get() : null,
         pagamento: pag, variacoes };
       const btn = $('#pmSalvar'); carregando(btn, true, 'Salvando...');
       const { error } = m.id ? await sb.from('pacote_modelos').update(dados).eq('id', m.id) : await sb.from('pacote_modelos').insert(dados);

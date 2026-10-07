@@ -141,8 +141,9 @@
                 <select class="form-select" id="sCat">${Object.entries(CATEGORIAS).map(([k, v]) => `<option value="${k}">${v.nome}</option>`).join('')}</select></div>
               <div class="col-6"><label class="form-label">Preço (R$)</label><input class="form-control" id="sPreco" type="number" min="0" step="0.01" inputmode="decimal" required></div>
               <div class="col-12"><label class="form-label">Duração</label>
-                <div class="filtros flex-wrap mb-2" id="sDurRap">${[15, 30, 45, 60, 90, 120, 150, 180].map(m => `<button type="button" data-m="${m}">${duracaoTxt(m)}</button>`).join('')}</div>
-                <div class="input-group"><input class="form-control" id="sDur" type="number" min="5" max="600" step="5" required style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">minutos</span></div></div>
+                <div class="filtros flex-wrap mb-2" id="sDurRap">${[30, 60, 90, 120, 180, 240, 360, 480, 600, 720].map(m => `<button type="button" data-m="${m}">${duracaoTxt(m)}</button>`).join('')}</div>
+                ${D.campoDuracao('sDur')}
+                <div class="form-text">Coloque o tempo que você realmente gasta, até 12 horas (ex.: mega hair, tranças, progressiva + corte).</div></div>
               <div class="col-12"><label class="form-label">Descrição (opcional)</label><textarea class="form-control" id="sDesc" rows="2" maxlength="300" placeholder="O que está incluso, cuidados..."></textarea></div>
               <div class="col-6"><label class="form-label">Lembrar de voltar em</label>
                 <div class="input-group"><input class="form-control" id="sRetorno" type="number" min="0" max="365" placeholder="—" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">dias</span></div></div>
@@ -177,9 +178,10 @@
         </form>
       </div>
     </div>`);
-    $('#sDurRap').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { $('#sDur').value = b.dataset.m; marcarDur(); } };
-    $('#sDur').oninput = marcarDur;
+    durServ = D.ligarDuracao('sDur', marcarDur);
+    $('#sDurRap').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { durServ.set(b.dataset.m); marcarDur(); } };
   }
+  let durServ = null;
   const marcarDur = () => $$('#sDurRap button').forEach(b => b.classList.toggle('ativo', b.dataset.m === String($('#sDur').value)));
 
   function abrirServico(s) {
@@ -190,7 +192,7 @@
     $('#sNome').value = s?.nome || '';
     $('#sCat').value = s?.categoria || (filtroCat !== 'todas' ? filtroCat : 'sobrancelha');
     $('#sPreco').value = s ? Number(s.preco).toFixed(2) : '';
-    $('#sDur').value = s?.duracao_min || 60; marcarDur();
+    durServ.set(s?.duracao_min || 60); marcarDur();
     $('#sDesc').value = s?.descricao || '';
     $('#sRetorno').value = s?.dias_retorno || '';
     // retorno pós-química
@@ -227,6 +229,8 @@
     const m = bootstrap.Modal.getOrCreateInstance('#mServ');
     $('#fServ').onsubmit = async (ev) => {
       ev.preventDefault();
+      const dur = durServ.get();
+      if (dur < 5 || dur > D.DUR_MAX) return toast('Coloque a duração: de 5 minutos até 12 horas.', 'erro');
       const btn = $('#sSalvar'); carregando(btn, true, 'Salvando...');
       try {
         if (fotoNova) fotoUrl = await APP.enviarImagem(fotoNova, 'servico');
@@ -235,7 +239,7 @@
           nome: $('#sNome').value.trim(),
           categoria: $('#sCat').value,
           preco: Number($('#sPreco').value || 0),
-          duracao_min: Number($('#sDur').value || 60),
+          duracao_min: dur,
           descricao: $('#sDesc').value.trim() || null,
           dias_retorno: Number($('#sRetorno').value) || null,
           retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,
