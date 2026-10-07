@@ -8,3 +8,4 @@ wrangler.jsonc
 node_modules
 CHAVES-VAPID.txt
 *.zip
+*.py

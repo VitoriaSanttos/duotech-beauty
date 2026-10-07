@@ -300,6 +300,7 @@
           <div class="valor">${r.clientes_total}</div><div class="rotulo">Clientes cadastradas</div></div></div>
       </div>
 
+      ${passosIniciais()}
       ${cartaoNovidades()}
       ${cartaoMeta(Number(r.faturamento_mes) || 0, feitosMes || 0, (voltar || []).filter(v => !v.avisada_em || (Date.now() - new Date(v.avisada_em)) > 15 * 864e5).length)}
 
@@ -328,7 +329,6 @@
               <button class="btn btn-rose btn-sm" data-copiar-link><i class="bi bi-share me-1"></i>Enviar</button></div>
             <p class="muted small mt-2 mb-0">Coloque na bio do Instagram e no status do WhatsApp. As clientes escolhem o serviço e o horário livre sozinhas.</p>
           </div>
-          ${passosIniciais()}
         </div>
       </div>`;
 
@@ -355,23 +355,43 @@
 
   // ---------- meta do mês (1.13) ----------
   // novidades da versão: atalhos para o que acabou de chegar (some quando ela fecha)
-  const NOVIDADES_ID = 'novidades-1.22';
+  // ---------- Novidades no sistema (card no Início) ----------
+  // A CADA VERSÃO: coloque os itens novos no TOPO da lista, com a versão. O card volta a aparecer
+  // para todas (mesmo quem tocou em "Já vi") e mostra as novidades das 2 últimas versões.
+  // area: só aparece para studios daquela área (definida no /super); sem area = para todas.
+  const NOVIDADES = [
+    { v: '1.24', ic: 'bi-list-check', cor: '#C9A45C', t: 'Primeiros passos no Início', s: 'Uma lista com o que falta para o seu studio ficar pronto: serviços, horários, clientes, Pix, link e avisos', href: '#inicio' },
+    { v: '1.24', ic: 'bi-clipboard2-pulse', cor: '#9C6B53', area: 'cabelo', t: 'Ficha técnica de cabelo', s: 'Técnica, produtos com quantidade e fórmula de cada cliente: Clientes → abra a cliente → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-eye', cor: '#8E6C8A', area: 'cilios', t: 'Ficha lash', s: 'Curvatura, espessura e mapping de cada cliente: Clientes → abra a cliente → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-brush', cor: '#B76E79', area: 'sobrancelha', t: 'Ficha de sobrancelha', s: 'Técnica, formato, cor da henna e tempo de fixação de cada cliente: Clientes → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-palette', cor: '#D46A92', area: 'unhas', t: 'Ficha de unhas', s: 'Técnica, formato, tamanho e cores de cada cliente: Clientes → Histórico', href: '#clientes' },
+    { v: '1.24', ic: 'bi-download', cor: '#6B8F71', t: 'Baixe seus dados', s: 'Clientes e atendimentos em planilha: Mais → Configurações → Seus dados', href: '#config' },
+    { v: '1.23', ic: 'bi-collection', cor: '#B76E79', t: 'Vários serviços para a mesma cliente', s: 'No novo agendamento: "Adicionar outro serviço". Eles ficam um depois do outro', href: '#agenda' },
+    { v: '1.23', ic: 'bi-box-arrow-in-down-right', cor: '#C9A45C', t: 'Encaixe no mesmo horário', s: 'Mãe e filha juntas? Ligue "Encaixe" no agendamento. O link continua sem deixar choque', href: '#agenda' },
+    { v: '1.22', ic: 'bi-whatsapp', cor: '#25D366', area: 'cilios', t: 'Cuidados pós-aplicação e manutenção', s: 'Ao concluir cílios, os cuidados vão no WhatsApp e a manutenção já sai marcada', href: '#servicos' },
+    { v: '1.19', ic: 'bi-clock-history', cor: '#9C6B53', area: 'cabelo', t: 'Serviços de até 12 horas', s: 'Duração em horas e minutos no serviço e no agendamento', href: '#servicos' },
+    { v: '1.17', ic: 'bi-scissors', cor: '#9C6B53', area: 'cabelo', t: 'Painel da cabeleireira', s: 'Lavagem de 72h depois da química e cuidados no WhatsApp', href: '#cabelo' },
+    { v: '1.16', ic: 'bi-box2-heart', cor: '#B76E79', t: 'Pacotes com valor por tipo/tamanho', s: 'Recebendo no início, no fim ou a cada sessão', href: '#servicos?aba=pacotes' },
+  ];
+  const novidadesVisiveis = () => {
+    const minhas = NOVIDADES.filter(n => !n.area || (empresa.areas || []).includes(n.area));
+    const versoes = [...new Set(minhas.map(n => n.v))].slice(0, 2);
+    return { itens: minhas.filter(n => versoes.includes(n.v)), id: 'novidades-' + (versoes[0] || '') };
+  };
   function cartaoNovidades() {
-    try { if (localStorage.getItem(NOVIDADES_ID)) return ''; } catch (e) {}
+    const { itens, id } = novidadesVisiveis();
+    if (!itens.length) return '';
+    try { if (localStorage.getItem(id)) return ''; } catch (e) {}
     return `<div class="card-db novidades mb-3" id="cardNovidades">
       <div class="card-titulo"><h3><i class="bi bi-stars me-1" style="color:var(--gold)"></i> Novidades no sistema</h3>
         <button class="btn btn-link btn-sm text-decoration-none muted p-0" data-fechar-novidades>Já vi</button></div>
-      <a class="novidade" href="#servicos?aba=pacotes"><span class="mais-ic" style="background:#B76E79"><i class="bi bi-box2-heart"></i></span>
-        <span class="flex-grow-1"><b>Pacotes com valor por tipo/tamanho</b><small>Ex.: pacote de escova (curto, médio, longo), recebendo no início, no fim ou a cada sessão</small></span><i class="bi bi-chevron-right"></i></a>
-      ${(empresa.areas || []).includes('cabelo') ? `<a class="novidade" href="#cabelo"><span class="mais-ic" style="background:#9C6B53"><i class="bi bi-scissors"></i></span>
-        <span class="flex-grow-1"><b>Painel da cabeleireira</b><small>Lavagem de 72h depois da química, cuidados no WhatsApp e ficha técnica das clientes</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
-      ${(empresa.areas || []).includes('cilios') ? `<a class="novidade" href="#servicos"><span class="mais-ic" style="background:#8E6C8A"><i class="bi bi-eye"></i></span>
-        <span class="flex-grow-1"><b>Ficha lash e cuidados pós-aplicação</b><small>Curvatura, espessura e mapping de cada cliente (Clientes → Histórico), cuidados no WhatsApp e manutenção marcada ao concluir</small></span><i class="bi bi-chevron-right"></i></a>` : ''}
+      ${itens.map(n => `<a class="novidade" href="${n.href}"><span class="mais-ic" style="background:${n.cor}"><i class="bi ${n.ic}"></i></span>
+        <span class="flex-grow-1"><b>${esc(n.t)}</b><small>${esc(n.s)}</small></span><i class="bi bi-chevron-right"></i></a>`).join('')}
     </div>`;
   }
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest('[data-fechar-novidades]')) return;
-    try { localStorage.setItem(NOVIDADES_ID, '1'); } catch (e) {}
+    try { localStorage.setItem(novidadesVisiveis().id, '1'); } catch (e) {}
     const c = document.getElementById('cardNovidades'); if (c) c.remove();
   });
 
@@ -407,23 +427,46 @@
     toast(v.trim() ? 'Meta salva! Bora bater 💪' : 'Meta removida.', 'ok'); ir();
   }
 
+  // ---------- primeiros passos guiados (some quando tudo estiver feito) ----------
+  const PASSOS_OCULTO = () => 'passos-ocultos-' + empresa.id;
   function passosIniciais() {
+    try { if (localStorage.getItem(PASSOS_OCULTO())) return ''; } catch (e) {}
+    setTimeout(preencherPassos, 0);
+    return '<div class="card-db" id="cardPassos"><div class="esqueleto" style="height:180px"></div></div>';
+  }
+  async function preencherPassos() {
+    const box = $('#cardPassos'); if (!box) return;
+    const [rs, rc, rl] = await Promise.all([
+      sb.from('servicos').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id).eq('ativo', true),
+      sb.from('clientes').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id),
+      sb.from('agendamentos').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id).eq('origem', 'link'),
+    ]);
+    let avisos = false;
+    try { const reg = await navigator.serviceWorker.getRegistration('/'); avisos = !!(reg && await reg.pushManager.getSubscription()) && Notification.permission === 'granted'; } catch (e) {}
+    const h = empresa.horarios || {};
     const passos = [
-      { ok: !!(empresa.logo_url || empresa.foto_url), txt: 'Colocar sua logo, foto e cores', href: '#aparencia' },
-      { ok: !!empresa.whatsapp, txt: 'Informar o WhatsApp do studio', href: '#config' },
-      { ok: false, txt: 'Revisar serviços, preços e horários', href: '#servicos' },
-      { ok: false, txt: 'Ligar os avisos no celular', href: '#avisos' },
-      { ok: false, txt: 'Colocar o link na bio do Instagram', href: '#', copiar: true },
+      { ok: (rs.count || 0) > 0, txt: 'Cadastrar seus serviços e preços', dica: 'Nome, preço e quanto tempo leva', href: '#servicos' },
+      { ok: Object.values(h).some(t => (t || []).length), txt: 'Colocar seus dias e horários de trabalho', dica: 'O link só mostra horários livres dentro deles', href: '#servicos?aba=horarios' },
+      { ok: (rc.count || 0) >= 5, txt: 'Trazer suas clientes', dica: 'Importe da planilha, da lista ou dos contatos do celular', href: '#clientes' },
+      { ok: !!empresa.pix_chave, txt: 'Cadastrar sua chave Pix', dica: 'Para o sinal: a cliente paga e não falta', href: '#servicos?aba=sinal' },
+      { ok: (rl.count || 0) > 0, txt: 'Colocar o link na bio e receber o 1º agendamento', dica: 'Toque aqui para copiar o seu link', href: '#', copiar: true },
+      { ok: avisos, txt: 'Ligar os avisos neste celular', dica: 'Ele toca a cada agendamento novo', href: '#avisos' },
+      { ok: !!(empresa.logo_url || empresa.foto_url), txt: 'Colocar sua logo, foto e cores', dica: 'Seu link fica com a cara do seu studio', href: '#aparencia' },
     ];
-    if (passos.slice(0, 2).every(p => p.ok)) return '';
-    return `<div class="card-db">
-      <div class="card-titulo"><h3><i class="bi bi-list-check me-1" style="color:var(--gold)"></i> Primeiros passos</h3></div>
-      <div class="lista">${passos.map(p => `
-        <a class="item text-decoration-none" href="${p.href}" ${p.copiar ? 'data-copiar-link' : ''}>
-          <i class="bi ${p.ok ? 'bi-check-circle-fill' : 'bi-circle'}" style="color:${p.ok ? 'var(--ok)' : 'var(--muted)'};font-size:1.2rem"></i>
-          <div class="corpo"><div class="t" style="${p.ok ? 'text-decoration:line-through;opacity:.6' : ''}">${p.txt}</div></div>
-          <i class="bi bi-chevron-right muted"></i>
-        </a>`).join('')}</div></div>`;
+    const feitos = passos.filter(p => p.ok).length;
+    if (feitos === passos.length) { box.remove(); return; }
+    const pct = Math.round(feitos / passos.length * 100);
+    box.innerHTML = `
+      <div class="card-titulo"><h3><i class="bi bi-list-check me-1" style="color:var(--gold)"></i> Primeiros passos · ${feitos} de ${passos.length}</h3>
+        <button class="btn btn-link btn-sm text-decoration-none muted p-0" id="passosEsconder">Esconder</button></div>
+      <div class="passos-barra"><span style="width:${pct}%"></span></div>
+      <div class="lista">${passos.map((p, i) => `
+        <a class="item text-decoration-none ${p.ok ? 'feito' : ''}" href="${p.href}" ${p.copiar ? 'data-copiar-link' : ''}>
+          <i class="bi ${p.ok ? 'bi-check-circle-fill' : 'bi-' + (i + 1) + '-circle'}" style="color:${p.ok ? 'var(--ok)' : 'var(--rose)'};font-size:1.25rem"></i>
+          <div class="corpo"><div class="t" style="${p.ok ? 'text-decoration:line-through;opacity:.6' : ''}">${p.txt}</div>${p.ok ? '' : `<div class="s">${p.dica}</div>`}</div>
+          ${p.ok ? '' : '<i class="bi bi-chevron-right muted"></i>'}
+        </a>`).join('')}</div>`;
+    $('#passosEsconder').onclick = () => { try { localStorage.setItem(PASSOS_OCULTO(), '1'); } catch (e) {} box.remove(); };
   }
 
   function desenharGrafico(semana) {
@@ -533,6 +576,44 @@
   // =================================================================
   //  CONFIGURAÇÕES
   // =================================================================
+  // ---------- baixar meus dados (planilha CSV, de 1000 em 1000) ----------
+  async function buscarTudo(fazer) {
+    const todos = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await fazer().range(de, de + 999);
+      if (error) throw error;
+      todos.push(...(data || []));
+      if (!data || data.length < 1000 || todos.length >= 50000) break;
+    }
+    return todos;
+  }
+  function baixarCsv(nome, linhas) {
+    const csv = '\ufeff' + linhas.map(c => c.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
+    const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+    const a = document.createElement('a'); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
+  }
+  async function exportar(tipo, btn) {
+    carregando(btn, true, 'Preparando...');
+    try {
+      const hoje = hojeISO(), base = (empresa.slug || 'studio');
+      if (tipo === 'clientes') {
+        const l = await buscarTudo(() => sb.from('clientes').select('nome, whatsapp, email, nascimento, alergias, observacoes, criado_em').eq('empresa_id', empresa.id).order('nome'));
+        baixarCsv(`clientes-${base}-${hoje}.csv`, [['Nome', 'WhatsApp', 'E-mail', 'Nascimento', 'Alergias', 'Observações', 'Cadastrada em']]
+          .concat(l.map(c => [c.nome, c.whatsapp ? foneBonito(c.whatsapp) : '', c.email, c.nascimento ? D.dataBR(c.nascimento) : '', c.alergias, c.observacoes, c.criado_em ? D.dataBR(c.criado_em.slice(0, 10)) : ''])));
+        toast(`${l.length} cliente(s) baixadas! 💖`, 'ok');
+      } else {
+        const l = await buscarTudo(() => sb.from('agendamentos').select('inicio, servico_nome, status, preco, desconto, forma_pagamento, pago, ficha_tecnica, clientes(nome, whatsapp)')
+          .eq('empresa_id', empresa.id).order('inicio', { ascending: false }));
+        const ST = { agendado: 'Agendado', confirmado: 'Confirmado', em_atendimento: 'Em atendimento', concluido: 'Concluído', cancelado: 'Cancelado', faltou: 'Faltou' };
+        baixarCsv(`atendimentos-${base}-${hoje}.csv`, [['Data', 'Hora', 'Cliente', 'WhatsApp', 'Serviço', 'Situação', 'Valor', 'Forma', 'Pago', 'Ficha técnica']]
+          .concat(l.map(a => [D.dataBR(D.isoLocal(new Date(a.inicio))), horaBR(a.inicio), a.clientes?.nome, a.clientes?.whatsapp ? foneBonito(a.clientes.whatsapp) : '', a.servico_nome,
+            ST[a.status] || a.status, String((Number(a.preco || 0) - Number(a.desconto || 0)).toFixed(2)).replace('.', ','), a.forma_pagamento, a.pago ? 'sim' : 'não', a.ficha_tecnica])));
+        toast(`${l.length} atendimento(s) baixados! 💖`, 'ok');
+      }
+    } catch (e) { toast(erroPt(e), 'erro'); }
+    carregando(btn, false);
+  }
+
   function pagConfig(box) {
     const e = empresa;
     box.innerHTML = `
@@ -574,10 +655,20 @@
             <p class="small muted">Seus atendimentos aparecem no Google Agenda do celular, junto com seus compromissos. O Google atualiza sozinho algumas vezes por dia (só leitura: para marcar e mudar, use o DuoTech).</p>
             <div id="gAgenda"></div>
           </div>
+
+          <div class="card-db">
+            <div class="card-titulo"><h3><i class="bi bi-download me-1" style="color:var(--rose)"></i> Seus dados</h3></div>
+            <p class="small muted">Os dados são seus. Baixe quando quiser, em planilha (abre no Excel e no Google Planilhas).</p>
+            <div class="d-flex flex-wrap gap-2">
+              <button class="btn btn-soft btn-sm" data-exportar="clientes"><i class="bi bi-people me-1"></i>Baixar clientes</button>
+              <button class="btn btn-soft btn-sm" data-exportar="atendimentos"><i class="bi bi-calendar-check me-1"></i>Baixar atendimentos</button>
+            </div>
+          </div>
         </div>
       </div>`;
     desenharGoogleAgenda();
 
+    $$('[data-exportar]', box).forEach(b => b.onclick = () => exportar(b.dataset.exportar, b));
     $('#fDados').onsubmit = async (ev) => {
       ev.preventDefault();
       const btn = $('#btnDados'); carregando(btn, true, 'Salvando...');

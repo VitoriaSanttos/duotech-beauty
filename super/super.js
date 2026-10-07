@@ -406,6 +406,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
                 <div class="small muted">/${esc(s.slug)} · ${esc(planos[s.plano]?.nome || s.plano)}${s.lancamento ? ' · fundadora' : ''}</div></div>
               <span class="selo-saude ${cls}"><i class="bi ${ic} me-1"></i>${nn}</span>
             </div>
+            ${(() => { const ps = [s.servicos > 0, s.clientes >= 5, s.tem_pix, s.link_total > 0, s.avisos > 0, s.tem_logo], n = ps.filter(Boolean).length;
+              return `<div class="small mb-2"><i class="bi bi-list-check me-1" style="color:var(--gold)"></i>Primeiros passos: <b>${n} de ${ps.length}</b>
+                <div class="passos-barra mt-1"><span style="width:${Math.round(n / ps.length * 100)}%"></span></div></div>`; })()}
             <div class="saude-num">
               <div><b>${s.ag_7d}</b><span>agend. 7 dias</span></div>
               <div><b>${s.link_30d}</b><span>pelo link 30d</span></div>

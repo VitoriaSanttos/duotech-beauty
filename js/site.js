@@ -21,7 +21,8 @@
   // indicação de outra profissional (?indica=endereco-do-studio): guarda para o formulário, mesmo se ela voltar depois
   let indica = (q.get('indica') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 50);
   try { if (indica) localStorage.setItem('duo_indica', indica); else indica = localStorage.getItem('duo_indica') || ''; } catch (e) {}
-  const origem = indica ? 'indica:' + indica : (q.get('origem') || q.get('utm_source') || (document.referrer.includes('instagram') ? 'instagram' : '') || null);
+  const pagina = document.body.dataset.pagina || '';   // páginas por nicho: /cabeleireiras, /lash
+  const origem = indica ? 'indica:' + indica : (q.get('origem') || q.get('utm_source') || (pagina ? 'pagina-' + pagina : '') || (document.referrer.includes('instagram') ? 'instagram' : '') || null);
 
   // ---------- oferta, preços e contato (ao vivo do sistema) ----------
   let WA = C.SUPORTE_WHATSAPP || '';
@@ -52,7 +53,7 @@
         $('#capOferta').textContent = `e a vaga de Fundadora`;
         $('#barraPreco').textContent = `Pro por ${moeda(o.preco)}/mês ${desconto ? quando : 'travado'}`; $('#barraSub').textContent = `${vagas} · ${TESTE_DIAS} dias grátis`;
       } else {
-        $('#seloLanc').innerHTML = `<i class="bi bi-stars"></i> Teste ${TESTE_DIAS} dias grátis, sem cartão`;
+        if (!pagina) $('#seloLanc').innerHTML = `<i class="bi bi-stars"></i> Teste ${TESTE_DIAS} dias grátis, sem cartão`;
       }
       if (indica) $('#seloLanc').innerHTML = `<i class="bi bi-gift"></i> Uma amiga te indicou 💖 Teste ${TESTE_DIAS} dias grátis`;
       if (d.demo_slug) { const b = $('#btnDemo'); b.href = '/' + encodeURIComponent(d.demo_slug); b.classList.remove('d-none'); }
@@ -77,6 +78,9 @@
 
   // ---------- formulário ----------
   const escolha = {};
+  // página de nicho: a área já vem marcada no formulário
+  const areaPg = document.body.dataset.area;
+  if (areaPg) { const b = document.querySelector(`#lArea button[data-v="${areaPg}"]`); if (b) { b.classList.add('on'); escolha['#lArea'] = areaPg; } }
   ['#lArea', '#lComo'].forEach(sel => $(sel).addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b));

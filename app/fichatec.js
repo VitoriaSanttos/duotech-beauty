@@ -3,6 +3,8 @@
 //  Cabelo: técnica (mechas, balayage...), produtos com quantidade,
 //  fórmula, pausa e observações.
 //  Cílios: técnica, efeito, curvatura, espessura, mapping, cola/produtos.
+//  Sobrancelha (1.24): técnica, formato, cor/mistura, fixação.
+//  Unhas (1.24): técnica, formato, tamanho, cores/esmaltes, cabine.
 //  É só anotação: não mexe no estoque. Fica em agendamentos.ficha (jsonb)
 //  + um resumo em texto (ficha_tecnica). Aparece para as áreas cabelo e cílios.
 // =====================================================================
@@ -33,8 +35,31 @@
       formula: ['Mapping (tamanhos)', 'Ex.: 8 · 9 · 10 · 11 · 12 · 11 · 10', 'Mapping'],
       pausa: ['Tempo (lifting / tintura)', 'Ex.: 8 min + 6 min', 'Tempo'], obsPh: 'Ex.: olho sensível, alergia a cola',
     },
+    sobrancelha: {
+      grupos: [
+        ['tecnicas', 'Técnica', ['Design simples', 'Design com henna', 'Brow lamination', 'Tintura', 'Micropigmentação', 'Nanoblading',
+          'Shadow / esfumado', 'Depilação na linha', 'Depilação na cera', 'Retoque']],
+        ['formatos', 'Formato', ['Natural', 'Arqueada', 'Reta', 'Ascendente', 'Arredondada']],
+      ],
+      outraPh: 'Outra técnica (ex.: fio a fio)',
+      produtoPh: 'Henna', qtdPh: '1', unPadrao: 'g',
+      formula: ['Cor / mistura', 'Ex.: Henna castanho médio + 1 gota de preto', 'Cor'],
+      pausa: ['Tempo de fixação', 'Ex.: 15 min', 'Fixação'], obsPh: 'Ex.: pele oleosa, sensibilidade, falhas no lado esquerdo',
+    },
+    unhas: {
+      grupos: [
+        ['tecnicas', 'Técnica', ['Alongamento em gel', 'Fibra de vidro', 'Acrílico', 'Polygel', 'Banho de gel', 'Blindagem', 'Esmaltação em gel',
+          'Manicure tradicional', 'Pedicure', 'Spa dos pés', 'Nail art', 'Manutenção', 'Remoção']],
+        ['formatos', 'Formato', ['Quadrada', 'Square soft', 'Redonda', 'Amendoada', 'Bailarina', 'Stiletto']],
+        ['tamanhos', 'Tamanho', ['Curta', 'Média', 'Longa']],
+      ],
+      outraPh: 'Outra técnica (ex.: francesinha reversa)',
+      produtoPh: 'Gel construtor', qtdPh: '1', unPadrao: 'un',
+      formula: ['Cores / esmaltes', 'Ex.: Nude 042 + francesinha branca', 'Cores'],
+      pausa: ['Tempo de cabine', 'Ex.: 60 s por camada', 'Cabine'], obsPh: 'Ex.: unha fina, alergia, roe as unhas',
+    },
   };
-  const LISTAS = ['tecnicas', 'efeitos', 'curvaturas', 'espessuras'];
+  const LISTAS = ['tecnicas', 'efeitos', 'curvaturas', 'espessuras', 'formatos', 'tamanhos'];
 
   const vazia = (f) => !f || (LISTAS.every(k => !(f[k] || []).length) && !(f.produtos || []).length && !f.formula && !f.pausa && !f.obs);
   // registros antigos só tinham o texto da fórmula (de cabelo)
@@ -42,7 +67,7 @@
   const T = (f) => TIPOS[(f && f.tipo) || 'cabelo'] || TIPOS.cabelo;
 
   // a ficha técnica aparece para os studios das áreas cabelo e cílios
-  const disponivel = (app) => !!(app && app.temArea && (app.temArea('cabelo') || app.temArea('cilios')));
+  const disponivel = (app) => !!(app && app.temArea && Object.keys(TIPOS).some(k => app.temArea(k)));
 
   function resumoTexto(f) {
     if (vazia(f)) return null;
@@ -52,6 +77,8 @@
       (f.efeitos || []).length ? `Efeito: ${f.efeitos.join(', ')}` : null,
       (f.curvaturas || []).length ? `Curvatura: ${f.curvaturas.join(', ')}` : null,
       (f.espessuras || []).length ? `Espessura: ${f.espessuras.join(', ')}` : null,
+      (f.formatos || []).length ? `Formato: ${f.formatos.join(', ')}` : null,
+      (f.tamanhos || []).length ? `Tamanho: ${f.tamanhos.join(', ')}` : null,
       f.formula ? `${t.formula[2]}: ${f.formula}` : null,
       (f.produtos || []).length ? `Produtos: ${f.produtos.map(p => `${p.nome}${p.qtd ? ` ${p.qtd} ${p.un || ''}`.trimEnd() : ''}`).join(' · ')}` : null,
       f.pausa ? `${t.pausa[2]}: ${f.pausa}` : null,
@@ -63,13 +90,13 @@
   function resumoHtml(a) {
     const f = daAg(a);
     if (vazia(f)) return '';
-    const t = T(f), tags = [...(f.tecnicas || []), ...(f.efeitos || [])];
+    const t = T(f), tags = [...(f.tecnicas || []), ...(f.efeitos || []), ...(f.formatos || []), ...(f.tamanhos || [])];
     const medidas = [(f.curvaturas || []).length ? `Curvatura <b>${f.curvaturas.map(esc).join(', ')}</b>` : '',
       (f.espessuras || []).length ? `Espessura <b>${f.espessuras.map(esc).join(', ')}</b>` : ''].filter(Boolean).join(' · ');
     return `<div class="ficha-tec">
       ${tags.length ? `<div class="ft-tags">${tags.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
       ${medidas ? `<div><i class="bi bi-rulers me-1"></i>${medidas}</div>` : ''}
-      ${f.formula ? `<div class="ft-formula"><i class="bi ${f.tipo === 'cilios' ? 'bi-sliders' : 'bi-eyedropper'} me-1"></i>${f.tipo === 'cilios' ? 'Mapping: ' : ''}${esc(f.formula)}</div>` : ''}
+      ${f.formula ? `<div class="ft-formula"><i class="bi ${f.tipo === 'cilios' ? 'bi-sliders' : f.tipo === 'unhas' ? 'bi-palette' : 'bi-eyedropper'} me-1"></i>${f.tipo && f.tipo !== 'cabelo' ? esc(t.formula[2]) + ': ' : ''}${esc(f.formula)}</div>` : ''}
       ${(f.produtos || []).length ? `<div><i class="bi bi-droplet-half me-1"></i>${f.produtos.map(p => `${esc(p.nome)}${p.qtd ? ` <b>${esc(p.qtd)} ${esc(p.un || '')}</b>` : ''}`).join(' · ')}</div>` : ''}
       ${f.pausa ? `<div><i class="bi bi-hourglass-split me-1"></i>${esc(t.pausa[2])}: ${esc(f.pausa)}</div>` : ''}
       ${f.obs ? `<div class="muted"><i class="bi bi-chat-left-text me-1"></i>${esc(f.obs)}</div>` : ''}
@@ -102,7 +129,9 @@
       const cat = (servCache.find(s => s.id === a.servico_id) || {}).categoria;
       if (TIPOS[cat]) return cat;
     }
-    return app.temArea('cilios') && !app.temArea('cabelo') ? 'cilios' : 'cabelo';
+    // sem categoria conhecida: a área do studio (se tiver uma só das fichas)
+    const areas = Object.keys(TIPOS).filter(k => app.temArea(k));
+    return areas.length === 1 ? areas[0] : (areas[0] || 'cabelo');
   }
 
   // a = { id, inicio, servico_id, servico_nome, cliente_id, ficha, ficha_tecnica }, cliente = { nome }
@@ -113,7 +142,7 @@
     const produtos = await nomesProdutos(app).catch(() => []);
     if (!$('#mFichaTec')) document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="mFichaTec" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"></div></div>');
     $('#mFichaTec .modal-dialog').innerHTML = `<div class="modal-content">
-      <div class="modal-header"><div><h5 class="modal-title mb-0"><i class="bi ${tipo === 'cilios' ? 'bi-eye' : 'bi-clipboard2-pulse'} me-1" style="color:var(--rose)"></i>Ficha ${tipo === 'cilios' ? 'lash' : 'técnica'} · ${esc(pn(cliente?.nome) || 'Cliente')}</h5>
+      <div class="modal-header"><div><h5 class="modal-title mb-0"><i class="bi ${{ cilios: 'bi-eye', sobrancelha: 'bi-brush', unhas: 'bi-palette' }[tipo] || 'bi-clipboard2-pulse'} me-1" style="color:var(--rose)"></i>Ficha ${{ cilios: 'lash', sobrancelha: 'de sobrancelha', unhas: 'de unhas' }[tipo] || 'técnica'} · ${esc(pn(cliente?.nome) || 'Cliente')}</h5>
         <div class="small muted">${esc(a.servico_nome || '')} · ${dataBR(isoLocal(new Date(a.inicio)))}</div></div>
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
       <div class="modal-body">
@@ -123,7 +152,7 @@
           ${i === 0 ? `<input class="form-control mb-3" id="ftTecOutra" maxlength="80" placeholder="${esc(t.outraPh)}">` : ''}`).join('')}
 
         <label class="form-label d-block">${t.formula[0]}</label>
-        <textarea class="form-control mb-3" id="ftFormula" rows="${tipo === 'cilios' ? 2 : 3}" maxlength="800" placeholder="${esc(t.formula[1])}"></textarea>
+        <textarea class="form-control mb-3" id="ftFormula" rows="${tipo === 'cabelo' ? 3 : 2}" maxlength="800" placeholder="${esc(t.formula[1])}"></textarea>
 
         <label class="form-label mb-1">Produtos usados</label>
         <div class="form-text mt-0 mb-2">Só anotação: não mexe no estoque.</div>
