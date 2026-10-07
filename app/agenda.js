@@ -745,7 +745,7 @@
         </div>
         <div class="d-flex gap-1">
           ${ativo && a.serie_id ? '<button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelar_serie" title="Cancela este e os próximos do horário fixo">Cancelar fixo</button>' : ''}
-          ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none text-warning" data-acao="faltou">Faltou</button><button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelado">Cancelar</button>'
+          ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none text-warning" data-acao="faltou">Faltou</button><button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="cancelado">Cancelar</button><button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="excluir" title="Excluir (marcou errado)"><i class="bi bi-trash"></i></button>'
                   : '<button class="btn btn-link btn-sm text-decoration-none text-danger" data-acao="excluir"><i class="bi bi-trash me-1"></i>Excluir</button>'}
         </div>
       </div>`;
@@ -859,8 +859,18 @@
         return cal && cal.refetchEvents();
       }
       if (acao === 'excluir') {
-        if (!confirm('Excluir este atendimento de vez? (Isso também tira a entrada do financeiro.)')) return;
-        const { error } = await sb.from('agendamentos').delete().eq('id', a.id);
+        const marcado = ['agendado', 'confirmado', 'em_atendimento'].includes(a.status);
+        const msg = marcado
+          ? `Excluir o horário de ${cli.nome || 'cliente'} (${quando(ini)})?\n\nUse quando marcou errado: ele some da agenda e a cliente não é avisada. Se a cliente desmarcou, prefira "Cancelar".`
+            + (a.sinal_pago ? '\n\n⚠️ Esse horário tem sinal pago: devolva ou combine com a cliente.' : '')
+          : 'Excluir este atendimento de vez? (Isso também tira a entrada do financeiro.)';
+        if (!confirm(msg)) return;
+        // vários serviços da mesma cliente: pergunta se tira todos
+        let q = sb.from('agendamentos').delete();
+        if (a.grupo_id && confirm('Esse horário faz parte de um atendimento com vários serviços. Excluir todos os serviços dele?\n\nOK = todos · Cancelar = só este')) {
+          q = q.eq('grupo_id', a.grupo_id).eq('empresa_id', APP.empresa.id).in('status', ['agendado', 'confirmado', 'em_atendimento', 'cancelado', 'faltou']);
+        } else q = q.eq('id', a.id);
+        const { error } = await q;
         if (error) return toast(erroPt(error), 'erro');
         m.hide(); toast('Excluído.', 'ok'); return cal && cal.refetchEvents();
       }
