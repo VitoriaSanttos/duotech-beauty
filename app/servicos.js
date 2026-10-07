@@ -12,6 +12,14 @@
 • Evite suor, chuva, piscina e mar nesse período
 • Se puder, durma com fronha de cetim`;
   window.CUIDADOS_PADRAO = CUIDADOS_PADRAO;
+  // cuidados depois da extensão de cílios (a profissional pode mudar)
+  const CUIDADOS_LASH = `• Não molhe os cílios nas primeiras 24 horas
+• Evite sauna, vapor e piscina por 48 horas
+• Não use rímel nem demaquilante oleoso
+• Não esfregue nem puxe os fios
+• Penteie com a escovinha todos os dias
+• Se puder, durma de barriga para cima
+• Manutenção a cada 15 a 21 dias`;
 
   const DIAS = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado'], [0, 'Domingo']];
 
@@ -164,6 +172,11 @@
                     <textarea class="form-control" id="sCuidados" rows="5" maxlength="1000"></textarea>
                     <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sCuidPadrao"><i class="bi bi-magic me-1"></i>Usar o texto sugerido</button></div>
                 </div></div></div>
+              <div class="col-12 d-none" id="sLashCol"><div class="ret-quimica">
+                <label class="form-label mb-1" for="sCuidLash"><b>Cuidados pós-aplicação</b> <span class="muted small">(vão para a cliente no WhatsApp ao concluir)</span></label>
+                <textarea class="form-control" id="sCuidLash" rows="6" maxlength="1000" placeholder="Deixe em branco para não mandar"></textarea>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sCuidLashPadrao"><i class="bi bi-magic me-1"></i>Usar o texto sugerido</button>
+              </div></div>
               <div class="col-12">
                 <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sLink"><label class="form-check-label" for="sLink">Aparece no link de agendamento</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sAtivo"><label class="form-check-label" for="sAtivo">Serviço ativo</label></div>
@@ -195,9 +208,18 @@
     durServ.set(s?.duracao_min || 60); marcarDur();
     $('#sDesc').value = s?.descricao || '';
     $('#sRetorno').value = s?.dias_retorno || '';
-    // retorno pós-química (só para studios da área de cabelo)
-    const cabelo = APP.temArea('cabelo');
-    $('#sRetQCol').classList.toggle('d-none', !cabelo);
+    // retorno pós-química (área cabelo) e cuidados pós-aplicação (área cílios, serviço de cílios)
+    let cabelo = false, lash = false;
+    const verBlocos = () => {
+      const cat = $('#sCat').value;
+      cabelo = APP.temArea('cabelo') && cat !== 'cilios';
+      lash = APP.temArea('cilios') && cat === 'cilios';
+      $('#sRetQCol').classList.toggle('d-none', !cabelo);
+      $('#sLashCol').classList.toggle('d-none', !lash);
+    };
+    $('#sCat').onchange = verBlocos; verBlocos();
+    $('#sCuidLash').value = s?.categoria === 'cilios' ? (s?.cuidados || '') : '';
+    $('#sCuidLashPadrao').onclick = () => { $('#sCuidLash').value = CUIDADOS_LASH; };
     $('#sRetQ').checked = !!s?.retorno_horas;
     $('#sRetH').value = s?.retorno_horas || 72; $('#sRetMin').value = s?.retorno_min || 30;
     $('#sRetNome').value = s?.retorno_nome || ''; $('#sCuidados').value = s?.cuidados || '';
@@ -249,6 +271,7 @@
           ativo: $('#sAtivo').checked,
           foto_url: fotoUrl,
         };
+        if (lash) dados.cuidados = $('#sCuidLash').value.trim() || null;
         if (cabelo) Object.assign(dados, {
           retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,
           retorno_min: $('#sRetQ').checked ? (Number($('#sRetMin').value) || 30) : null,
