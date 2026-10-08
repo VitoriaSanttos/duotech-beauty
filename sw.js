@@ -1,5 +1,5 @@
 // DuoTech Beauty — service worker (app instalável + funciona com internet fraca)
-const VERSAO = 'beauty-v1.31';
+const VERSAO = 'beauty-v1.31.1';
 const BASE = [
   '/css/beauty.css', '/js/config.js', '/js/base.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png', '/icons/favicon.png', '/manifest.webmanifest'
@@ -21,7 +21,8 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    // arquivos: cache 'no-cache' = sempre confere com o servidor (não usa cópia velha do navegador)
+    fetch(e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' }))
       .then(r => {
         // só guarda respostas boas do próprio site (nunca erros nem redirecionamentos)
         if (r.ok && r.type === 'basic') { const copia = r.clone(); caches.open(VERSAO).then(c => c.put(e.request, copia)); }
