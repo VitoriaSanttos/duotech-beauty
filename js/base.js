@@ -161,7 +161,17 @@
 
   // registra o app (PWA)
   if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+    window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
+      // versão nova publicada: procura ao voltar para o app e recarrega uma vez quando ela assume
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {}));
+    let recarregou = false;
+    if (navigator.serviceWorker.controller) navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (recarregou) return; recarregou = true;
+      // não recarrega no meio de um formulário aberto: espera fechar
+      if (document.querySelector('.modal.show')) document.addEventListener('hidden.bs.modal', () => location.reload(), { once: true });
+      else location.reload();
+    });
   }
 
   // categorias de serviço: nome, ícone e cor na agenda
@@ -221,7 +231,7 @@
   const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
   const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
-  const VERSAO = '1.31';
+  const VERSAO = '1.31.1';
 
   window.DB = { campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
