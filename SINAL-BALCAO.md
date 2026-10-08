@@ -19,6 +19,27 @@ O sinal fica no atendimento: quando você toca em **Recebi**, o horário vira **
 
 ## Vários serviços e horário fixo
 Quando o agendamento tem **vários serviços** ou é **horário fixo**, o sinal vai no primeiro horário e fica **sem prazo** (nada é cancelado sozinho).
+Com vários serviços, o sinal sugerido é a **soma** do sinal de cada serviço, e o limite é o valor total.
+
+## Mensagem de confirmação (1.26.1)
+A confirmação no WhatsApp virou uma ficha, com o valor dos serviços somado:
+
+```
+Oi, Laira! ✨ Seu horário está agendado:
+
+*Nome:* Laira Souza
+*Data:* 10/10/2026 (sábado)
+*Hora:* 09:00
+*Profissional:* Kelly Morini
+*Serviços:*
+• Corte · R$ 80,00
+• Mechas morena iluminada · R$ 350,00
+*Total:* R$ 430,00
+*Endereço:* Rua ...
+
+Você *confirma*? 💖
+```
+Sai ao agendar (Enviar confirmação), em **Mensagem → Confirmação do horário** nos detalhes e na mensagem do sinal. O nome da profissional vem de Configurações (campo Profissional).
 
 ## Como subir
 Já está no GitHub: o Cloudflare publica sozinho. No rodapé do menu deve aparecer **1.26.0** (feche e abra o app, ou Ctrl+Shift+R). Não precisa rodar SQL.

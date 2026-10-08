@@ -414,7 +414,7 @@
         <button type="button" class="btn btn-link text-danger p-0" data-tirar title="Tirar"><i class="bi bi-x-lg"></i></button></div>`);
       infoExtras(); checar();
     };
-    $('#agExtras').onchange = () => { infoExtras(); ajudaSinal(); checar(); };
+    $('#agExtras').onchange = () => { infoExtras(); sugerirSinal(); ajudaSinal(); checar(); };
     $('#agExtras').onclick = (e) => { if (e.target.closest('[data-tirar]')) { e.target.closest('.ag-extra').remove(); infoExtras(); checar(); } };
 
     $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
@@ -433,11 +433,16 @@
   // ---------------------------------------------------------------
   const temPix = () => !!String(APP.empresa.pix_chave || '').trim();
   let sinalEditado = false;
+  // sinal de um serviço: valor fixo dele ou a % do studio
+  const sinalDe = (s, preco) => (s && s.sinal_valor != null && Number(s.sinal_valor) > 0)
+    ? Math.min(Number(s.sinal_valor), preco || Number(s.sinal_valor))
+    : Math.round(Number(preco || 0) * Number(APP.empresa.sinal_percentual ?? 30)) / 100;
+  // com vários serviços, soma o sinal de todos
   function valorSinalPadrao() {
     const s = servicos.find(x => x.id === $('#agServ').value);
     const preco = Number($('#agPreco').value || (s ? s.preco : 0));
-    if (s && s.sinal_valor != null && Number(s.sinal_valor) > 0) return Math.min(Number(s.sinal_valor), preco || Number(s.sinal_valor));
-    return Math.round(preco * Number(APP.empresa.sinal_percentual ?? 30)) / 100;
+    const extras = agEditando ? [] : extrasEscolhidos();
+    return Math.round((sinalDe(s, preco) + extras.reduce((t, x) => t + sinalDe(x, Number(x.preco || 0)), 0)) * 100) / 100;
   }
   function sugerirSinal() {
     if (sinalEditado || !$('#agSinal')) return;
@@ -485,14 +490,14 @@
   const codigoPixSinal = (agId, valor, serv) => (window.PIX ? window.PIX.payload({
     tipo: APP.empresa.pix_tipo, chave: APP.empresa.pix_chave, nome: APP.empresa.pix_nome || APP.empresa.nome, cidade: APP.empresa.pix_cidade,
     valor, txid: ('SNL' + String(agId).replace(/[^a-z0-9]/gi, '')).toUpperCase().slice(0, 25), descricao: 'Sinal ' + serv }) : '');
-  const msgSinal = (nome, serv, d, valor, ate) =>
-    `Oi, ${pn(nome)}! ✨ Reservei seu horário:\n\n💅 *${serv}*\n📅 ${quando(d)}${endereco()}\n\n` +
+  const msgSinal = (nome, itens, d, valor, ate) =>
+    `Oi, ${pn(nome)}! ✨ Reservei seu horário:\n\n${fichaAgendamento(nome, itens, d)}\n\n` +
     `Para garantir a sua vaga, faça o *sinal de ${moeda(valor)}* pelo Pix${ate ? ` até *${quando(ate)}*` : ''}. ` +
     `O valor é descontado no dia do atendimento.\n\nVou te mandar o código Pix *copia e cola* na próxima mensagem: é só copiar e colar no app do banco (Pix → Pix Copia e Cola). ` +
     `Depois me manda o comprovante por aqui 💖\n_${APP.empresa.nome}_`;
 
   // janela para mandar o sinal: QR na tela (cliente presente) + WhatsApp + copiar código
-  function enviarSinal({ id, valor, servico, inicio, ate, cliente }) {
+  function enviarSinal({ id, valor, servico, itens, inicio, ate, cliente }) {
     const codigo = codigoPixSinal(id, valor, servico);
     if (!codigo) return toast('Não consegui gerar o Pix agora. Recarregue a página.', 'erro');
     const el0 = document.getElementById('mSinal'); if (el0) { bootstrap.Modal.getInstance(el0)?.dispose(); el0.remove(); }
@@ -507,7 +512,7 @@
         <div class="muted small mb-2">A cliente está aí? Ela lê este QR Code no app do banco.</div>
         <div class="pix-copia" id="sinalCodigo">${esc(codigo)}</div>
         <div class="d-grid gap-2 mt-3">
-          ${wa ? `<a class="btn btn-wa" id="sinalWa1" target="_blank" rel="noopener" href="${esc(linkWa(wa, msgSinal(cliente.nome, servico, inicio, valor, ate)))}"><i class="bi bi-whatsapp me-1"></i>1. Enviar mensagem do sinal</a>
+          ${wa ? `<a class="btn btn-wa" id="sinalWa1" target="_blank" rel="noopener" href="${esc(linkWa(wa, msgSinal(cliente.nome, itens || servico, inicio, valor, ate)))}"><i class="bi bi-whatsapp me-1"></i>1. Enviar mensagem do sinal</a>
             <a class="btn btn-wa" id="sinalWa2" target="_blank" rel="noopener" href="${esc(linkWa(wa, codigo))}"><i class="bi bi-whatsapp me-1"></i>2. Enviar o código Pix</a>
             <div class="muted small">O código vai numa mensagem separada para a cliente conseguir copiar só ele.</div>`
           : '<div class="muted small">Esta cliente não tem WhatsApp cadastrado. Copie o código e mande para ela.</div>'}
@@ -658,7 +663,8 @@
         const vSinal = Math.round(Number($('#agSinalValor').value || 0) * 100) / 100;
         if ($('#agSinal').checked && temPix()) {
           if (!(vSinal > 0)) throw new Error('Informe o valor do sinal.');
-          if (dados.preco > 0 && vSinal > dados.preco) throw new Error('O sinal não pode ser maior que o valor do serviço.');
+          const totalBloco = dados.preco + extras.reduce((t, x) => t + Number(x.preco || 0), 0);
+          if (totalBloco > 0 && vSinal > totalBloco) throw new Error('O sinal não pode ser maior que o valor total.');
           const prazo = semPrazoAuto() ? 0 : Number($('#agSinalPrazo').value || 0);
           const mudou = !agEditando || Number(agEditando.sinal_valor || 0) !== vSinal || prazo > 0;
           sinalCampos.sinal_valor = vSinal;
@@ -687,6 +693,7 @@
         t = f;
       }
       const nomeTudo = [servNome, ...extras.map(x => x.nome)].join(' + ');
+      const itensTudo = [{ nome: servNome, preco: dados.preco }, ...extras.map(x => ({ nome: x.nome, preco: Number(x.preco || 0) }))];
 
       // horário fixo: marca as próximas vezes (pula as que já estão ocupadas)
       const marcadas = [ini], puladas = [];
@@ -707,10 +714,10 @@
       if (cal) cal.refetchEvents();
       if (sinalNovo) {
         // a mensagem do sinal já leva serviço, dia e horário
-        enviarSinal({ id: r.data.id, valor: sinalNovo.valor, servico: nomeTudo, inicio: ini, ate: sinalNovo.ate ? new Date(sinalNovo.ate) : null, cliente: cli });
+        enviarSinal({ id: r.data.id, valor: sinalNovo.valor, servico: nomeTudo, itens: itensTudo, inicio: ini, ate: sinalNovo.ate ? new Date(sinalNovo.ate) : null, cliente: cli });
       } else if ($('#agAvisar').checked && cli.whatsapp) {
         window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini)
-          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, nomeTudo, ini)), '_blank');
+          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, itensTudo, ini)), '_blank');
       }
     } catch (e) { toast(erroPt(e), 'erro'); }
     carregando(btn, false);
@@ -728,8 +735,30 @@
   };
   const pn = (n) => (n || '').split(' ')[0];
   const endereco = () => APP.empresa.endereco ? `\n📍 ${APP.empresa.endereco}` : '';
-  const msgConfirmacao = (nome, serv, d) =>
-    `Oi, ${pn(nome)}! ✨ Seu horário está confirmado:\n\n💅 *${serv}*\n📅 ${quando(d)}${endereco()}\n\nQualquer imprevisto, me avise por aqui. Até lá! 💖\n_${APP.empresa.nome}_`;
+  // ficha do agendamento: nome, data, hora, profissional, serviço(s) com o total somado e endereço
+  // itens = [{ nome, preco }] (vários serviços da mesma cliente entram juntos)
+  function fichaAgendamento(nome, itens, d) {
+    d = new Date(d);
+    const lista = (Array.isArray(itens) ? itens : [{ nome: itens, preco: 0 }]).filter(x => x && x.nome);
+    const total = lista.reduce((t, x) => t + Math.max(0, Number(x.preco || 0)), 0);
+    const prof = String(APP.empresa.profissional || '').split(' · ')[0].trim();
+    const data = d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    const semana = d.toLocaleDateString('pt-BR', { weekday: 'long' });
+    const L = [`*Nome:* ${nome || ''}`, `*Data:* ${data} (${semana})`, `*Hora:* ${horaBR(d)}`];
+    if (prof) L.push(`*Profissional:* ${prof}`);
+    if (lista.length > 1) {
+      L.push('*Serviços:*');
+      lista.forEach(x => L.push(`• ${x.nome}${Number(x.preco) > 0 ? ` · ${moeda(x.preco)}` : ''}`));
+      if (total > 0) L.push(`*Total:* ${moeda(total)}`);
+    } else if (lista.length) {
+      L.push(`*Serviço:* ${lista[0].nome}`);
+      if (total > 0) L.push(`*Valor:* ${moeda(total)}`);
+    }
+    if (APP.empresa.endereco) L.push(`*Endereço:* ${APP.empresa.endereco}`);
+    return L.join('\n');
+  }
+  const msgConfirmacao = (nome, itens, d) =>
+    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}\n\nVocê *confirma*? 💖\n_${APP.empresa.nome}_`;
   const msgSerie = (nome, serv, datas) =>
     `Oi, ${pn(nome)}! ✨ Seu horário fixo de *${serv}* está marcado:\n\n${datas.map(d => `📅 ${new Date(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')} às ${horaBR(d)}`).join('\n')}${endereco()}\n\nQualquer imprevisto, me avise por aqui. 💖\n_${APP.empresa.nome}_`;
   // próxima vez do horário fixo: a cada N dias ou todo mês no mesmo dia (31 vira o último dia do mês)
@@ -794,13 +823,17 @@
     const ini = new Date(a.inicio), fim = new Date(a.fim);
     const ativo = ['agendado', 'confirmado', 'em_atendimento'].includes(a.status);
     const FORMA = Object.fromEntries(FORMAS.map(f => [f[0], f[1]]));
+    // todos os serviços do atendimento (vários serviços = valor somado na mensagem)
+    const blocoTodo = [a, ...grupo].sort((x, y) => new Date(x.inicio) - new Date(y.inicio));
+    const itensTodo = blocoTodo.map(x => ({ nome: x.servico_nome, preco: Number(x.preco || 0) - Number(x.desconto || 0) }));
+    const iniTodo = new Date(blocoTodo[0].inicio);
 
     const b = (acao, cls, ic, txt) => `<button class="btn ${cls}" data-acao="${acao}"><i class="bi ${ic} me-1"></i>${txt}</button>`;
     const sinal = Number(a.sinal_valor || 0);
     let sinalHtml = '';
     if (sinal > 0) {
       if (a.sinal_pago) sinalHtml = `<div class="sinal-det ok"><i class="bi bi-shield-check" style="color:var(--ok)"></i><div class="flex-grow-1"><b>Sinal de ${moeda(sinal)} recebido</b>
-        <div class="small muted">Falta receber ${moeda(Math.max(0, valor - sinal))} no atendimento</div></div>
+        <div class="small muted">Falta receber ${moeda(Math.max(0, valor + somaOutros() - sinal))} no atendimento</div></div>
         ${ativo ? '<button class="btn btn-link btn-sm text-decoration-none" data-acao="sinal_nao">Desfazer</button>' : ''}</div>`;
       else if (ativo) sinalHtml = `<div class="sinal-det"><i class="bi bi-hourglass-split" style="color:#B7791F"></i><div class="flex-grow-1">
         <b>Sinal de ${moeda(sinal)} ${a.sinal_informado_em ? 'informado pela cliente' : 'aguardando pagamento'}</b>
@@ -823,7 +856,7 @@
       <div class="dropdown">
         <button class="btn btn-wa w-100" data-bs-toggle="dropdown"><i class="bi bi-whatsapp me-1"></i> Mensagem para ${esc(pn(cli.nome))}</button>
         <ul class="dropdown-menu w-100 shadow border-0" style="border-radius:16px">
-          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgConfirmacao(cli.nome, a.servico_nome, ini))}">Confirmação do horário</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgConfirmacao(cli.nome, itensTodo, iniTodo))}">Confirmação do horário</a></li>
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgLembrete(cli.nome, a.servico_nome, ini))}">Lembrete</a></li>
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini))}">Aviso de remarcação</a></li>
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgPos(cli.nome))}">Agradecimento (pós)</a></li>
@@ -925,7 +958,7 @@
       }
       if (acao === 'sinal_enviar') {
         m.hide();
-        return enviarSinal({ id: a.id, valor: sinal, servico: a.servico_nome, inicio: ini, ate: a.sinal_ate ? new Date(a.sinal_ate) : null, cliente: { nome: cli.nome, whatsapp: cli.whatsapp } });
+        return enviarSinal({ id: a.id, valor: sinal, servico: a.servico_nome, itens: itensTodo, inicio: iniTodo, ate: a.sinal_ate ? new Date(a.sinal_ate) : null, cliente: { nome: cli.nome, whatsapp: cli.whatsapp } });
       }
       if (acao === 'sinal_ok' || acao === 'sinal_nao') {
         const ok = acao === 'sinal_ok';
