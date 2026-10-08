@@ -194,10 +194,17 @@
     if (!f) return;
     if (!/^image\//.test(f.type)) return toast('Escolha uma imagem (JPG, PNG ou WEBP).', 'erro');
     if (f.size > 15 * 1024 * 1024) return toast('Imagem muito grande (máx. 15 MB).', 'erro');
+    // sua foto: você escolhe o enquadramento (aparece redonda no link)
+    let arquivo = f;
+    if (tipo === 'foto' && window.RECORTE) {
+      const b = await window.RECORTE.abrir(f, { titulo: 'Enquadrar sua foto', redondo: true, tamanho: 600 });
+      if (!b) return;
+      arquivo = new File([b], 'foto.webp', { type: 'image/webp' });
+    }
     const box = tipo === 'logo' ? $('#boxLogo') : $('#boxFoto');
     box.classList.add('enviando');
     try {
-      const url = await APP.enviarImagem(f, tipo, tipo === 'foto' ? { quadrado: 600 } : { max: 600 });
+      const url = await APP.enviarImagem(arquivo, tipo, tipo === 'foto' ? { quadrado: 600 } : { max: 600 });
       await APP.salvarEmpresa(tipo === 'logo' ? { logo_url: url } : { foto_url: url });
       desenharImagens(); aplicar();
       if (tipo === 'logo') { toast('Logo salva! Quer usar as cores dela? ✨', 'ok'); sugerirDaLogo(); }

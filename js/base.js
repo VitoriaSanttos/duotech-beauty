@@ -36,7 +36,8 @@
 
   // links e imagens vindos do banco: só http(s); dentro de CSS, sem caracteres que quebrem o atributo
   const urlSegura = (u) => { try { const x = new URL(String(u || ''), location.href); return ['https:', 'http:'].includes(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
-  const cssUrl = (u) => { const s = urlSegura(u); return s ? `url('${s.replace(/["'()\\\s<>&]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}')` : 'none'; };
+  const cssUrl = (u) => { const s = String(u || '').startsWith('blob:' + location.origin + '/') ? String(u) : urlSegura(u);   // blob: = prévia de foto escolhida agora
+  return s ? `url('${s.replace(/["'()\\\s<>&]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}')` : 'none'; };
   const corSegura = (c, padrao) => /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : padrao;
 
   // WhatsApp guardado sempre do mesmo jeito: DDD + número (sem o 55)
@@ -220,7 +221,7 @@
   const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
   const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
-  const VERSAO = '1.26.1';
+  const VERSAO = '1.27.0';
 
   window.DB = { campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,

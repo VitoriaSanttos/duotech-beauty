@@ -139,6 +139,7 @@
               <div class="capa-mini" id="sFotoPrev"><i class="bi bi-image"></i></div>
               <div>
                 <label class="btn btn-soft btn-sm mb-1"><i class="bi bi-camera me-1"></i> Foto do serviço<input type="file" id="sFoto" accept="image/*" hidden></label>
+                <button type="button" class="btn btn-link btn-sm text-decoration-none d-block px-0 d-none" id="sAjustarFoto"><i class="bi bi-crop me-1"></i>Ajustar enquadramento</button>
                 <button type="button" class="btn btn-link btn-sm text-danger text-decoration-none d-block px-0 d-none" id="sTirarFoto">Remover foto</button>
                 <div class="muted small">Aparece no seu link de agendamento.</div>
               </div>
@@ -244,10 +245,16 @@
       $('#sFotoPrev').style.backgroundImage = url ? `${D.cssUrl(url)}` : '';
       $('#sFotoPrev').innerHTML = url ? '' : '<i class="bi bi-image"></i>';
       $('#sTirarFoto').classList.toggle('d-none', !url);
+      $('#sAjustarFoto').classList.toggle('d-none', !url);
+    };
+    const enquadrar = async (fonte) => {
+      const b = await window.RECORTE.abrir(fonte, { titulo: 'Enquadrar a foto do serviço' });
+      if (b) { fotoNova = new File([b], 'servico.webp', { type: 'image/webp' }); prev(); }
     };
     prev();
     $('#sFoto').value = '';
-    $('#sFoto').onchange = (ev) => { fotoNova = ev.target.files[0] || null; prev(); };
+    $('#sFoto').onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) enquadrar(f); };
+    $('#sAjustarFoto').onclick = () => enquadrar(fotoNova || fotoUrl);
     $('#sTirarFoto').onclick = () => { fotoNova = null; fotoUrl = null; prev(); };
 
     const m = bootstrap.Modal.getOrCreateInstance('#mServ');
