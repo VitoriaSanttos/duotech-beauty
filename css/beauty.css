@@ -831,3 +831,41 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 /* ---------- 1.25 · Pix automático (Asaas) ---------- */
 .pix-img { width: 220px; max-width: 100%; border-radius: 14px; background: #fff; padding: .4rem; box-shadow: var(--shadow); margin: .4rem auto .6rem; display: block; }
 .grupo-det { background: var(--nude, #FBF6F3); border: 1px solid var(--line); border-radius: 12px; padding: .55rem .7rem; margin-top: .6rem; }
+
+/* sinal no agendamento do balcão */
+.sinal-form { background: var(--nude); border: 1px solid var(--line); border-radius: 14px; padding: .7rem .85rem; }
+.sinal-form .form-label { margin-bottom: .15rem; }
+
+/* enquadrar foto */
+#mRecorte { z-index: 1065; }
+#mRecorte + .modal-backdrop { z-index: 1060; }
+.recorte-area { position: relative; width: min(100%, 380px); aspect-ratio: 1; margin: 0 auto; border-radius: 18px; overflow: hidden;
+  background: var(--nude-2); touch-action: none; cursor: grab; user-select: none; }
+.recorte-area:active { cursor: grabbing; }
+.recorte-area canvas { display: block; }
+.recorte-grade { position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 0 0 2px rgba(255,255,255,.85);
+  background:
+    linear-gradient(to right, transparent calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% + .5px), transparent calc(33.33% + .5px),
+      transparent calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% + .5px), transparent calc(66.66% + .5px)),
+    linear-gradient(to bottom, transparent calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% - .5px), rgba(255,255,255,.55) calc(33.33% + .5px), transparent calc(33.33% + .5px),
+      transparent calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% - .5px), rgba(255,255,255,.55) calc(66.66% + .5px), transparent calc(66.66% + .5px)); }
+.recorte-area.redondo .recorte-grade { background: radial-gradient(circle at center, transparent 69.5%, rgba(74, 37, 48, .55) 70.5%); box-shadow: none; }
+.recorte-ctrl { display: flex; align-items: center; gap: .6rem; max-width: 380px; margin: 0 auto; color: var(--muted); }
+.recorte-ctrl .form-range { flex: 1; }
+
+/* estoque por embalagem: quanto resta do pote */
+.estoque-barra { height: 6px; border-radius: 99px; background: var(--nude-2); overflow: hidden; margin: .3rem 0 .2rem; max-width: 220px; }
+.estoque-barra span { display: block; height: 100%; border-radius: inherit; background: var(--ok); }
+.estoque-barra.baixo span { background: var(--bad); }
+@media (max-width: 575px) {
+  .estoque-lista .item { flex-wrap: wrap; }
+  .estoque-lista .item .corpo { flex: 1 1 calc(100% - 80px); }
+  .estoque-lista .item .acoes { width: 100%; justify-content: flex-end; }
+  .estoque-barra { max-width: none; }
+  .estoque-lista .item .s, .estoque-lista .item .t { white-space: normal; }
+}
+
+/* estoque: variações do mesmo produto juntas */
+.estoque-grupo { border: 1px solid var(--line); border-radius: 16px; padding: .35rem .5rem .1rem; margin-bottom: .6rem; background: color-mix(in srgb, var(--nude) 60%, #fff); }
+.estoque-grupo-cab { display: flex; align-items: center; gap: .6rem; padding: .35rem .4rem .45rem; color: var(--plum); }
+.estoque-grupo .item { margin-left: .4rem; }

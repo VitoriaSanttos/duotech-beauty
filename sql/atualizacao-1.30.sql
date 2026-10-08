@@ -1,9 +1,9 @@
 -- =====================================================================
---  DuoTech Beauty — atualização 1.26
+--  DuoTech Beauty — atualização 1.30
 --  Avaliação em 1 toque: depois do atendimento a profissional manda um
 --  link no WhatsApp e a cliente avalia sem entrar na conta. A avaliação
 --  aparece no link de agendamento (Vitrine → Avaliações controla).
---  NÃO apaga dados. Pode rodar mais de uma vez.  (Rode antes até a 1.25.)
+--  NÃO apaga dados. Pode rodar mais de uma vez.  (Rode antes até a 1.29.)
 -- =====================================================================
 set client_min_messages = warning;
 
