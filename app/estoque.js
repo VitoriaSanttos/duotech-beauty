@@ -136,17 +136,19 @@
         <div class="col-6"><label class="form-label" for="pMarca">Marca / linha</label><input class="form-control" id="pMarca" maxlength="60" value="${esc(f?.marca || '')}" placeholder="Ex.: Igora"></div>
         <div class="col-6"><label class="form-label" for="pVar">Variação</label><input class="form-control" id="pVar" maxlength="60" value="${esc(p?.variacao || '')}" placeholder="Tom, cor, fragrância…"></div>
         <div class="col-12 muted small" style="margin-top:-.2rem">Cada tom ou cor é cadastrado como uma variação, com a própria quantidade. Ex.: Coloração · Igora · <b>7.0</b>.</div>
-        <div class="col-7"><label class="form-label">Categoria</label><input class="form-control" id="pCat" maxlength="40" value="${esc(f?.categoria || '')}" placeholder="Ex.: Sobrancelha" list="catsProd">
+        <div class="col-12"><label class="form-label">Categoria</label><input class="form-control" id="pCat" maxlength="40" value="${esc(f?.categoria || '')}" placeholder="Ex.: Sobrancelha" list="catsProd">
           <datalist id="catsProd"><option>Sobrancelha</option><option>Unhas</option><option>Cílios</option><option>Laser</option><option>Descartáveis</option><option>Para vender</option></datalist></div>
-        <div class="col-5"><label class="form-label" for="pUn">Medida</label><select class="form-select" id="pUn">${UNIDADES.map(([k, n]) => `<option value="${k}" ${(f?.unidade || 'un') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="col-12"><label class="form-label" for="pEmb">Tamanho da embalagem <span class="muted fw-normal">(se compra em pote, frasco...)</span></label>
+        <div class="col-12"><label class="form-label" for="pEmb">Como você compra</label>
           <div class="input-group">
-            <select class="form-select" id="pEmbNome" style="max-width:42%">${EMBALAGENS.map(e => `<option ${(f?.embalagem_nome || 'pote') === e ? 'selected' : ''}>${e}</option>`).join('')}</select>
+            <select class="form-select" id="pEmbNome" style="max-width:30%">${EMBALAGENS.map(e => `<option ${(f?.embalagem_nome || 'pote') === e ? 'selected' : ''}>${e}</option>`).join('')}</select>
             <span class="input-group-text">de</span>
-            <input class="form-control" type="number" step="0.01" min="0" id="pEmb" value="${emb(f) || ''}" placeholder="Ex.: 1000" inputmode="decimal">
-            <span class="input-group-text" data-un></span>
+            <input class="form-control" type="number" step="0.01" min="0" id="pEmb" value="${emb(f) || ''}" placeholder="1000" inputmode="decimal">
+            <select class="form-select" id="pUn" style="max-width:30%" aria-label="Medida">${UNIDADES.map(([k, n]) => `<option value="${k}" ${(f?.unidade || 'un') === k ? 'selected' : ''}>${n}</option>`).join('')}</select>
           </div>
-          <div class="muted small mt-1">Deixe vazio se você conta por unidade. Com embalagem, você compra em ${'potes'} e o sistema desconta e avisa na medida.</div></div>
+          <div class="filtros flex-wrap mt-1" id="pEmbRap">${[[250, 'g', '250 g'], [500, 'g', '500 g'], [1000, 'g', '1 kg = 1000 g'], [500, 'ml', '500 ml'], [1000, 'ml', '1 litro = 1000 ml']]
+            .map(([v, u, t]) => `<button type="button" data-v="${v}" data-u="${u}">${t}</button>`).join('')}</div>
+          <div class="small mt-1 d-none" id="pEmbAviso" style="color:var(--bad)"></div>
+          <div class="muted small mt-1">Ex.: máscara = <b>pote de 1000 g</b>; cada serviço gasta 5 g. Conta por unidade (luva, lixa, esmalte)? Deixe o tamanho vazio e escolha <b>unidade</b>.</div></div>
         ${p ? '' : `<div class="col-12"><label class="form-label" for="pSaldo">Quanto você tem hoje</label>
           <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="pSaldo" value="0" inputmode="decimal">
             <select class="form-select" id="pSaldoEm" style="max-width:45%"></select></div></div>`}
@@ -168,9 +170,9 @@
     const desenhar = () => {
       $('#pUsos').innerHTML = usos.map((u, k) => `<div class="d-flex gap-2 mb-2 align-items-center">
         <select class="form-select" data-s="${k}">${servs.map(s => `<option value="${s.id}" ${s.id === u.servico_id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select>
-        <input class="form-control" style="width:90px" type="number" step="0.001" min="0.001" value="${u.qtd}" data-q="${k}" title="quantidade por atendimento" inputmode="decimal"><span class="muted small text-nowrap" data-un></span>
+        <input class="form-control" style="width:90px" type="number" step="0.001" min="0.001" value="${u.qtd}" data-q="${k}" title="quanto gasta em cada atendimento" inputmode="decimal"><span class="muted small text-nowrap"><span data-un></span> cada</span>
         <button type="button" class="btn btn-ghost btn-icon" data-x="${k}"><i class="bi bi-x-lg"></i></button></div>`).join('')
-        || '<div class="muted small mb-1">Nenhum. Ex.: "Hidratação" gasta 50 g da máscara.</div>';
+        || '<div class="muted small mb-1">Nenhum. Ex.: "Hidratação" gasta 5 g da máscara em cada atendimento.</div>';
       atualizar();
       $$('#pUsos [data-s]').forEach(x => x.onchange = () => { usos[x.dataset.s].servico_id = x.value; });
       $$('#pUsos [data-q]').forEach(x => x.oninput = () => { usos[x.dataset.q].qtd = Number(x.value); });
@@ -179,6 +181,11 @@
     // rótulos e atalhos acompanham a medida e a embalagem escolhidas
     function atualizar() {
       const ff = { unidade: $('#pUn').value, embalagem: Number($('#pEmb').value || 0), embalagem_nome: $('#pEmbNome').value };
+      // pote/frasco precisa de peso ou volume: "pote de 1 unidade" não deixa gastar 5 g
+      const pesoVol = ['g', 'ml'].includes(ff.unidade);
+      $('#pEmbAviso').classList.toggle('d-none', !(ff.embalagem > 0 && (!pesoVol || ff.embalagem < 10)));
+      $('#pEmbAviso').innerHTML = !pesoVol && ff.embalagem > 0 ? `Escolha <b>g</b> ou <b>ml</b> ao lado do tamanho, para o gasto de cada serviço ficar em gramas.`
+        : ff.embalagem > 0 && ff.embalagem < 10 ? `Um ${esc(ff.embalagem_nome)} de só ${num(ff.embalagem)} ${esc(un(ff))}? Se for 1 kg, coloque <b>1000</b>.` : '';
       const u = un(ff), e = emb(ff);
       $$('#mProd [data-un]').forEach(x => { x.textContent = u; });
       $('#pCustoL').textContent = e ? `Custo do ${embNome(ff)}` : 'Custo (por unidade)';
@@ -195,12 +202,14 @@
       $('#pMinDica').textContent = e && mn ? `O aviso aparece quando restar ${num(mn)} ${u} (${emEmb(ff, mn)}).` : '';
     }
     $('#pMinRap').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $('#pMin').value = Math.round(Number($('#pEmb').value) * Number(b.dataset.f) * 100) / 100; atualizar(); };
-    ['pUn', 'pEmbNome'].forEach(id => $('#' + id).onchange = atualizar);
-    ['pEmb', 'pMin'].forEach(id => $('#' + id).oninput = atualizar);
+    $('#pEmbRap').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $('#pEmb').value = b.dataset.v; $('#pUn').value = b.dataset.u; atualizar(); };
+        ['pUn', 'pEmbNome'].forEach(id => $('#' + id).onchange = atualizar);
+    $('#pEmb').oninput = () => { if (Number($('#pEmb').value) > 0 && !['g', 'ml'].includes($('#pUn').value)) $('#pUn').value = 'g'; atualizar(); };
+    $('#pMin').oninput = atualizar;
     desenhar();
     if (base) setTimeout(() => $('#pVar') && $('#pVar').focus(), 400);
     if ($('#pOutraVar')) $('#pOutraVar').onclick = () => { m.hide(); setTimeout(() => editar(null, servs, sp, p), 350); };
-    $('#pUsoMais').onclick = () => { if (!servs.length) return toast('Cadastre serviços primeiro.', 'info'); usos.push({ servico_id: servs[0].id, qtd: 1 }); desenhar(); };
+    $('#pUsoMais').onclick = () => { if (!servs.length) return toast('Cadastre serviços primeiro.', 'info'); usos.push({ servico_id: servs[0].id, qtd: ['g', 'ml'].includes($('#pUn').value) ? 5 : 1 }); desenhar(); };
     $('#pSalvar').onclick = async () => {
       const nome = $('#pNome').value.trim(); if (!nome) return toast('Informe o nome.', 'erro');
       const b = $('#pSalvar'); carregando(b, true, 'Salvando...');
