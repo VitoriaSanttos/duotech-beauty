@@ -864,3 +864,8 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
   .estoque-barra { max-width: none; }
   .estoque-lista .item .s, .estoque-lista .item .t { white-space: normal; }
 }
+
+/* estoque: variações do mesmo produto juntas */
+.estoque-grupo { border: 1px solid var(--line); border-radius: 16px; padding: .35rem .5rem .1rem; margin-bottom: .6rem; background: color-mix(in srgb, var(--nude) 60%, #fff); }
+.estoque-grupo-cab { display: flex; align-items: center; gap: .6rem; padding: .35rem .4rem .45rem; color: var(--plum); }
+.estoque-grupo .item { margin-left: .4rem; }

@@ -8,7 +8,7 @@
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.estoque = { titulo: 'Estoque', fn: pagina };
 
-  let APP, filtro = 'todos', busca = '';
+  let APP, filtro = 'todos', busca = '', SP = [];
   const num = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const UNIDADES = [['g', 'grama (g)'], ['ml', 'ml'], ['un', 'unidade'], ['cx', 'caixa'], ['pct', 'pacote'], ['fr', 'frasco']];
   const EMBALAGENS = ['pote', 'frasco', 'bisnaga', 'tubo', 'caixa', 'pacote', 'galão', 'refil', 'lata'];
@@ -20,6 +20,9 @@
   const num1 = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const emEmb = (p, q) => (emb(p) ? `${num1(q / emb(p))} ${embNome(p, q / emb(p))}` : '');
   const qtdTxt = (p, q) => `${num(q)} ${esc(un(p))}${emb(p) ? ` <span class="muted">(${emEmb(p, q)})</span>` : ''}`;
+  // "Coloração · Igora · 7.0"
+  const nomeCompleto = (p) => [p.nome, p.marca, p.variacao].filter(Boolean).join(' · ');
+  const chaveGrupo = (p) => `${String(p.nome || '').trim().toLowerCase()}|${String(p.marca || '').trim().toLowerCase()}`;
   const custoUnit = (p) => (emb(p) ? Number(p.custo || 0) / emb(p) : Number(p.custo || 0));
 
   // depois de concluir um atendimento: avisa se algum produto usado chegou no mínimo
@@ -28,9 +31,9 @@
       const ids = [...new Set((servicoIds || []).filter(Boolean))]; if (!ids.length) return;
       const { data: sp } = await sb.from('servico_produtos').select('produto_id').eq('empresa_id', empresaId).in('servico_id', ids);
       const pids = [...new Set((sp || []).map(x => x.produto_id))]; if (!pids.length) return;
-      const { data: ps } = await sb.from('produtos').select('nome, saldo, minimo, unidade, embalagem, embalagem_nome, ativo').in('id', pids);
+      const { data: ps } = await sb.from('produtos').select('nome, marca, variacao, saldo, minimo, unidade, embalagem, embalagem_nome, ativo').in('id', pids);
       const baixos = (ps || []).filter(p => p.ativo && Number(p.saldo) <= Number(p.minimo));
-      if (baixos.length) toast(`Estoque acabando: ${baixos.map(p => `${p.nome} (restam ${num(p.saldo)} ${un(p)})`).join(', ')}. Hora de repor!`, 'info');
+      if (baixos.length) toast(`Estoque acabando: ${baixos.map(p => `${nomeCompleto(p)} (restam ${num(p.saldo)} ${un(p)})`).join(', ')}. Hora de repor!`, 'info');
     } catch (e) { /* aviso é só um extra */ }
   }
   window.ESTOQUE = { avisarBaixo };
@@ -50,6 +53,22 @@
     return m;
   }
 
+  function linha(p, emGrupo) {
+    const baixo = Number(p.saldo) <= Number(p.minimo); const usos = SP.filter(x => x.produto_id === p.id);
+          return `<div class="item">
+            <div class="hora ${baixo ? 'text-danger' : ''}" style="min-width:64px"><b style="font-size:1.05rem">${num(p.saldo)}</b><div class="muted" style="font-size:.66rem">${esc(un(p))}</div></div>
+            <div class="corpo"><div class="t">${emGrupo ? esc(p.variacao || 'sem variação') : esc(nomeCompleto(p))} ${baixo && p.ativo ? '<span class="selo atrasada ms-1">repor</span>' : ''}</div>
+              ${emb(p) ? `<div class="estoque-barra ${baixo ? 'baixo' : ''}" title="${esc(emEmb(p, Number(p.saldo)))}"><span style="width:${Math.max(0, Math.min(100, Number(p.saldo) / emb(p) * 100))}%"></span></div>` : ''}
+              <div class="s">${p.categoria ? esc(p.categoria) + ' · ' : ''}${emb(p) ? `${esc(emEmb(p, Number(p.saldo)))} · ${esc(embNome(p))} de ${num(emb(p))} ${esc(un(p))} · ` : ''}avisa em ${num(p.minimo)} ${esc(un(p))}${p.custo ? ` · custo ${moeda(p.custo)}${emb(p) ? '/' + esc(embNome(p)) : ''}` : ''}${p.preco_venda ? ` · venda ${moeda(p.preco_venda)}` : ''}
+                ${usos.length ? ` · <i class="bi bi-magic"></i> baixa em ${usos.length} serviço(s)` : ''}</div></div>
+            <div class="d-flex gap-1 acoes">
+              <button class="btn btn-soft btn-sm" data-mov="${p.id}"><i class="bi bi-arrow-left-right me-1"></i><span class="d-none d-sm-inline">Movimentar</span></button>
+              <button class="btn btn-ghost btn-icon btn-sm" data-hist="${p.id}" title="Histórico"><i class="bi bi-clock-history"></i></button>
+              <button class="btn btn-ghost btn-icon btn-sm" data-edit="${p.id}" title="Editar"><i class="bi bi-pencil"></i></button>
+            </div>
+          </div>`;
+  }
+
   async function pagina(box, app) {
     APP = app;
     const [rp, rs, rsp] = await Promise.all([
@@ -58,12 +77,16 @@
       sb.from('servico_produtos').select('*').eq('empresa_id', APP.empresa.id),
     ]);
     if (rp.error) throw rp.error;
-    const prods = rp.data || [], servs = rs.data || [], sp = rsp.data || [];
+    const prods = rp.data || [], servs = rs.data || [], sp = rsp.data || []; SP = sp;
     const ativos = prods.filter(p => p.ativo);
     const baixos = ativos.filter(p => Number(p.saldo) <= Number(p.minimo));
     const valor = ativos.reduce((s, p) => s + Math.max(0, Number(p.saldo)) * custoUnit(p), 0);
     const lista = prods.filter(p => (filtro === 'todos' ? p.ativo : filtro === 'baixo' ? p.ativo && Number(p.saldo) <= Number(p.minimo) : !p.ativo)
-      && (!busca || p.nome.toLowerCase().includes(busca.toLowerCase())));
+      && (!busca || [p.nome, p.marca, p.variacao, p.codigo, p.categoria].filter(Boolean).join(' ').toLowerCase().includes(busca.toLowerCase())));
+    // variações do mesmo produto (mesmo nome + marca) ficam juntas
+    const grupos = [];
+    lista.forEach(p => { const k = chaveGrupo(p); let g = grupos.find(x => x.k === k); if (!g) grupos.push(g = { k, itens: [] }); g.itens.push(p); });
+    grupos.forEach(g => g.itens.sort((a, b) => String(a.variacao || '').localeCompare(String(b.variacao || ''), 'pt-BR', { numeric: true })));
     box.innerHTML = `
       <div class="row g-3 mb-1">
         <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-box-seam"></i></div><div class="valor">${ativos.length}</div><div class="rotulo">Produtos</div></div></div>
@@ -76,19 +99,16 @@
         <input class="form-control ms-auto" style="max-width:260px" id="esBusca" placeholder="Buscar produto" value="${esc(busca)}">
       </div>
       <div class="card-db">
-        <div class="lista estoque-lista">${lista.map(p => { const baixo = Number(p.saldo) <= Number(p.minimo); const usos = sp.filter(x => x.produto_id === p.id);
-          return `<div class="item">
-            <div class="hora ${baixo ? 'text-danger' : ''}" style="min-width:64px"><b style="font-size:1.05rem">${num(p.saldo)}</b><div class="muted" style="font-size:.66rem">${esc(un(p))}</div></div>
-            <div class="corpo"><div class="t">${esc(p.nome)} ${baixo && p.ativo ? '<span class="selo atrasada ms-1">repor</span>' : ''}</div>
-              ${emb(p) ? `<div class="estoque-barra ${baixo ? 'baixo' : ''}" title="${esc(emEmb(p, Number(p.saldo)))}"><span style="width:${Math.max(0, Math.min(100, Number(p.saldo) / emb(p) * 100))}%"></span></div>` : ''}
-              <div class="s">${p.categoria ? esc(p.categoria) + ' · ' : ''}${emb(p) ? `${esc(emEmb(p, Number(p.saldo)))} · ${esc(embNome(p))} de ${num(emb(p))} ${esc(un(p))} · ` : ''}avisa em ${num(p.minimo)} ${esc(un(p))}${p.custo ? ` · custo ${moeda(p.custo)}${emb(p) ? '/' + esc(embNome(p)) : ''}` : ''}${p.preco_venda ? ` · venda ${moeda(p.preco_venda)}` : ''}
-                ${usos.length ? ` · <i class="bi bi-magic"></i> baixa em ${usos.length} serviço(s)` : ''}</div></div>
-            <div class="d-flex gap-1 acoes">
-              <button class="btn btn-soft btn-sm" data-mov="${p.id}"><i class="bi bi-arrow-left-right me-1"></i><span class="d-none d-sm-inline">Movimentar</span></button>
-              <button class="btn btn-ghost btn-icon btn-sm" data-hist="${p.id}" title="Histórico"><i class="bi bi-clock-history"></i></button>
-              <button class="btn btn-ghost btn-icon btn-sm" data-edit="${p.id}" title="Editar"><i class="bi bi-pencil"></i></button>
-            </div>
-          </div>`; }).join('') || `<div class="vazio py-4"><i class="bi bi-box-seam"></i>${filtro === 'baixo' ? 'Nada para repor. 🎉' : 'Cadastre seus produtos: henna, cera, gel, descartáveis, cosméticos para vender...'}</div>`}</div>
+        <div class="lista estoque-lista">${grupos.map(g => {
+          if (g.itens.length === 1) return linha(g.itens[0], false);   // uma só: mostra "Shampoo · Wella · Fusion 1L"
+          const p0 = g.itens[0], mesmaUn = g.itens.every(x => x.unidade === p0.unidade);
+          const total = g.itens.reduce((t, x) => t + Number(x.saldo || 0), 0), nb = g.itens.filter(x => Number(x.saldo) <= Number(x.minimo)).length;
+          return `<div class="estoque-grupo">
+            <div class="estoque-grupo-cab"><div class="flex-grow-1"><b>${esc(p0.nome)}</b>${p0.marca ? ` <span class="muted">· ${esc(p0.marca)}</span>` : ''}
+              <div class="muted small">${g.itens.length} variações${mesmaUn ? ` · total ${num(total)} ${esc(un(p0))}` : ''}${nb ? ` · <span class="text-danger">${nb} para repor</span>` : ''}</div></div>
+              <button class="btn btn-soft btn-sm text-nowrap" data-var="${p0.id}"><i class="bi bi-plus-lg me-1"></i>Variação</button></div>
+            ${g.itens.map(x => linha(x, true)).join('')}</div>`;
+        }).join('') || `<div class="vazio py-4"><i class="bi bi-box-seam"></i>${filtro === 'baixo' ? 'Nada para repor. 🎉' : 'Cadastre seus produtos: henna, cera, gel, descartáveis, cosméticos para vender...'}</div>`}</div>
       </div>
       <p class="muted small"><i class="bi bi-magic me-1"></i><b>Baixa automática:</b> no produto, diga quanto cada serviço gasta. Ao <b>Concluir</b> o atendimento, o estoque desconta sozinho.
         Compras e vendas lançadas aqui entram no <b>Financeiro</b>.</p>`;
@@ -96,24 +116,31 @@
     $('#esFiltro').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { filtro = b.dataset.f; APP.recarregarPagina(); } };
     let t; $('#esBusca').oninput = (ev) => { clearTimeout(t); t = setTimeout(() => { busca = ev.target.value; APP.recarregarPagina(); setTimeout(() => { const i = $('#esBusca'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 50); }, 350); };
     $('#esNovo').onclick = () => editar(null, servs, sp);
+    $$('[data-var]').forEach(b => b.onclick = () => editar(null, servs, sp, prods.find(p => p.id === b.dataset.var)));
     $$('[data-edit]').forEach(b => b.onclick = () => editar(prods.find(p => p.id === b.dataset.edit), servs, sp));
     $$('[data-mov]').forEach(b => b.onclick = () => movimentar(prods.find(p => p.id === b.dataset.mov)));
     $$('[data-hist]').forEach(b => b.onclick = () => historico(prods.find(p => p.id === b.dataset.hist)));
   }
 
-  function editar(p, servs, sp) {
+  function editar(p, servs, sp, base) {
     let usos = sp.filter(x => p && x.produto_id === p.id).map(x => ({ servico_id: x.servico_id, qtd: Number(x.qtd) }));
-    const m = modal('mProd', p ? 'Editar produto' : 'Novo produto', `
+    // nova variação: já vem com nome, marca, medida, embalagem, aviso e preços da outra
+    const f = p || (base ? { nome: base.nome, marca: base.marca, categoria: base.categoria, unidade: base.unidade, embalagem: base.embalagem,
+      embalagem_nome: base.embalagem_nome, minimo: base.minimo, custo: base.custo, preco_venda: base.preco_venda } : null);
+    const m = modal('mProd', p ? 'Editar produto' : base ? 'Nova variação' : 'Novo produto', `
       <div class="row g-2">
-        <div class="col-12"><label class="form-label">Nome *</label><input class="form-control" id="pNome" maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Henna castanho médio"></div>
-        <div class="col-7"><label class="form-label">Categoria</label><input class="form-control" id="pCat" maxlength="40" value="${esc(p?.categoria || '')}" placeholder="Ex.: Sobrancelha" list="catsProd">
+        <div class="col-12"><label class="form-label" for="pNome">Nome *</label><input class="form-control" id="pNome" maxlength="80" value="${esc(f?.nome || '')}" placeholder="Ex.: Coloração, Shampoo, Henna"></div>
+        <div class="col-6"><label class="form-label" for="pMarca">Marca / linha</label><input class="form-control" id="pMarca" maxlength="60" value="${esc(f?.marca || '')}" placeholder="Ex.: Igora"></div>
+        <div class="col-6"><label class="form-label" for="pVar">Variação</label><input class="form-control" id="pVar" maxlength="60" value="${esc(p?.variacao || '')}" placeholder="Tom, cor, fragrância…"></div>
+        <div class="col-12 muted small" style="margin-top:-.2rem">Cada tom ou cor é cadastrado como uma variação, com a própria quantidade. Ex.: Coloração · Igora · <b>7.0</b>.</div>
+        <div class="col-7"><label class="form-label">Categoria</label><input class="form-control" id="pCat" maxlength="40" value="${esc(f?.categoria || '')}" placeholder="Ex.: Sobrancelha" list="catsProd">
           <datalist id="catsProd"><option>Sobrancelha</option><option>Unhas</option><option>Cílios</option><option>Laser</option><option>Descartáveis</option><option>Para vender</option></datalist></div>
-        <div class="col-5"><label class="form-label" for="pUn">Medida</label><select class="form-select" id="pUn">${UNIDADES.map(([k, n]) => `<option value="${k}" ${(p?.unidade || 'un') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="col-5"><label class="form-label" for="pUn">Medida</label><select class="form-select" id="pUn">${UNIDADES.map(([k, n]) => `<option value="${k}" ${(f?.unidade || 'un') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
         <div class="col-12"><label class="form-label" for="pEmb">Tamanho da embalagem <span class="muted fw-normal">(se compra em pote, frasco...)</span></label>
           <div class="input-group">
-            <select class="form-select" id="pEmbNome" style="max-width:42%">${EMBALAGENS.map(e => `<option ${(p?.embalagem_nome || 'pote') === e ? 'selected' : ''}>${e}</option>`).join('')}</select>
+            <select class="form-select" id="pEmbNome" style="max-width:42%">${EMBALAGENS.map(e => `<option ${(f?.embalagem_nome || 'pote') === e ? 'selected' : ''}>${e}</option>`).join('')}</select>
             <span class="input-group-text">de</span>
-            <input class="form-control" type="number" step="0.01" min="0" id="pEmb" value="${emb(p) || ''}" placeholder="Ex.: 1000" inputmode="decimal">
+            <input class="form-control" type="number" step="0.01" min="0" id="pEmb" value="${emb(f) || ''}" placeholder="Ex.: 1000" inputmode="decimal">
             <span class="input-group-text" data-un></span>
           </div>
           <div class="muted small mt-1">Deixe vazio se você conta por unidade. Com embalagem, você compra em ${'potes'} e o sistema desconta e avisa na medida.</div></div>
@@ -121,17 +148,19 @@
           <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="pSaldo" value="0" inputmode="decimal">
             <select class="form-select" id="pSaldoEm" style="max-width:45%"></select></div></div>`}
         <div class="col-12"><label class="form-label" for="pMin">Avisar quando chegar em</label>
-          <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="pMin" value="${p?.minimo ?? 1}" inputmode="decimal"><span class="input-group-text" data-un></span></div>
+          <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="pMin" value="${f?.minimo ?? 1}" inputmode="decimal"><span class="input-group-text" data-un></span></div>
           <div class="filtros flex-wrap mt-1" id="pMinRap"></div>
           <div class="muted small" id="pMinDica"></div></div>
-        <div class="col-6"><label class="form-label" for="pCusto" id="pCustoL">Custo (por unidade)</label><input class="form-control" type="number" step="0.01" min="0" id="pCusto" value="${p?.custo ?? ''}" inputmode="decimal"></div>
-        <div class="col-6"><label class="form-label" for="pVenda" id="pVendaL">Preço de venda (se vende)</label><input class="form-control" type="number" step="0.01" min="0" id="pVenda" value="${p?.preco_venda ?? ''}" inputmode="decimal"></div>
+        <div class="col-6"><label class="form-label" for="pCusto" id="pCustoL">Custo (por unidade)</label><input class="form-control" type="number" step="0.01" min="0" id="pCusto" value="${f?.custo ?? ''}" inputmode="decimal"></div>
+        <div class="col-6"><label class="form-label" for="pVenda" id="pVendaL">Preço de venda (se vende)</label><input class="form-control" type="number" step="0.01" min="0" id="pVenda" value="${f?.preco_venda ?? ''}" inputmode="decimal"></div>
       </div>
       <hr>
       <label class="form-label"><i class="bi bi-magic me-1"></i>Baixa automática: quanto cada serviço gasta</label>
       <div id="pUsos"></div>
       <button type="button" class="btn btn-link btn-sm px-0 text-decoration-none" id="pUsoMais"><i class="bi bi-plus-circle me-1"></i>Serviço que usa este produto</button>
-      ${p ? `<div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pAtivo" ${p.ativo ? 'checked' : ''}><label class="form-check-label" for="pAtivo">Produto ativo</label></div>` : ''}`,
+      <div class="mt-3"><label class="form-label" for="pCod">Código / referência <span class="muted fw-normal">(opcional)</span></label><input class="form-control" id="pCod" maxlength="40" value="${esc(p?.codigo || '')}" placeholder="Ex.: código de barras"></div>
+      ${p ? `<div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pAtivo" ${p.ativo ? 'checked' : ''}><label class="form-check-label" for="pAtivo">Produto ativo</label></div>
+        <button type="button" class="btn btn-link btn-sm px-0 mt-2 text-decoration-none" id="pOutraVar"><i class="bi bi-plus-circle me-1"></i>Cadastrar outra variação deste produto (outro tom, cor…)</button>` : ''}`,
       '<button class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-rose" id="pSalvar">Salvar</button>');
     const desenhar = () => {
       $('#pUsos').innerHTML = usos.map((u, k) => `<div class="d-flex gap-2 mb-2 align-items-center">
@@ -166,6 +195,8 @@
     ['pUn', 'pEmbNome'].forEach(id => $('#' + id).onchange = atualizar);
     ['pEmb', 'pMin'].forEach(id => $('#' + id).oninput = atualizar);
     desenhar();
+    if (base) setTimeout(() => $('#pVar') && $('#pVar').focus(), 400);
+    if ($('#pOutraVar')) $('#pOutraVar').onclick = () => { m.hide(); setTimeout(() => editar(null, servs, sp, p), 350); };
     $('#pUsoMais').onclick = () => { if (!servs.length) return toast('Cadastre serviços primeiro.', 'info'); usos.push({ servico_id: servs[0].id, qtd: 1 }); desenhar(); };
     $('#pSalvar').onclick = async () => {
       const nome = $('#pNome').value.trim(); if (!nome) return toast('Informe o nome.', 'erro');
@@ -173,6 +204,7 @@
       try {
         const embV = Number($('#pEmb').value || 0);
         const dados = { empresa_id: APP.empresa.id, nome, categoria: $('#pCat').value.trim() || null, unidade: $('#pUn').value,
+          marca: $('#pMarca').value.trim() || null, variacao: $('#pVar').value.trim() || null, codigo: $('#pCod').value.trim() || null,
           embalagem: embV > 0 ? embV : null, embalagem_nome: embV > 0 ? $('#pEmbNome').value : null,
           minimo: Number($('#pMin').value || 0), custo: $('#pCusto').value === '' ? null : Number($('#pCusto').value),
           preco_venda: $('#pVenda').value === '' ? null : Number($('#pVenda').value) };
@@ -196,7 +228,7 @@
 
   function movimentar(p) {
     let tipo = 'entrada';
-    const m = modal('mMov', esc(p.nome), `
+    const m = modal('mMov', esc(nomeCompleto(p)), `
       <div class="muted small mb-2">Agora: <b>${qtdTxt(p, Number(p.saldo))}</b></div>
       <div class="formas mb-3" id="mvTipos">${['entrada', 'venda', 'saida', 'ajuste'].map(t => `<button type="button" data-t="${t}"><i class="bi ${TIPOS[t][1]}"></i>${TIPOS[t][0].split(' (')[0]}</button>`).join('')}</div>
       <div class="row g-2">
@@ -242,7 +274,7 @@
   async function historico(p) {
     const { data, error } = await sb.from('estoque_mov').select('*').eq('produto_id', p.id).order('criado_em', { ascending: false }).limit(40);
     if (error) return toast(erroPt(error), 'erro');
-    const m = modal('mHist', 'Histórico · ' + esc(p.nome), `<div class="lista">${(data || []).map(x => {
+    const m = modal('mHist', 'Histórico · ' + esc(nomeCompleto(p)), `<div class="lista">${(data || []).map(x => {
       const [n, ic, cor] = TIPOS[x.tipo];
       const sinal = x.tipo === 'entrada' ? '+' : x.tipo === 'ajuste' ? '=' : '−';
       return `<div class="item"><div class="hora" style="color:${cor}"><i class="bi ${ic}"></i></div>
