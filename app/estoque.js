@@ -10,7 +10,30 @@
 
   let APP, filtro = 'todos', busca = '';
   const num = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
-  const UNIDADES = [['un', 'unidade'], ['cx', 'caixa'], ['pct', 'pacote'], ['ml', 'ml'], ['g', 'grama'], ['fr', 'frasco']];
+  const UNIDADES = [['g', 'grama (g)'], ['ml', 'ml'], ['un', 'unidade'], ['cx', 'caixa'], ['pct', 'pacote'], ['fr', 'frasco']];
+  const EMBALAGENS = ['pote', 'frasco', 'bisnaga', 'tubo', 'caixa', 'pacote', 'galão', 'refil', 'lata'];
+  const PLURAL = { galão: 'galões', refil: 'refis' };
+  // produto com embalagem: compra em potes, gasta e avisa em g/ml
+  const emb = (p) => (Number(p && p.embalagem) > 0 ? Number(p.embalagem) : 0);
+  const embNome = (p, n = 1) => { const e = (p && p.embalagem_nome) || 'embalagem'; return Math.abs(n) > 1 ? (PLURAL[e] || e + 's') : e; };
+  const un = (p) => ({ fr: 'frasco', cx: 'cx', pct: 'pct' }[p.unidade] || p.unidade);
+  const num1 = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
+  const emEmb = (p, q) => (emb(p) ? `${num1(q / emb(p))} ${embNome(p, q / emb(p))}` : '');
+  const qtdTxt = (p, q) => `${num(q)} ${esc(un(p))}${emb(p) ? ` <span class="muted">(${emEmb(p, q)})</span>` : ''}`;
+  const custoUnit = (p) => (emb(p) ? Number(p.custo || 0) / emb(p) : Number(p.custo || 0));
+
+  // depois de concluir um atendimento: avisa se algum produto usado chegou no mínimo
+  async function avisarBaixo(empresaId, servicoIds) {
+    try {
+      const ids = [...new Set((servicoIds || []).filter(Boolean))]; if (!ids.length) return;
+      const { data: sp } = await sb.from('servico_produtos').select('produto_id').eq('empresa_id', empresaId).in('servico_id', ids);
+      const pids = [...new Set((sp || []).map(x => x.produto_id))]; if (!pids.length) return;
+      const { data: ps } = await sb.from('produtos').select('nome, saldo, minimo, unidade, embalagem, embalagem_nome, ativo').in('id', pids);
+      const baixos = (ps || []).filter(p => p.ativo && Number(p.saldo) <= Number(p.minimo));
+      if (baixos.length) toast(`Estoque acabando: ${baixos.map(p => `${p.nome} (restam ${num(p.saldo)} ${un(p)})`).join(', ')}. Hora de repor!`, 'info');
+    } catch (e) { /* aviso é só um extra */ }
+  }
+  window.ESTOQUE = { avisarBaixo };
   const TIPOS = { entrada: ['Entrada (compra)', 'bi-box-arrow-in-down', 'var(--ok)'], venda: ['Venda', 'bi-bag-check', 'var(--gold)'],
     saida: ['Saída / perda', 'bi-box-arrow-up', 'var(--bad)'], consumo: ['Usado em atendimento', 'bi-magic', 'var(--rose)'], ajuste: ['Contagem (ajuste)', 'bi-arrow-repeat', '#7E8A97'] };
 
@@ -38,7 +61,7 @@
     const prods = rp.data || [], servs = rs.data || [], sp = rsp.data || [];
     const ativos = prods.filter(p => p.ativo);
     const baixos = ativos.filter(p => Number(p.saldo) <= Number(p.minimo));
-    const valor = ativos.reduce((s, p) => s + Math.max(0, Number(p.saldo)) * Number(p.custo || 0), 0);
+    const valor = ativos.reduce((s, p) => s + Math.max(0, Number(p.saldo)) * custoUnit(p), 0);
     const lista = prods.filter(p => (filtro === 'todos' ? p.ativo : filtro === 'baixo' ? p.ativo && Number(p.saldo) <= Number(p.minimo) : !p.ativo)
       && (!busca || p.nome.toLowerCase().includes(busca.toLowerCase())));
     box.innerHTML = `
@@ -53,13 +76,14 @@
         <input class="form-control ms-auto" style="max-width:260px" id="esBusca" placeholder="Buscar produto" value="${esc(busca)}">
       </div>
       <div class="card-db">
-        <div class="lista">${lista.map(p => { const baixo = Number(p.saldo) <= Number(p.minimo); const usos = sp.filter(x => x.produto_id === p.id);
+        <div class="lista estoque-lista">${lista.map(p => { const baixo = Number(p.saldo) <= Number(p.minimo); const usos = sp.filter(x => x.produto_id === p.id);
           return `<div class="item">
-            <div class="hora ${baixo ? 'text-danger' : ''}" style="min-width:64px"><b style="font-size:1.05rem">${num(p.saldo)}</b><div class="muted" style="font-size:.66rem">${esc(p.unidade)}</div></div>
+            <div class="hora ${baixo ? 'text-danger' : ''}" style="min-width:64px"><b style="font-size:1.05rem">${num(p.saldo)}</b><div class="muted" style="font-size:.66rem">${esc(un(p))}</div></div>
             <div class="corpo"><div class="t">${esc(p.nome)} ${baixo && p.ativo ? '<span class="selo atrasada ms-1">repor</span>' : ''}</div>
-              <div class="s">${p.categoria ? esc(p.categoria) + ' · ' : ''}mínimo ${num(p.minimo)}${p.custo ? ` · custo ${moeda(p.custo)}` : ''}${p.preco_venda ? ` · venda ${moeda(p.preco_venda)}` : ''}
+              ${emb(p) ? `<div class="estoque-barra ${baixo ? 'baixo' : ''}" title="${esc(emEmb(p, Number(p.saldo)))}"><span style="width:${Math.max(0, Math.min(100, Number(p.saldo) / emb(p) * 100))}%"></span></div>` : ''}
+              <div class="s">${p.categoria ? esc(p.categoria) + ' · ' : ''}${emb(p) ? `${esc(emEmb(p, Number(p.saldo)))} · ${esc(embNome(p))} de ${num(emb(p))} ${esc(un(p))} · ` : ''}avisa em ${num(p.minimo)} ${esc(un(p))}${p.custo ? ` · custo ${moeda(p.custo)}${emb(p) ? '/' + esc(embNome(p)) : ''}` : ''}${p.preco_venda ? ` · venda ${moeda(p.preco_venda)}` : ''}
                 ${usos.length ? ` · <i class="bi bi-magic"></i> baixa em ${usos.length} serviço(s)` : ''}</div></div>
-            <div class="d-flex gap-1">
+            <div class="d-flex gap-1 acoes">
               <button class="btn btn-soft btn-sm" data-mov="${p.id}"><i class="bi bi-arrow-left-right me-1"></i><span class="d-none d-sm-inline">Movimentar</span></button>
               <button class="btn btn-ghost btn-icon btn-sm" data-hist="${p.id}" title="Histórico"><i class="bi bi-clock-history"></i></button>
               <button class="btn btn-ghost btn-icon btn-sm" data-edit="${p.id}" title="Editar"><i class="bi bi-pencil"></i></button>
@@ -84,11 +108,24 @@
         <div class="col-12"><label class="form-label">Nome *</label><input class="form-control" id="pNome" maxlength="80" value="${esc(p?.nome || '')}" placeholder="Ex.: Henna castanho médio"></div>
         <div class="col-7"><label class="form-label">Categoria</label><input class="form-control" id="pCat" maxlength="40" value="${esc(p?.categoria || '')}" placeholder="Ex.: Sobrancelha" list="catsProd">
           <datalist id="catsProd"><option>Sobrancelha</option><option>Unhas</option><option>Cílios</option><option>Laser</option><option>Descartáveis</option><option>Para vender</option></datalist></div>
-        <div class="col-5"><label class="form-label">Unidade</label><select class="form-select" id="pUn">${UNIDADES.map(([k, n]) => `<option value="${k}" ${(p?.unidade || 'un') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        ${p ? '' : '<div class="col-6"><label class="form-label">Quantidade atual</label><input class="form-control" type="number" step="0.01" min="0" id="pSaldo" value="0"></div>'}
-        <div class="col-6"><label class="form-label">Avisar quando chegar em</label><input class="form-control" type="number" step="0.01" min="0" id="pMin" value="${p?.minimo ?? 1}"></div>
-        <div class="col-6"><label class="form-label">Custo (por ${'unidade'})</label><input class="form-control" type="number" step="0.01" min="0" id="pCusto" value="${p?.custo ?? ''}"></div>
-        <div class="col-6"><label class="form-label">Preço de venda (se vende)</label><input class="form-control" type="number" step="0.01" min="0" id="pVenda" value="${p?.preco_venda ?? ''}"></div>
+        <div class="col-5"><label class="form-label" for="pUn">Medida</label><select class="form-select" id="pUn">${UNIDADES.map(([k, n]) => `<option value="${k}" ${(p?.unidade || 'un') === k ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
+        <div class="col-12"><label class="form-label" for="pEmb">Tamanho da embalagem <span class="muted fw-normal">(se compra em pote, frasco...)</span></label>
+          <div class="input-group">
+            <select class="form-select" id="pEmbNome" style="max-width:42%">${EMBALAGENS.map(e => `<option ${(p?.embalagem_nome || 'pote') === e ? 'selected' : ''}>${e}</option>`).join('')}</select>
+            <span class="input-group-text">de</span>
+            <input class="form-control" type="number" step="0.01" min="0" id="pEmb" value="${emb(p) || ''}" placeholder="Ex.: 1000" inputmode="decimal">
+            <span class="input-group-text" data-un></span>
+          </div>
+          <div class="muted small mt-1">Deixe vazio se você conta por unidade. Com embalagem, você compra em ${'potes'} e o sistema desconta e avisa na medida.</div></div>
+        ${p ? '' : `<div class="col-12"><label class="form-label" for="pSaldo">Quanto você tem hoje</label>
+          <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="pSaldo" value="0" inputmode="decimal">
+            <select class="form-select" id="pSaldoEm" style="max-width:45%"></select></div></div>`}
+        <div class="col-12"><label class="form-label" for="pMin">Avisar quando chegar em</label>
+          <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="pMin" value="${p?.minimo ?? 1}" inputmode="decimal"><span class="input-group-text" data-un></span></div>
+          <div class="filtros flex-wrap mt-1" id="pMinRap"></div>
+          <div class="muted small" id="pMinDica"></div></div>
+        <div class="col-6"><label class="form-label" for="pCusto" id="pCustoL">Custo (por unidade)</label><input class="form-control" type="number" step="0.01" min="0" id="pCusto" value="${p?.custo ?? ''}" inputmode="decimal"></div>
+        <div class="col-6"><label class="form-label" for="pVenda" id="pVendaL">Preço de venda (se vende)</label><input class="form-control" type="number" step="0.01" min="0" id="pVenda" value="${p?.preco_venda ?? ''}" inputmode="decimal"></div>
       </div>
       <hr>
       <label class="form-label"><i class="bi bi-magic me-1"></i>Baixa automática: quanto cada serviço gasta</label>
@@ -99,20 +136,44 @@
     const desenhar = () => {
       $('#pUsos').innerHTML = usos.map((u, k) => `<div class="d-flex gap-2 mb-2 align-items-center">
         <select class="form-select" data-s="${k}">${servs.map(s => `<option value="${s.id}" ${s.id === u.servico_id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select>
-        <input class="form-control" style="width:90px" type="number" step="0.001" min="0.001" value="${u.qtd}" data-q="${k}" title="quantidade por atendimento">
+        <input class="form-control" style="width:90px" type="number" step="0.001" min="0.001" value="${u.qtd}" data-q="${k}" title="quantidade por atendimento" inputmode="decimal"><span class="muted small text-nowrap" data-un></span>
         <button type="button" class="btn btn-ghost btn-icon" data-x="${k}"><i class="bi bi-x-lg"></i></button></div>`).join('')
-        || '<div class="muted small mb-1">Nenhum. Ex.: "Design com henna" gasta 0,1 frasco de henna.</div>';
+        || '<div class="muted small mb-1">Nenhum. Ex.: "Hidratação" gasta 50 g da máscara.</div>';
+      atualizar();
       $$('#pUsos [data-s]').forEach(x => x.onchange = () => { usos[x.dataset.s].servico_id = x.value; });
       $$('#pUsos [data-q]').forEach(x => x.oninput = () => { usos[x.dataset.q].qtd = Number(x.value); });
       $$('#pUsos [data-x]').forEach(x => x.onclick = () => { usos.splice(+x.dataset.x, 1); desenhar(); });
     };
+    // rótulos e atalhos acompanham a medida e a embalagem escolhidas
+    function atualizar() {
+      const ff = { unidade: $('#pUn').value, embalagem: Number($('#pEmb').value || 0), embalagem_nome: $('#pEmbNome').value };
+      const u = un(ff), e = emb(ff);
+      $$('#mProd [data-un]').forEach(x => { x.textContent = u; });
+      $('#pCustoL').textContent = e ? `Custo do ${embNome(ff)}` : 'Custo (por unidade)';
+      $('#pVendaL').textContent = e ? `Venda do ${embNome(ff)} (se vende)` : 'Preço de venda (se vende)';
+      if ($('#pSaldoEm')) {
+        const atual = $('#pSaldoEm').value;
+        $('#pSaldoEm').innerHTML = (e ? `<option value="emb">${embNome(ff, 2)}</option>` : '') + `<option value="med">${u}</option>`;
+        if ($('#pSaldoEm').dataset.mexeu && [...$('#pSaldoEm').options].some(o => o.value === atual)) $('#pSaldoEm').value = atual;
+        $('#pSaldoEm').onchange = () => { $('#pSaldoEm').dataset.mexeu = '1'; };
+      }
+      $('#pMinRap').innerHTML = e ? [[0.1, '10%'], [0.25, '¼'], [0.5, 'metade'], [1, '1 ' + embNome(ff)]]
+        .map(([f, t]) => `<button type="button" data-f="${f}">${t}${f < 1 ? ` · ${num(e * f)} ${u}` : ''}</button>`).join('') : '';
+      const mn = Number($('#pMin').value || 0);
+      $('#pMinDica').textContent = e && mn ? `O aviso aparece quando restar ${num(mn)} ${u} (${emEmb(ff, mn)}).` : '';
+    }
+    $('#pMinRap').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $('#pMin').value = Math.round(Number($('#pEmb').value) * Number(b.dataset.f) * 100) / 100; atualizar(); };
+    ['pUn', 'pEmbNome'].forEach(id => $('#' + id).onchange = atualizar);
+    ['pEmb', 'pMin'].forEach(id => $('#' + id).oninput = atualizar);
     desenhar();
     $('#pUsoMais').onclick = () => { if (!servs.length) return toast('Cadastre serviços primeiro.', 'info'); usos.push({ servico_id: servs[0].id, qtd: 1 }); desenhar(); };
     $('#pSalvar').onclick = async () => {
       const nome = $('#pNome').value.trim(); if (!nome) return toast('Informe o nome.', 'erro');
       const b = $('#pSalvar'); carregando(b, true, 'Salvando...');
       try {
+        const embV = Number($('#pEmb').value || 0);
         const dados = { empresa_id: APP.empresa.id, nome, categoria: $('#pCat').value.trim() || null, unidade: $('#pUn').value,
+          embalagem: embV > 0 ? embV : null, embalagem_nome: embV > 0 ? $('#pEmbNome').value : null,
           minimo: Number($('#pMin').value || 0), custo: $('#pCusto').value === '' ? null : Number($('#pCusto').value),
           preco_venda: $('#pVenda').value === '' ? null : Number($('#pVenda').value) };
         if (p) dados.ativo = $('#pAtivo').checked;
@@ -120,7 +181,7 @@
         if (p) { const r = await sb.from('produtos').update(dados).eq('id', p.id); if (r.error) throw r.error; }
         else {
           const r = await sb.from('produtos').insert(dados).select('id').single(); if (r.error) throw r.error; id = r.data.id;
-          const ini = Number($('#pSaldo').value || 0);
+          const ini = Number($('#pSaldo').value || 0) * ($('#pSaldoEm').value === 'emb' && embV > 0 ? embV : 1);
           if (ini > 0) { const r2 = await sb.from('estoque_mov').insert({ empresa_id: APP.empresa.id, produto_id: id, tipo: 'ajuste', qtd: ini, obs: 'Quantidade inicial' }); if (r2.error) throw r2.error; }
         }
         const d = await sb.from('servico_produtos').delete().eq('produto_id', id); if (d.error) throw d.error;
@@ -136,10 +197,13 @@
   function movimentar(p) {
     let tipo = 'entrada';
     const m = modal('mMov', esc(p.nome), `
-      <div class="muted small mb-2">Agora: <b>${num(p.saldo)} ${esc(p.unidade)}</b></div>
+      <div class="muted small mb-2">Agora: <b>${qtdTxt(p, Number(p.saldo))}</b></div>
       <div class="formas mb-3" id="mvTipos">${['entrada', 'venda', 'saida', 'ajuste'].map(t => `<button type="button" data-t="${t}"><i class="bi ${TIPOS[t][1]}"></i>${TIPOS[t][0].split(' (')[0]}</button>`).join('')}</div>
       <div class="row g-2">
-        <div class="col-6"><label class="form-label" id="mvQtdL">Quantidade</label><input class="form-control" type="number" step="0.01" min="0" id="mvQtd"></div>
+        <div class="col-6"><label class="form-label" id="mvQtdL" for="mvQtd">Quantidade</label>
+          <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="mvQtd" inputmode="decimal">
+            ${emb(p) ? `<select class="form-select" id="mvEm" style="max-width:52%"><option value="emb">${esc(embNome(p, 2))}</option><option value="med">${esc(un(p))}</option></select>`
+              : `<span class="input-group-text">${esc(un(p))}</span>`}</div></div>
         <div class="col-6" id="mvValorBox"><label class="form-label" id="mvValorL">Quanto pagou (total)</label><input class="form-control" type="number" step="0.01" min="0" id="mvValor"></div>
         <div class="col-12"><label class="form-label">Observação</label><input class="form-control" id="mvObs" maxlength="120" placeholder="opcional"></div>
       </div>
@@ -153,14 +217,18 @@
       $('#mvDica').innerHTML = { entrada: 'Soma no estoque. O valor entra como saída no Financeiro ("Produtos e material").',
         venda: 'Tira do estoque. O valor entra como entrada no Financeiro ("Venda de produto").',
         saida: 'Tira do estoque (uso fora de atendimento, quebrou, venceu...).', ajuste: 'Contou o estoque? Informe a quantidade real e o sistema corrige.' }[tipo];
-      if (tipo === 'venda' && p.preco_venda) $('#mvValor').placeholder = moeda(p.preco_venda) + ' cada';
+      if (tipo === 'venda' && p.preco_venda) $('#mvValor').placeholder = moeda(p.preco_venda) + (emb(p) ? ' o ' + embNome(p) : ' cada');
+      if ($('#mvEm') && !$('#mvEm').dataset.mexeu) $('#mvEm').value = tipo === 'saida' ? 'med' : 'emb';
     };
+    // quantidade sempre gravada na medida (g, ml, un)
+    const qtdMedida = () => Number($('#mvQtd').value) * ($('#mvEm') && $('#mvEm').value === 'emb' ? emb(p) : 1);
+    if ($('#mvEm')) $('#mvEm').onchange = () => { $('#mvEm').dataset.mexeu = '1'; $('#mvQtd').oninput(); };
     marcar();
     $('#mvTipos').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { tipo = b.dataset.t; marcar(); } };
-    $('#mvQtd').oninput = () => { if (tipo === 'venda' && p.preco_venda && !$('#mvValor').dataset.mexeu) $('#mvValor').value = (Number($('#mvQtd').value || 0) * Number(p.preco_venda)).toFixed(2); };
+    $('#mvQtd').oninput = () => { if (tipo === 'venda' && p.preco_venda && !$('#mvValor').dataset.mexeu) $('#mvValor').value = ((qtdMedida() || 0) / (emb(p) || 1) * Number(p.preco_venda)).toFixed(2); };
     $('#mvValor').oninput = () => { $('#mvValor').dataset.mexeu = '1'; };
     $('#mvSalvar').onclick = async () => {
-      const qtd = Number($('#mvQtd').value);
+      const qtd = Math.round(qtdMedida() * 100) / 100;
       if (!(qtd > 0) && !(tipo === 'ajuste' && qtd === 0 && $('#mvQtd').value !== '')) return toast('Informe a quantidade.', 'erro');
       if (tipo !== 'ajuste' && tipo !== 'entrada' && qtd > Number(p.saldo) && !confirm('A quantidade é maior que o estoque. Continuar mesmo assim?')) return;
       const b = $('#mvSalvar'); carregando(b, true, 'Salvando...');
@@ -178,7 +246,7 @@
       const [n, ic, cor] = TIPOS[x.tipo];
       const sinal = x.tipo === 'entrada' ? '+' : x.tipo === 'ajuste' ? '=' : '−';
       return `<div class="item"><div class="hora" style="color:${cor}"><i class="bi ${ic}"></i></div>
-        <div class="corpo"><div class="t">${sinal} ${num(x.qtd)} ${esc(p.unidade)} · <span class="fw-normal">${n}</span></div>
+        <div class="corpo"><div class="t">${sinal} ${qtdTxt(p, Number(x.qtd))} · <span class="fw-normal">${n}</span></div>
           <div class="s">${dataBR(x.criado_em)} ${D.horaBR(x.criado_em)}${x.valor ? ' · ' + moeda(x.valor) : ''}${x.obs ? ' · ' + esc(x.obs) : ''}</div></div>
         ${x.tipo !== 'consumo' ? `<button class="btn btn-ghost btn-icon btn-sm" data-desfazer="${x.id}" title="Desfazer"><i class="bi bi-arrow-counterclockwise"></i></button>` : ''}</div>`;
     }).join('') || '<div class="vazio py-3">Sem movimentos.</div>'}</div>`);
