@@ -160,7 +160,7 @@
         </div>
         <div class="col-lg-8"><div class="card-db">
           <div class="card-titulo"><h3><i class="bi bi-chat-heart me-1" style="color:var(--rose)"></i> O que as clientes disseram</h3></div>
-          <p class="small muted">A cliente avalia pelo link, em "Minha conta". A mensagem de <b>pós-atendimento</b> do WhatsApp já leva o convite.</p>
+          <p class="small muted">Ao concluir um atendimento, toque em <b>Pedir avaliação</b>: a cliente recebe um link no WhatsApp e avalia em 1 toque, sem entrar na conta. Também dá para pedir depois: abra o horário concluído na Agenda.</p>
           <div class="lista">${l.map(a => `
             <div class="item align-items-start">
               <div class="corpo"><div class="t"><span style="color:var(--gold)">${'★'.repeat(a.nota)}${'☆'.repeat(5 - a.nota)}</span> · ${esc(a.nome || 'Cliente')}</div>
