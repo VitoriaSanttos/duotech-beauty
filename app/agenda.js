@@ -314,6 +314,23 @@
               <div class="col-12"><div id="agAvisos"></div></div>
               <div class="col-12 so-cliente"><div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="agEncaixe">
                 <label class="form-check-label" for="agEncaixe"><b>Encaixe</b> <span class="muted small">(marcar mesmo tendo outra cliente no mesmo horário, ex.: mãe e filha)</span></label></div></div>
+              <div class="col-12 so-cliente" id="agSinalBox">
+                <div class="sinal-form">
+                  <div class="form-check form-switch m-0"><input class="form-check-input" type="checkbox" id="agSinal">
+                    <label class="form-check-label fw-600" for="agSinal"><i class="bi bi-qr-code me-1"></i>Cobrar sinal pelo Pix</label></div>
+                  <div class="row g-2 mt-1" id="agSinalCampos">
+                    <div class="col-5"><label class="form-label" for="agSinalValor">Valor do sinal</label><input class="form-control" type="number" id="agSinalValor" min="0" step="0.01" inputmode="decimal"></div>
+                    <div class="col-7"><label class="form-label" for="agSinalPrazo">Prazo para pagar</label>
+                      <select class="form-select" id="agSinalPrazo">
+                        <option value="0">Sem prazo</option><option value="30">30 minutos</option><option value="60">1 hora</option>
+                        <option value="120">2 horas</option><option value="360">6 horas</option><option value="720">12 horas</option><option value="1440">24 horas</option>
+                      </select></div>
+                    <div class="col-12 muted small" id="agSinalAjuda"></div>
+                  </div>
+                  <div class="muted small mt-1 d-none" id="agSinalSemPix">Para cobrar sinal, cadastre sua chave Pix em <a href="#servicos">Serviços → Sinal e Pix</a>.</div>
+                  <div class="small mt-1 d-none" id="agSinalPago" style="color:var(--ok)"><i class="bi bi-shield-check me-1"></i>Sinal já recebido.</div>
+                </div>
+              </div>
               <div class="col-12 so-cliente"><label class="form-label">Observação</label><input class="form-control" id="agObs" maxlength="200" placeholder="Opcional"></div>
               <div class="col-12" id="agRepBox"><label class="form-label"><i class="bi bi-arrow-repeat me-1"></i>Horário fixo</label>
                 <div class="row g-2"><div class="col-7"><select class="form-select" id="agRepetir">
@@ -344,6 +361,7 @@
     $('#agRepBox').classList.toggle('d-none', m !== 'cliente' || !!agEditando);
     $('#agSalvar').innerHTML = m === 'eu' ? '<i class="bi bi-lock me-1"></i> Reservar' : agEditando ? '<i class="bi bi-check2 me-1"></i> Salvar' : '<i class="bi bi-calendar-check me-1"></i> Agendar';
     $('#agTitulo').textContent = m === 'eu' ? 'Reservar horário para mim' : agEditando ? 'Remarcar / editar' : 'Novo agendamento';
+    if ($('#agSinal')) mostrarCamposSinal();
   }
 
   function abrirNovo({ inicio, fim, ag, cliente } = {}) {
@@ -367,7 +385,7 @@
     $('#agObs').value = ag?.observacoes || '';
     $('#agAvisar').checked = !ag;
     $('#agRepetir').value = ''; $('#agVezes').disabled = true;
-    $('#agRepetir').onchange = () => { $('#agVezes').disabled = !$('#agRepetir').value; };
+    $('#agRepetir').onchange = () => { $('#agVezes').disabled = !$('#agRepetir').value; ajudaSinal(); };
     $('#agAvisar').closest('.form-check').querySelector('label').textContent = ag ? 'Avisar a cliente no WhatsApp' : 'Enviar confirmação no WhatsApp da cliente';
     $('#agNovaNome').value = ''; $('#agNovaWa').value = ''; $('#agNovaNasc').value = ''; $('#agMotivo').value = '';
     $('#agModo').classList.toggle('d-none', !!ag);
@@ -377,12 +395,15 @@
     $('#agCliRes').innerHTML = '';
     mostrarCliente();
 
+    prepararSinal(ag);
     $('#agServ').onchange = () => {
       const s = servicos.find(x => x.id === $('#agServ').value);
       $('#agServNome').classList.toggle('d-none', $('#agServ').value !== 'outro');
       if (s) { durAg.set(s.duracao_min); $('#agPreco').value = Number(s.preco).toFixed(2); }
+      sugerirSinal();
       checar();
     };
+    $('#agPreco').oninput = sugerirSinal;
     ['agData', 'agHora'].forEach(id => $('#' + id).onchange = checar);
     $('#agEncaixe').onchange = checar;
     $('#agAddServ').onclick = () => {
@@ -393,7 +414,7 @@
         <button type="button" class="btn btn-link text-danger p-0" data-tirar title="Tirar"><i class="bi bi-x-lg"></i></button></div>`);
       infoExtras(); checar();
     };
-    $('#agExtras').onchange = () => { infoExtras(); checar(); };
+    $('#agExtras').onchange = () => { infoExtras(); ajudaSinal(); checar(); };
     $('#agExtras').onclick = (e) => { if (e.target.closest('[data-tirar]')) { e.target.closest('.ag-extra').remove(); infoExtras(); checar(); } };
 
     $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
@@ -404,6 +425,102 @@
     bootstrap.Modal.getOrCreateInstance('#mAg').show();
     checar();
     if (!ag && !agCliente) setTimeout(() => $('#agCliBusca').focus(), 350);
+  }
+
+  // ---------------------------------------------------------------
+  //  SINAL PELO PIX no agendamento do balcão
+  //  (vai no primeiro horário; com vários serviços ou horário fixo, não tem prazo automático)
+  // ---------------------------------------------------------------
+  const temPix = () => !!String(APP.empresa.pix_chave || '').trim();
+  let sinalEditado = false;
+  function valorSinalPadrao() {
+    const s = servicos.find(x => x.id === $('#agServ').value);
+    const preco = Number($('#agPreco').value || (s ? s.preco : 0));
+    if (s && s.sinal_valor != null && Number(s.sinal_valor) > 0) return Math.min(Number(s.sinal_valor), preco || Number(s.sinal_valor));
+    return Math.round(preco * Number(APP.empresa.sinal_percentual ?? 30)) / 100;
+  }
+  function sugerirSinal() {
+    if (sinalEditado || !$('#agSinal')) return;
+    const v = valorSinalPadrao();
+    $('#agSinalValor').value = v > 0 ? v.toFixed(2) : '';
+  }
+  const semPrazoAuto = () => !agEditando && (!!$('#agRepetir').value || extrasEscolhidos().length > 0);
+  function ajudaSinal() {
+    if (!$('#agSinalPrazo')) return;
+    const travado = semPrazoAuto();
+    if (travado) $('#agSinalPrazo').value = '0';
+    $('#agSinalPrazo').disabled = travado;
+    $('#agSinalAjuda').textContent = travado
+      ? 'Com vários serviços ou horário fixo, o sinal vai no primeiro horário e nada é cancelado sozinho.'
+      : Number($('#agSinalPrazo').value)
+        ? 'Se ela não pagar no prazo, o horário é cancelado e volta a ficar livre.'
+        : 'O horário fica guardado até você marcar que recebeu (ou cancelar).';
+  }
+  function mostrarCamposSinal() {
+    const on = $('#agSinal').checked;
+    $('#agSinalCampos').classList.toggle('d-none', !on);
+    // com sinal, a mensagem do sinal já confirma o horário
+    $('#agAvisar').closest('.form-check').parentElement.classList.toggle('d-none', on || modo !== 'cliente');
+  }
+  function prepararSinal(ag) {
+    const pago = !!(ag && ag.sinal_pago && Number(ag.sinal_valor) > 0);
+    sinalEditado = false;
+    $('#agSinal').disabled = !temPix() || pago;
+    $('#agSinalSemPix').classList.toggle('d-none', temPix() || pago);
+    $('#agSinalPago').classList.toggle('d-none', !pago);
+    $('#agSinal').closest('.form-check').classList.toggle('d-none', pago);
+    $('#agSinal').checked = pago ? false : ag ? Number(ag.sinal_valor) > 0 : (temPix() && !!APP.empresa.sinal_modo && APP.empresa.sinal_modo !== 'desligado');
+    const pz = Number(APP.empresa.sinal_prazo_min || 60);
+    $('#agSinalPrazo').value = ag || APP.empresa.sinal_modo !== 'obrigatorio' ? '0'
+      : String([30, 60, 120, 360, 720, 1440].reduce((m, x) => Math.abs(x - pz) < Math.abs(m - pz) ? x : m, 60));
+    if (ag && Number(ag.sinal_valor) > 0) { $('#agSinalValor').value = Number(ag.sinal_valor).toFixed(2); sinalEditado = true; }
+    else sugerirSinal();
+    ajudaSinal(); mostrarCamposSinal();
+    if (pago) $('#agSinalCampos').classList.add('d-none');
+    $('#agSinal').onchange = () => { mostrarCamposSinal(); if ($('#agSinal').checked && !$('#agSinalValor').value) sugerirSinal(); };
+    $('#agSinalValor').oninput = () => { sinalEditado = true; };
+    $('#agSinalPrazo').onchange = ajudaSinal;
+  }
+
+  const codigoPixSinal = (agId, valor, serv) => (window.PIX ? window.PIX.payload({
+    tipo: APP.empresa.pix_tipo, chave: APP.empresa.pix_chave, nome: APP.empresa.pix_nome || APP.empresa.nome, cidade: APP.empresa.pix_cidade,
+    valor, txid: ('SNL' + String(agId).replace(/[^a-z0-9]/gi, '')).toUpperCase().slice(0, 25), descricao: 'Sinal ' + serv }) : '');
+  const msgSinal = (nome, serv, d, valor, ate) =>
+    `Oi, ${pn(nome)}! ✨ Reservei seu horário:\n\n💅 *${serv}*\n📅 ${quando(d)}${endereco()}\n\n` +
+    `Para garantir a sua vaga, faça o *sinal de ${moeda(valor)}* pelo Pix${ate ? ` até *${quando(ate)}*` : ''}. ` +
+    `O valor é descontado no dia do atendimento.\n\nVou te mandar o código Pix *copia e cola* na próxima mensagem: é só copiar e colar no app do banco (Pix → Pix Copia e Cola). ` +
+    `Depois me manda o comprovante por aqui 💖\n_${APP.empresa.nome}_`;
+
+  // janela para mandar o sinal: QR na tela (cliente presente) + WhatsApp + copiar código
+  function enviarSinal({ id, valor, servico, inicio, ate, cliente }) {
+    const codigo = codigoPixSinal(id, valor, servico);
+    if (!codigo) return toast('Não consegui gerar o Pix agora. Recarregue a página.', 'erro');
+    const el0 = document.getElementById('mSinal'); if (el0) { bootstrap.Modal.getInstance(el0)?.dispose(); el0.remove(); }
+    const wa = cliente && cliente.whatsapp;
+    document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal fade" id="mSinal" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-qr-code me-1" style="color:var(--rose)"></i>Sinal de ${moeda(valor)}</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body text-center">
+        <div class="muted small">${esc(servico)} · ${esc(quando(inicio))}${ate ? `<br>Pagar até <b>${esc(quando(ate))}</b>` : ''}</div>
+        <div class="pix-qr">${window.PIX.qrSvg(codigo)}</div>
+        <div class="muted small mb-2">A cliente está aí? Ela lê este QR Code no app do banco.</div>
+        <div class="pix-copia" id="sinalCodigo">${esc(codigo)}</div>
+        <div class="d-grid gap-2 mt-3">
+          ${wa ? `<a class="btn btn-wa" id="sinalWa1" target="_blank" rel="noopener" href="${esc(linkWa(wa, msgSinal(cliente.nome, servico, inicio, valor, ate)))}"><i class="bi bi-whatsapp me-1"></i>1. Enviar mensagem do sinal</a>
+            <a class="btn btn-wa" id="sinalWa2" target="_blank" rel="noopener" href="${esc(linkWa(wa, codigo))}"><i class="bi bi-whatsapp me-1"></i>2. Enviar o código Pix</a>
+            <div class="muted small">O código vai numa mensagem separada para a cliente conseguir copiar só ele.</div>`
+          : '<div class="muted small">Esta cliente não tem WhatsApp cadastrado. Copie o código e mande para ela.</div>'}
+          <button type="button" class="btn btn-soft" id="sinalCopiar"><i class="bi bi-clipboard me-1"></i>Copiar código Pix</button>
+        </div>
+        <div class="muted small mt-3">Quando o Pix cair, abra o atendimento na agenda e toque em <b>Recebi</b>.</div>
+      </div>
+    </div></div></div>`);
+    $('#sinalCopiar').onclick = async () => {
+      try { await navigator.clipboard.writeText(codigo); toast('Código Pix copiado!', 'ok'); }
+      catch (err) { const r = document.createRange(); r.selectNodeContents($('#sinalCodigo')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Código selecionado: toque em Copiar.', 'info'); }
+    };
+    bootstrap.Modal.getOrCreateInstance('#mSinal').show();
   }
 
   function mostrarCliente() {
@@ -533,11 +650,31 @@
         observacoes: $('#agObs').value.trim() || null,
         encaixe, grupo_id: grupo,
       };
+      // sinal (só no primeiro horário)
+      const jaPago = !!(agEditando && agEditando.sinal_pago && Number(agEditando.sinal_valor) > 0);
+      const sinalCampos = {};
+      let sinalNovo = null;
+      if (!jaPago) {
+        const vSinal = Math.round(Number($('#agSinalValor').value || 0) * 100) / 100;
+        if ($('#agSinal').checked && temPix()) {
+          if (!(vSinal > 0)) throw new Error('Informe o valor do sinal.');
+          if (dados.preco > 0 && vSinal > dados.preco) throw new Error('O sinal não pode ser maior que o valor do serviço.');
+          const prazo = semPrazoAuto() ? 0 : Number($('#agSinalPrazo').value || 0);
+          const mudou = !agEditando || Number(agEditando.sinal_valor || 0) !== vSinal || prazo > 0;
+          sinalCampos.sinal_valor = vSinal;
+          if (mudou) {
+            sinalCampos.sinal_ate = prazo ? new Date(Math.min(Date.now() + prazo * 60000, ini.getTime())).toISOString() : null;
+            sinalNovo = { valor: vSinal, ate: sinalCampos.sinal_ate };
+          }
+        } else if (agEditando && Number(agEditando.sinal_valor) > 0) {
+          Object.assign(sinalCampos, { sinal_valor: null, sinal_ate: null, sinal_informado_em: null });
+        }
+      }
       const rep = agEditando ? '' : $('#agRepetir').value;
       const serie = rep ? (crypto.randomUUID ? crypto.randomUUID() : null) : null;
       let r;
-      if (agEditando) r = await sb.from('agendamentos').update(dados).eq('id', agEditando.id).select('id').single();
-      else r = await sb.from('agendamentos').insert({ ...dados, status: 'agendado', origem: 'balcao', serie_id: serie }).select('id').single();
+      if (agEditando) r = await sb.from('agendamentos').update({ ...dados, ...sinalCampos }).eq('id', agEditando.id).select('id').single();
+      else r = await sb.from('agendamentos').insert({ ...dados, ...sinalCampos, status: 'agendado', origem: 'balcao', serie_id: serie }).select('id').single();
       if (r.error) throw r.error;
 
       // serviços a mais para a mesma cliente: um depois do outro, no mesmo grupo
@@ -568,7 +705,10 @@
       toast(agEditando ? 'Atendimento atualizado!' : rep ? `Horário fixo: ${marcadas.length} horário(s) marcados! 💖` : extras.length ? `${extras.length + 1} serviços agendados! 💖` : 'Agendado! 💖', 'ok');
       if (puladas.length) alert(`Estes dias já estavam ocupados e ficaram de fora:\n\n${puladas.map(d => '• ' + quando(d)).join('\n')}`);
       if (cal) cal.refetchEvents();
-      if ($('#agAvisar').checked && cli.whatsapp) {
+      if (sinalNovo) {
+        // a mensagem do sinal já leva serviço, dia e horário
+        enviarSinal({ id: r.data.id, valor: sinalNovo.valor, servico: nomeTudo, inicio: ini, ate: sinalNovo.ate ? new Date(sinalNovo.ate) : null, cliente: cli });
+      } else if ($('#agAvisar').checked && cli.whatsapp) {
         window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini)
           : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, nomeTudo, ini)), '_blank');
       }
@@ -665,7 +805,8 @@
       else if (ativo) sinalHtml = `<div class="sinal-det"><i class="bi bi-hourglass-split" style="color:#B7791F"></i><div class="flex-grow-1">
         <b>Sinal de ${moeda(sinal)} ${a.sinal_informado_em ? 'informado pela cliente' : 'aguardando pagamento'}</b>
         <div class="small muted">${a.sinal_informado_em ? 'Confira no app do banco se o Pix caiu.' : a.sinal_ate ? `Se não pagar até ${horaBR(new Date(a.sinal_ate))} de ${new Date(a.sinal_ate).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}, o horário é liberado.` : 'Ela escolheu pagar o sinal pelo Pix.'}</div></div>
-        <button class="btn btn-rose btn-sm text-nowrap" data-acao="sinal_ok"><i class="bi bi-check2 me-1"></i>Recebi</button></div>`;
+        <div class="d-flex flex-column gap-1"><button class="btn btn-rose btn-sm text-nowrap" data-acao="sinal_ok"><i class="bi bi-check2 me-1"></i>Recebi</button>
+        ${temPix() ? '<button class="btn btn-soft btn-sm text-nowrap" data-acao="sinal_enviar"><i class="bi bi-qr-code me-1"></i>Enviar Pix</button>' : ''}</div></div>`;
     }
     let acoes = '';
     if (a.status === 'agendado') acoes = b('confirmado', 'btn-soft', 'bi-check2-circle', 'Confirmar') + b('em_atendimento', 'btn-soft', 'bi-play-circle', 'Iniciar') + b('concluir', 'btn-rose', 'bi-check2-all', 'Concluir');
@@ -721,6 +862,8 @@
         ${window.FICHA_TEC && FICHA_TEC.disponivel(APP) && a.status === 'concluido' ? FICHA_TEC.resumoHtml(a) : ''}
         <div id="detUltFicha"></div>
         ${sinalHtml}
+        ${!sinal && ativo && temPix() ? `<div class="sinal-det"><i class="bi bi-qr-code" style="color:var(--rose)"></i><div class="flex-grow-1 small">Quer garantir este horário com um sinal?</div>
+          <button class="btn btn-soft btn-sm text-nowrap" data-acao="sinal_cobrar">Cobrar sinal</button></div>` : ''}
 
         <div id="detConcluir" class="d-none">
           <hr>
@@ -774,6 +917,16 @@
     $$('#detConteudo [data-acao]').forEach(btn => btn.onclick = async () => {
       const acao = btn.dataset.acao;
       if (acao === 'editar') { m.hide(); return abrirNovo({ ag: a }); }
+      if (acao === 'sinal_cobrar') {
+        m.hide(); abrirNovo({ ag: a });
+        $('#agSinal').checked = true; sinalEditado = false; sugerirSinal(); mostrarCamposSinal();
+        setTimeout(() => $('#agSinalBox').scrollIntoView({ block: 'center', behavior: 'smooth' }), 400);
+        return;
+      }
+      if (acao === 'sinal_enviar') {
+        m.hide();
+        return enviarSinal({ id: a.id, valor: sinal, servico: a.servico_nome, inicio: ini, ate: a.sinal_ate ? new Date(a.sinal_ate) : null, cliente: { nome: cli.nome, whatsapp: cli.whatsapp } });
+      }
       if (acao === 'sinal_ok' || acao === 'sinal_nao') {
         const ok = acao === 'sinal_ok';
         if (ok && !confirm(`Confirma que o Pix de ${moeda(sinal)} caiu na sua conta?`)) return;
