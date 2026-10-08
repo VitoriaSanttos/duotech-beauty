@@ -773,6 +773,11 @@
     `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. Posso confirmar? 😊`;
   const msgRemarcacao = (nome, serv, d) =>
     `Oi, ${pn(nome)}! Seu horário de *${serv}* foi remarcado para *${quando(d)}*. Fica bom para você? 💖`;
+  // avaliação em 1 toque: link do atendimento, a cliente avalia sem entrar na conta
+  const podeAvaliar = (a) => APP.temRecurso('vitrine') && a && a.status === 'concluido' && a.avaliar_token;
+  const linkAvaliar = (a) => `${APP.linkAgendamento()}#av/${a.id}/${a.avaliar_token}`;
+  const msgAvaliar = (nome, a) =>
+    `Oi, ${pn(nome)}! Obrigada pela visita 💖 Me conta como foi seu atendimento? É só tocar nas estrelinhas (leva 10 segundos):\n${linkAvaliar(a)}`;
   const msgPos = (nome) =>
     `Oi, ${pn(nome)}! Obrigada pela visita hoje 💖 Espero que tenha amado o resultado! Se puder, me marca no Instagram${APP.empresa.instagram ? ' @' + APP.empresa.instagram : ''} ✨`;
 
@@ -848,7 +853,8 @@
     if (a.status === 'concluido') {
       const sq = servicos.find(x => x.id === a.servico_id), cab = window.CABELO && APP.temRecurso('cabelo') && APP.temArea('cabelo') && sq && sq.retorno_horas;
       acoes = b('recibo', 'btn-soft', 'bi-receipt', 'Recibo') + (window.FICHA_TEC && FICHA_TEC.disponivel(APP) ? b('formula', 'btn-soft', 'bi-clipboard2-pulse', a.ficha || a.ficha_tecnica ? 'Ficha técnica ✓' : 'Ficha técnica') : '')
-        + (cab ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
+        + (cab ? b('retorno', 'btn-soft', 'bi-droplet', 'Retorno') : '')
+        + (podeAvaliar(a) && cli.whatsapp ? b('avaliar', 'btn-soft', 'bi-star', 'Pedir avaliação') : '') + b('desfazer', 'btn-ghost', 'bi-arrow-counterclockwise', 'Desfazer conclusão');
     }
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
 
@@ -860,6 +866,7 @@
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgLembrete(cli.nome, a.servico_nome, ini))}">Lembrete</a></li>
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini))}">Aviso de remarcação</a></li>
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgPos(cli.nome))}">Agradecimento (pós)</a></li>
+          ${podeAvaliar(a) ? `<li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgAvaliar(cli.nome, a))}">⭐ Pedir avaliação</a></li>` : ''}
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp)}">Conversa em branco</a></li>
         </ul>
       </div>` : '';
@@ -1042,6 +1049,7 @@
         return;
       }
       if (acao === 'recibo') return abrirRecibo({ ...a, extras: grupo.filter(x => x.status === 'concluido').map(x => ({ nome: x.servico_nome, valor: Number(x.preco || 0) - Number(x.desconto || 0) })) }, cli);
+      if (acao === 'avaliar') return window.open(linkWa(cli.whatsapp, msgAvaliar(cli.nome, a)), '_blank');
       if (acao === 'formula') { m.hide(); return FICHA_TEC.editar(APP, a, cli, (salvou) => { if (salvou) abrirDetalhe(a.id); }); }
       if (acao === 'retorno') {
         m.hide();
@@ -1200,6 +1208,10 @@
         return;
       }
     }
+  }
+  // pede a avaliação enquanto a cliente ainda está feliz com o resultado
+  if (ok && cli.whatsapp && podeAvaliar({ ...a, status: 'concluido' }) && confirm(`Pedir para ${pn(cli.nome)} avaliar o atendimento? ⭐\nEla avalia em 1 toque e a avaliação aparece no seu link.`)) {
+    window.open(linkWa(cli.whatsapp, msgAvaliar(cli.nome, a)), '_blank');
   }
   if (ok && confirm('Atendimento concluído! 💖 Quer enviar o recibo para a cliente?')) {
     abrirRecibo({ ...a, preco: precoFinal, desconto: descontoFinal, forma_pagamento: forma, pago, pacote_id: pacoteUsado || a.pacote_id,

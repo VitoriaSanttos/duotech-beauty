@@ -190,6 +190,7 @@
     document.body.classList.remove('com-barra');
     window.scrollTo({ top: r ? Math.max(0, $('#miolo').offsetTop - 12) : 0, behavior: 'smooth' });
     if (r.startsWith('vale/')) return telaValeVer(decodeURIComponent(r.slice(5)));
+    if (r.startsWith('av/')) { const [, id, tk] = r.split('/'); return telaAvaliarLink(id, tk); }
     if (!S.aberto) return telaFechada();
     if (r.startsWith('s=')) {                                   // link direto de um serviço (galeria, IA, Instagram)
       const sv = (S.servicos || []).find(x => x.id === r.slice(2));
@@ -867,6 +868,45 @@
       ${dep.length ? `<div class="d-grid gap-2">${dep.map(cartaoDepo).join('')}</div>` : '<div class="card-db vazio"><i class="bi bi-star"></i>Ainda não há avaliações com comentário.</div>'}
       ${D.urlSegura(S.google_url) ? `<a class="btn btn-soft w-100 mt-3" target="_blank" rel="noopener" href="${esc(D.urlSegura(S.google_url))}"><i class="bi bi-google me-1"></i>Ver no Google</a>` : ''}`;
     $('#voltarA').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+  }
+
+  // =================================================================
+  //  AVALIAR PELO LINK (sem login: a profissional manda no WhatsApp)
+  // =================================================================
+  async function telaAvaliarLink(id, tk) {
+    $('#miolo').innerHTML = '<div class="esqueleto" style="height:220px"></div>';
+    const v = await rpc('avaliacao_ver', { p_slug: slug, p_agendamento: id, p_token: tk || '' }).catch(e => ({ erro: e.message }));
+    if (!v || v.erro) {
+      $('#miolo').innerHTML = `<div class="card-db vazio"><i class="bi bi-star"></i>${esc((v && v.erro) || 'Link de avaliação inválido.')}
+        <a href="#" class="btn btn-soft mt-3" id="avVoltar">Ver o studio</a></div>`;
+      $('#avVoltar').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+      return;
+    }
+    let nota = v.nota || 0;
+    const pintar = () => $$('#avEst [data-n] i').forEach((i, k) => i.className = k < nota ? 'bi bi-star-fill' : 'bi bi-star');
+    $('#miolo').innerHTML = `
+      <div class="card-db avaliar-box text-center" id="caixaAvaliar">
+        <div style="font-size:2rem;color:var(--gold)"><i class="bi bi-stars"></i></div>
+        <h2 class="h5 mb-1" style="color:var(--plum)">${v.nome ? `${esc(v.nome)}, como` : 'Como'} foi seu atendimento?</h2>
+        <p class="muted small mb-2">${esc(v.servico || '')} · ${new Date(v.inicio).toLocaleDateString('pt-BR', { timeZone: fuso() })}</p>
+        <div class="estrelas-in justify-content-center" id="avEst" role="radiogroup">${[1, 2, 3, 4, 5].map(n => `<button type="button" data-n="${n}" aria-label="${n} estrelas"><i class="bi bi-star"></i></button>`).join('')}</div>
+        <textarea class="form-control mt-3" id="avTxt" rows="3" maxlength="500" placeholder="Conte o que achou (opcional)">${esc(v.comentario || '')}</textarea>
+        <button class="btn btn-rose w-100 mt-2" id="avEnviar">${v.nota ? 'Atualizar avaliação' : 'Enviar avaliação'}</button>
+      </div>`;
+    pintar();
+    $$('#avEst [data-n]').forEach(b => b.onclick = () => { nota = +b.dataset.n; pintar(); });
+    $('#avEnviar').onclick = async (ev) => {
+      if (!nota) return toast('Toque nas estrelas para dar sua nota.', 'erro');
+      const b = ev.currentTarget; carregando(b, true, 'Enviando...');
+      const x = await rpc('avaliar_por_link', { p_slug: slug, p_agendamento: id, p_token: tk, p_nota: nota, p_comentario: $('#avTxt').value || null }).catch(e => ({ erro: e.message }));
+      if (!x || x.erro) { toast((x && x.erro) || 'Não consegui enviar.', 'erro'); carregando(b, false); return; }
+      $('#caixaAvaliar').innerHTML = `<div class="py-2"><div style="font-size:1.8rem;color:var(--gold)">${estrelas(nota)}</div>
+        <b style="color:var(--plum)">Obrigada pela avaliação! 💖</b>
+        ${D.urlSegura(x.google_url) ? `<p class="small muted mt-1 mb-2">Pode deixar essa avaliação no Google também? Ajuda muito o studio.</p>
+          <a class="btn btn-soft w-100" target="_blank" rel="noopener" href="${esc(D.urlSegura(x.google_url))}"><i class="bi bi-google me-1"></i>Avaliar no Google</a>` : ''}
+        <a href="#" class="btn btn-ghost w-100 mt-2" id="avAgendar"><i class="bi bi-calendar-heart me-1"></i>Agendar de novo</a></div>`;
+      $('#avAgendar').onclick = (e2) => { e2.preventDefault(); location.hash = ''; };
+    };
   }
 
   // =================================================================
