@@ -360,6 +360,7 @@
   // para todas (mesmo quem tocou em "Já vi") e mostra as novidades das 2 últimas versões.
   // area: só aparece para studios daquela área (definida no /super); sem area = para todas.
   const NOVIDADES = [
+    { v: '1.31', ic: 'bi-box-seam', cor: '#8C6A4F', t: 'Estoque: lançar vários atendimentos', s: 'Estoque → Movimentar → Atendimentos: ex. 5 atendimentos × 5 g = 25 g. Avisa quando chegar no mínimo', href: '#estoque' },
     { v: '1.30', ic: 'bi-star', cor: '#C9A45C', t: 'Avaliações em 1 toque', s: 'Ao concluir, toque em "Pedir avaliação": a cliente dá as estrelinhas pelo link do WhatsApp, sem login, e aparece no seu link', href: '#vitrine?aba=avaliacoes' },
     { v: '1.25', ic: 'bi-trash', cor: '#C2475A', t: 'Excluir horário marcado errado', s: 'Abra o horário na Agenda e toque na lixeira 🗑️. Se a cliente desmarcou, use "Cancelar"', href: '#agenda' },
     { v: '1.24', ic: 'bi-list-check', cor: '#C9A45C', t: 'Primeiros passos no Início', s: 'Uma lista com o que falta para o seu studio ficar pronto: serviços, horários, clientes, Pix, link e avisos', href: '#inicio' },
