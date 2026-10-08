@@ -1178,6 +1178,8 @@
     desconto: descontoFinal
   }, m);
 
+  // estoque: avisa se algum produto usado chegou no mínimo
+  if (ok && window.ESTOQUE) ESTOQUE.avisarBaixo(APP.empresa.id, [a, ...concluidosJuntos].map(x => x.servico_id));
   // última sessão de um pacote "recebe no fim": hora de cobrar
   if (ok && usoPacote && usoPacote.restam === 0) await PACOTES.receberFim(APP, pacoteUsado);
   // cabelo: química que pede retorno (ex.: lavagem 72h depois) → já oferece marcar
