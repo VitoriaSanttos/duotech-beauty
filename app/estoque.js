@@ -21,6 +21,8 @@
   const emEmb = (p, q) => (emb(p) ? `${num1(q / emb(p))} ${embNome(p, q / emb(p))}` : '');
   const qtdTxt = (p, q) => `${num(q)} ${esc(un(p))}${emb(p) ? ` <span class="muted">(${emEmb(p, q)})</span>` : ''}`;
   // "Coloração · Igora · 7.0"
+  // gasto mais comum do produto nos serviços (ex.: 5 g de máscara por atendimento)
+  const gastoPadrao = (p) => { const l = (SP || []).filter(x => x.produto_id === p.id).map(x => Number(x.qtd)).filter(Boolean); return l.length ? l.sort((a, b) => l.filter(v => v === b).length - l.filter(v => v === a).length)[0] : 0; };
   const nomeCompleto = (p) => [p.nome, p.marca, p.variacao].filter(Boolean).join(' · ');
   const chaveGrupo = (p) => `${String(p.nome || '').trim().toLowerCase()}|${String(p.marca || '').trim().toLowerCase()}`;
   const custoUnit = (p) => (emb(p) ? Number(p.custo || 0) / emb(p) : Number(p.custo || 0));
@@ -38,7 +40,8 @@
   }
   window.ESTOQUE = { avisarBaixo };
   const TIPOS = { entrada: ['Entrada (compra)', 'bi-box-arrow-in-down', 'var(--ok)'], venda: ['Venda', 'bi-bag-check', 'var(--gold)'],
-    saida: ['Saída / perda', 'bi-box-arrow-up', 'var(--bad)'], consumo: ['Usado em atendimento', 'bi-magic', 'var(--rose)'], ajuste: ['Contagem (ajuste)', 'bi-arrow-repeat', '#7E8A97'] };
+    saida: ['Saída / perda', 'bi-box-arrow-up', 'var(--bad)'], consumo: ['Usado em atendimento', 'bi-magic', 'var(--rose)'], ajuste: ['Contagem (ajuste)', 'bi-arrow-repeat', '#7E8A97'],
+    uso: ['Atendimentos', 'bi-scissors', 'var(--rose)'] };   // "uso": lança N atendimentos × gasto (grava como saída)
 
   function modal(id, titulo, corpo, rodape) {
     let el = document.getElementById(id);
@@ -230,12 +233,19 @@
     let tipo = 'entrada';
     const m = modal('mMov', esc(nomeCompleto(p)), `
       <div class="muted small mb-2">Agora: <b>${qtdTxt(p, Number(p.saldo))}</b></div>
-      <div class="formas mb-3" id="mvTipos">${['entrada', 'venda', 'saida', 'ajuste'].map(t => `<button type="button" data-t="${t}"><i class="bi ${TIPOS[t][1]}"></i>${TIPOS[t][0].split(' (')[0]}</button>`).join('')}</div>
+      <div class="formas mb-3" id="mvTipos">${['entrada', 'uso', 'venda', 'saida', 'ajuste'].map(t => `<button type="button" data-t="${t}"><i class="bi ${TIPOS[t][1]}"></i>${TIPOS[t][0].split(' (')[0]}</button>`).join('')}</div>
       <div class="row g-2">
         <div class="col-6"><label class="form-label" id="mvQtdL" for="mvQtd">Quantidade</label>
           <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="mvQtd" inputmode="decimal">
             ${emb(p) ? `<select class="form-select" id="mvEm" style="max-width:52%"><option value="emb">${esc(embNome(p, 2))}</option><option value="med">${esc(un(p))}</option></select>`
               : `<span class="input-group-text">${esc(un(p))}</span>`}</div></div>
+        <div class="col-12 d-none" id="mvUsoBox"><div class="row g-2">
+          <div class="col-6"><label class="form-label" for="mvUsoN">Quantos atendimentos</label>
+            <input class="form-control" type="number" step="1" min="1" id="mvUsoN" inputmode="numeric" placeholder="Ex.: 5"></div>
+          <div class="col-6"><label class="form-label" for="mvUsoG">Gasto em cada um</label>
+            <div class="input-group"><input class="form-control" type="number" step="0.01" min="0" id="mvUsoG" inputmode="decimal" value="${gastoPadrao(p) || ''}">
+              <span class="input-group-text">${esc(un(p))}</span></div></div>
+          <div class="col-12"><div class="muted small" id="mvUsoTotal"></div></div></div></div>
         <div class="col-6" id="mvValorBox"><label class="form-label" id="mvValorL">Quanto pagou (total)</label><input class="form-control" type="number" step="0.01" min="0" id="mvValor"></div>
         <div class="col-12"><label class="form-label">Observação</label><input class="form-control" id="mvObs" maxlength="120" placeholder="opcional"></div>
       </div>
@@ -244,16 +254,26 @@
     const marcar = () => {
       $$('#mvTipos button').forEach(b => b.classList.toggle('ativo', b.dataset.t === tipo));
       $('#mvValorBox').classList.toggle('d-none', !['entrada', 'venda'].includes(tipo));
+      $('#mvUsoBox').classList.toggle('d-none', tipo !== 'uso');
+      $('#mvQtd').closest('.col-6').classList.toggle('d-none', tipo === 'uso');
       $('#mvValorL').textContent = tipo === 'venda' ? 'Valor da venda (total)' : 'Quanto pagou (total)';
       $('#mvQtdL').textContent = tipo === 'ajuste' ? 'Quantidade contada' : 'Quantidade';
       $('#mvDica').innerHTML = { entrada: 'Soma no estoque. O valor entra como saída no Financeiro ("Produtos e material").',
         venda: 'Tira do estoque. O valor entra como entrada no Financeiro ("Venda de produto").',
+        uso: 'Atendimentos que não passaram pela Agenda: o sistema multiplica e tira do estoque. (Os concluídos na Agenda já descontam sozinhos.)',
         saida: 'Tira do estoque (uso fora de atendimento, quebrou, venceu...).', ajuste: 'Contou o estoque? Informe a quantidade real e o sistema corrige.' }[tipo];
       if (tipo === 'venda' && p.preco_venda) $('#mvValor').placeholder = moeda(p.preco_venda) + (emb(p) ? ' o ' + embNome(p) : ' cada');
       if ($('#mvEm') && !$('#mvEm').dataset.mexeu) $('#mvEm').value = tipo === 'saida' ? 'med' : 'emb';
     };
     // quantidade sempre gravada na medida (g, ml, un)
-    const qtdMedida = () => Number($('#mvQtd').value) * ($('#mvEm') && $('#mvEm').value === 'emb' ? emb(p) : 1);
+    const qtdMedida = () => tipo === 'uso' ? Number($('#mvUsoN').value || 0) * Number($('#mvUsoG').value || 0)
+      : Number($('#mvQtd').value) * ($('#mvEm') && $('#mvEm').value === 'emb' ? emb(p) : 1);
+    const totalUso = () => {
+      const n = Number($('#mvUsoN').value || 0), g = Number($('#mvUsoG').value || 0), t = n * g, resta = Number(p.saldo) - t;
+      $('#mvUsoTotal').innerHTML = n && g ? `${num(n)} × ${num(g)} ${esc(un(p))} = <b>${num(t)} ${esc(un(p))}</b> · fica com ${qtdTxt(p, Math.max(0, resta))}`
+        + (resta <= Number(p.minimo) && Number(p.minimo) > 0 ? ' · <b class="text-danger">vai chegar no aviso</b>' : '') : '';
+    };
+    $('#mvUsoN').oninput = totalUso; $('#mvUsoG').oninput = totalUso; totalUso();
     if ($('#mvEm')) $('#mvEm').onchange = () => { $('#mvEm').dataset.mexeu = '1'; $('#mvQtd').oninput(); };
     marcar();
     $('#mvTipos').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { tipo = b.dataset.t; marcar(); } };
@@ -264,10 +284,15 @@
       if (!(qtd > 0) && !(tipo === 'ajuste' && qtd === 0 && $('#mvQtd').value !== '')) return toast('Informe a quantidade.', 'erro');
       if (tipo !== 'ajuste' && tipo !== 'entrada' && qtd > Number(p.saldo) && !confirm('A quantidade é maior que o estoque. Continuar mesmo assim?')) return;
       const b = $('#mvSalvar'); carregando(b, true, 'Salvando...');
-      const { error } = await sb.from('estoque_mov').insert({ empresa_id: APP.empresa.id, produto_id: p.id, tipo, qtd,
-        valor: ['entrada', 'venda'].includes(tipo) && $('#mvValor').value ? Number($('#mvValor').value) : null, obs: $('#mvObs').value.trim() || null });
+      const obsUso = tipo === 'uso' ? `${num(Number($('#mvUsoN').value))} atendimento(s) × ${num(Number($('#mvUsoG').value))} ${un(p)}` : '';
+      const obs = [obsUso, $('#mvObs').value.trim()].filter(Boolean).join(' · ') || null;
+      const { error } = await sb.from('estoque_mov').insert({ empresa_id: APP.empresa.id, produto_id: p.id, tipo: tipo === 'uso' ? 'saida' : tipo, qtd,
+        valor: ['entrada', 'venda'].includes(tipo) && $('#mvValor').value ? Number($('#mvValor').value) : null, obs });
       if (error) { carregando(b, false); return toast(erroPt(error), 'erro'); }
-      toast('Estoque atualizado!', 'ok'); m.hide(); APP.recarregarPagina();
+      const resta = tipo === 'ajuste' ? qtd : tipo === 'entrada' ? Number(p.saldo) + qtd : Number(p.saldo) - qtd;
+      if (tipo !== 'entrada' && Number(p.minimo) > 0 && resta <= Number(p.minimo)) toast(`Estoque acabando: ${nomeCompleto(p)} (restam ${num(Math.max(0, resta))} ${un(p)}). Hora de repor!`, 'erro');
+      else toast('Estoque atualizado!', 'ok');
+      m.hide(); APP.recarregarPagina();
     };
   }
 
