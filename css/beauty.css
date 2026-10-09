@@ -879,3 +879,9 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 .tol-aviso { display: flex; gap: .5rem; align-items: flex-start; font-size: .85rem; color: var(--ink); background: var(--nude-2);
   border-radius: 12px; padding: .6rem .75rem; }
 .tol-aviso i { color: var(--rose); font-size: 1rem; }
+
+/* 1.37 · Tirar dúvida (Ajuda com IA) */
+.ajuda-chat { min-height: 160px; max-height: 55vh; }
+.ajuda-chat .ia-msg.ia .btn { white-space: normal; }
+.chip-sug { border: 1.5px solid var(--line); background: #fff; color: var(--plum); border-radius: 999px; padding: .3rem .75rem; font-size: .8rem; font-weight: 500; }
+.chip-sug:hover { border-color: var(--rose); }
