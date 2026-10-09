@@ -121,6 +121,42 @@
   </div>
 </section>
 
+<!-- ============ CALCULADORA ============ -->
+<section class="sec sec-calc" id="calcular">
+  <div class="cont calc-in">
+    <div class="calc-txt">
+      <span class="kicker">Faça a conta</span>
+      <h2>Quanto as faltas e os horários vazios <span>estão te custando?</span></h2>
+      <p>Mexa nos números do seu studio. Cliente que esquece, desmarca em cima da hora ou um horário que fica vazio: tudo isso é dinheiro que não entra.</p>
+      <div class="calc-campo">
+        <label for="cAt">Atendimentos por semana <b id="cAtV">25</b></label>
+        <input type="range" id="cAt" min="5" max="80" step="1" value="25">
+      </div>
+      <div class="calc-campo">
+        <label for="cVal">Valor médio do atendimento <b id="cValV">R$ 80</b></label>
+        <input type="range" id="cVal" min="30" max="400" step="5" value="80">
+      </div>
+      <div class="calc-campo">
+        <label for="cFal">Faltas ou horários vazios por semana <b id="cFalV">2</b></label>
+        <input type="range" id="cFal" min="0" max="15" step="1" value="2">
+      </div>
+    </div>
+    <div class="calc-res" aria-live="polite">
+      <div class="calc-perde"><small>Você deixa de ganhar por mês</small><strong id="cPerde">R$ 693</strong><small id="cAno">R$ 8.320 em um ano</small></div>
+      <div class="calc-linha"><i class="bi bi-arrow-repeat"></i><span>Se o lembrete, o sinal pelo Pix e o "Vagou horário" recuperarem <b>só metade</b> disso:</span></div>
+      <div class="calc-ganha"><span>+ <b id="cGanha">R$ 347</b> por mês no seu bolso</span></div>
+      <div class="calc-paga" id="cPaga">O Pro custa R$ 49,90. Ele se paga sozinho.</div>
+      <a href="#quero" class="btn btn-rose btn-lg w-100"><i class="bi bi-stars"></i> Quero testar 15 dias grátis</a>
+      <ul class="calc-selos">
+        <li><i class="bi bi-check2-circle"></i> Sem cartão</li>
+        <li><i class="bi bi-check2-circle"></i> Eu configuro com você</li>
+        <li><i class="bi bi-check2-circle"></i> Pronto em 1 dia</li>
+      </ul>
+      <p class="calc-nota">Conta ilustrativa, com os números que você escolheu. O resultado depende de cada studio.</p>
+    </div>
+  </div>
+</section>
+
 <!-- ============ CABELEIREIRAS ============ -->
 <section class="sec sec-cabelo" id="cabelo">
   <div class="cont cabelo-in">

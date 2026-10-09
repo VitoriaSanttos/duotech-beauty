@@ -3,9 +3,28 @@ import re, os, sys
 REPO = sys.argv[1]
 base = open(os.path.join(REPO, 'index.html'), encoding='utf-8').read()
 
-def secao_cabelo(s):
-    a = s.index('<!-- ============ CABELEIREIRAS ============ -->'); b = s.index('<!-- ============ RECURSOS ============ -->')
-    return a, b
+# o bloco do nicho entra logo depois da calculadora (antes de RECURSOS)
+def ponto_nicho(s):
+    return s.index('<!-- ============ RECURSOS ============ -->')
+
+CABELO_SECAO = '''<!-- ============ CABELEIREIRAS ============ -->
+<section class="sec sec-cabelo" id="cabelo">
+  <div class="cont cabelo-in">
+    <div>
+      <span class="kicker">Novo · para cabeleireiras(os)</span>
+      <h2>Fez química? O sistema já lembra da lavagem de 72h.</h2>
+      <p>Um painel feito para quem trabalha com cabelo. Nada de cliente lavando antes da hora e perdendo o resultado.</p>
+    </div>
+    <div class="cabelo-lista">
+      <div class="rec"><i class="bi bi-droplet"></i><b>Retorno pós-química</b><span>Concluiu a progressiva? O sistema sugere o horário da lavagem 72h depois e marca na agenda.</span></div>
+      <div class="rec"><i class="bi bi-whatsapp"></i><b>Cuidados no WhatsApp</b><span>"Não lave por 72h, não prenda o cabelo..." O texto sai pronto, com a data do retorno.</span></div>
+      <div class="rec"><i class="bi bi-eyedropper"></i><b>Fórmula de cada cliente</b><span>Tom, ox, tempo e produto guardados no histórico. Na próxima vez é só repetir.</span></div>
+      <div class="rec"><i class="bi bi-box2-heart"></i><b>Pacote de escova</b><span>Valor por tamanho de cabelo, sessões marcadas de uma vez e recebimento no início, no fim ou por sessão, certinho no financeiro.</span></div>
+    </div>
+  </div>
+</section>
+
+'''
 
 NICHOS = {
  'cabeleireiras': dict(
@@ -85,9 +104,8 @@ for slug, n in NICHOS.items():
         <h3>{h3}</h3>
         <p>{p}</p>
       </article>''')
-    a, b = secao_cabelo(s)
-    if not n['manter_cabelo']:
-        s = s[:a] + LASH_SECAO + s[b:]
+    b = ponto_nicho(s)
+    s = s[:b] + (CABELO_SECAO if n['manter_cabelo'] else LASH_SECAO) + s[b:]
     s = s.replace('<!--\n    Vagas de fundadora', f'<!--\n    PÁGINA GERADA para {slug} por gerar-nichos.py a partir do index.html — edite o gerador, não este arquivo.\n    Vagas de fundadora', 1)
     os.makedirs(os.path.join(REPO, slug), exist_ok=True)
     open(os.path.join(REPO, slug, 'index.html'), 'w', encoding='utf-8').write(s)
