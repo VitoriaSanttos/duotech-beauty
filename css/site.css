@@ -232,3 +232,29 @@ a { color: var(--rose); }
 .cabelo-lista .rec i { color: #9C6B53; }
 @media (max-width: 860px) { .cabelo-in { grid-template-columns: 1fr; gap: 1.2rem; } }
 @media (max-width: 520px) { .cabelo-lista { grid-template-columns: 1fr; } }
+
+/* calculadora: quanto as faltas custam */
+.sec-calc { background: radial-gradient(700px 380px at 100% 0%, color-mix(in srgb, var(--gold) 18%, transparent), transparent 70%),
+  linear-gradient(160deg, var(--plum), #2E1720); color: #F6E9EC; }
+.calc-in { display: grid; grid-template-columns: 1.05fr .95fr; gap: 2.2rem; align-items: center; }
+.sec-calc h2 { color: #fff; font-size: clamp(1.6rem, 3.6vw, 2.3rem); }
+.sec-calc h2 span { color: var(--gold); }
+.sec-calc .kicker { color: var(--gold); }
+.calc-txt > p { color: #E8D3D8; margin-bottom: 1.4rem; }
+.calc-campo { margin-bottom: 1.15rem; }
+.calc-campo label { display: flex; justify-content: space-between; gap: 1rem; font-size: .95rem; margin-bottom: .35rem; }
+.calc-campo label b { color: #fff; font-size: 1.05rem; }
+.calc-campo input[type=range] { width: 100%; accent-color: var(--gold); height: 28px; }
+.calc-res { background: #fff; color: var(--ink); border-radius: 26px; padding: 1.6rem; box-shadow: var(--sombra-g); }
+.calc-perde { text-align: center; padding-bottom: 1rem; border-bottom: 1px dashed var(--line); margin-bottom: 1rem; }
+.calc-perde small { display: block; color: var(--muted); font-size: .85rem; }
+.calc-perde strong { display: block; font-size: clamp(2.4rem, 7vw, 3.2rem); line-height: 1.1; color: #C2475A; letter-spacing: -.02em; margin: .2rem 0; }
+.calc-linha { display: flex; gap: .6rem; align-items: flex-start; font-size: .92rem; color: var(--plum); }
+.calc-linha i { color: var(--rose); font-size: 1.15rem; margin-top: .1rem; }
+.calc-ganha { margin: .7rem 0; background: color-mix(in srgb, var(--ok) 12%, white); color: var(--ok); border-radius: 16px; padding: .75rem 1rem; text-align: center; font-weight: 600; }
+.calc-ganha b { font-size: 1.35rem; }
+.calc-paga { text-align: center; font-size: .92rem; color: var(--plum); margin-bottom: 1rem; }
+.calc-selos { list-style: none; padding: 0; margin: .9rem 0 0; display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem 1rem; font-size: .85rem; color: var(--plum); }
+.calc-selos i { color: var(--ok); }
+.calc-nota { font-size: .75rem; color: var(--muted); text-align: center; margin: .7rem 0 0; }
+@media (max-width: 900px) { .calc-in { grid-template-columns: 1fr; gap: 1.4rem; } }

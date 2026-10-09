@@ -16,6 +16,24 @@
   const linkWa = (tel, txt) => { let n = soNum(tel); if (n.length <= 11) n = '55' + n; return `https://wa.me/${n}?text=${encodeURIComponent(txt)}`; };
   const toast = (t) => { const el = $('#toast'); el.textContent = t; el.classList.add('ver'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('ver'), 3500); };
 
+  // calculadora "quanto as faltas te custam" (conta ilustrativa, só na tela)
+  const PRECO_PRO = 49.90;
+  const reais = (v) => 'R$ ' + Math.round(v).toLocaleString('pt-BR');
+  function calcular() {
+    if (!$('#cAt')) return;
+    const at = Number($('#cAt').value), val = Number($('#cVal').value);
+    const fal = Math.min(Number($('#cFal').value), at);
+    const perde = fal * val * 52 / 12, ganha = perde / 2;
+    $('#cAtV').textContent = at; $('#cValV').textContent = reais(val); $('#cFalV').textContent = fal;
+    $('#cPerde').textContent = reais(perde); $('#cAno').textContent = `${reais(perde * 12)} em um ano`;
+    $('#cGanha').textContent = reais(ganha);
+    $('#cPaga').innerHTML = ganha >= PRECO_PRO
+      ? `O Pro custa ${moeda(PRECO_PRO)}. <b>Ele se paga ${ganha >= PRECO_PRO * 2 ? `${Math.floor(ganha / PRECO_PRO)} vezes` : 'sozinho'}.</b>`
+      : `Uma falta evitada por mês já paga quase todo o Pro (${moeda(PRECO_PRO)}).`;
+  }
+  ['#cAt', '#cVal', '#cFal'].forEach(id => { const el = $(id); if (el) el.addEventListener('input', calcular); });
+  calcular();
+
   $('#ano').textContent = new Date().getFullYear();
   const q = new URLSearchParams(location.search);
   // indicação de outra profissional (?indica=endereco-do-studio): guarda para o formulário, mesmo se ela voltar depois
