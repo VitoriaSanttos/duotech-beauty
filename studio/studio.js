@@ -384,8 +384,9 @@
       ${E.remarcar ? '' : etapas(3)}
       <h2 class="titulo-etapa">${E.remarcar ? 'Confirmar remarcação' : 'Confira e confirme'}</h2>
       <div class="card-db resumo">
-        <div class="linha-r"><i class="bi bi-magic"></i><div><b>${esc(s.nome)}</b><div class="muted small">${E.relampago
+        <div class="linha-r"><i class="bi bi-magic"></i><div><b>${esc(s.nome)}</b><div class="muted small">${E.relampago && Number(E.relampago.desconto_pct) > 0
           ? `<s>${moeda(s.preco)}</s> <b style="color:var(--rose)">${moeda(E.relampago.preco_final)}</b> <span class="chip-relampago"><i class="bi bi-lightning-charge-fill"></i>-${E.relampago.desconto_pct}%</span>`
+          : E.relampago ? `${moeda(s.preco)} <span class="chip-relampago"><i class="bi bi-lightning-charge-fill"></i>vagou</span>`
           : E.cupom ? `<s>${moeda(s.preco)}</s> <b style="color:var(--rose)">${moeda(E.cupom.preco_final)}</b> <span class="chip-relampago"><i class="bi bi-ticket-perforated"></i>${esc(E.cupom.codigo)}</span>` : moeda(s.preco)}</div></div></div>
         <div class="linha-r"><i class="bi bi-calendar-heart"></i><div><b class="cap">${dataLonga(E.horario)}</b><div class="muted small">${hora(E.horario)} às ${hora(fim)}</div></div></div>
         ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}${S.cidade ? `<div class="muted small">${esc(S.cidade)}</div>` : ''}</div></div>` : ''}
@@ -794,15 +795,16 @@
   function blocoRelampago() {
     const lista = S.relampago || [];
     if (!lista.length) return '';
+    const comDesc = lista.some(x => Number(x.desconto_pct) > 0);
     return `<div class="card-db relampago-box">
       <div class="d-flex align-items-center gap-2 mb-2"><span class="relampago-ic"><i class="bi bi-lightning-charge-fill"></i></span>
-        <div><b style="color:var(--plum)">Horários relâmpago</b><div class="muted small">Vagas de última hora com desconto. Corre!</div></div></div>
+        <div><b style="color:var(--plum)">${comDesc ? 'Horários relâmpago' : 'Vagou horário!'}</b><div class="muted small">${comDesc ? 'Vagas de última hora com desconto. Corre!' : 'Vagas de última hora. Quem pegar primeiro leva!'}</div></div></div>
       <div class="relampago-lista">${lista.map(x => `
         <button class="relampago-item" data-rel="${x.id}">
           <span class="rq">${quandoCurto(x.inicio)}</span>
           <span class="rs">${esc(x.servico)}</span>
-          <span class="rp"><s>${moeda(x.preco)}</s> <b>${moeda(x.preco_final)}</b></span>
-          <span class="chip-relampago">-${x.desconto_pct}%</span>
+          <span class="rp">${Number(x.desconto_pct) > 0 ? `<s>${moeda(x.preco)}</s> ` : ''}<b>${moeda(x.preco_final)}</b></span>
+          ${Number(x.desconto_pct) > 0 ? `<span class="chip-relampago">-${x.desconto_pct}%</span>` : '<span class="chip-relampago">vagou</span>'}
         </button>`).join('')}</div></div>`;
   }
   function ligarRelampago() {

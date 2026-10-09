@@ -202,13 +202,13 @@
       <div class="row g-3">
         <div class="col-lg-6"><div class="card-db">
           <div class="card-titulo"><h3><i class="bi bi-lightning-charge-fill me-1" style="color:var(--gold)"></i> Criar horário relâmpago</h3></div>
-          <p class="small muted">Sobrou horário vago? Dê um desconto e divulgue no status do WhatsApp e no Instagram. Aparece em destaque no topo do seu link até alguém pegar.</p>
+          <p class="small muted">Sobrou horário vago? Avise que vagou (com ou sem desconto) e divulgue no status do WhatsApp e no Instagram. Aparece em destaque no topo do seu link até alguém pegar.</p>
           ${!e.link_ativo ? '<div class="faixa bad py-2"><i class="bi bi-exclamation-triangle ic"></i><div class="txt">Seu link está desligado (Serviços e horários → Horários).</div></div>' : ''}
           <label class="form-label">Dia</label>
           <div class="filtros flex-wrap mb-3" id="rlDias">${dias.map((d, i) => `<button data-d="${d}" class="${i === 1 ? 'ativo' : ''}">${nomeDia(d, i)}</button>`).join('')}</div>
           <div class="row g-2 mb-3">
             <div class="col-8"><label class="form-label">Serviço</label><select class="form-select" id="rlServ">${servs.map(s => `<option value="${s.id}">${esc(s.nome)} · ${moeda(s.preco)}</option>`).join('')}</select></div>
-            <div class="col-4"><label class="form-label">Desconto</label><select class="form-select" id="rlDesc">${[10, 15, 20, 25, 30, 40, 50].map(p => `<option value="${p}" ${p === 20 ? 'selected' : ''}>${p}%</option>`).join('')}</select></div>
+            <div class="col-4"><label class="form-label">Desconto</label><select class="form-select" id="rlDesc">${[0, 10, 15, 20, 25, 30, 40, 50].map(p => `<option value="${p}" ${p === 0 ? 'selected' : ''}>${p ? p + '%' : 'Sem desconto'}</option>`).join('')}</select></div>
           </div>
           <label class="form-label">Horários livres <span class="muted small">(toque para escolher)</span></label>
           <div id="rlHoras" class="rl-horas"></div>
@@ -223,7 +223,7 @@
             return `<div class="item">
               <div class="hora" style="color:var(--gold)"><i class="bi bi-lightning-charge-fill"></i></div>
               <div class="corpo"><div class="t">${new Date(r.inicio).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' })} às ${D.horaBR(r.inicio)} · ${esc(r.servicos?.nome || '')}</div>
-                <div class="s">-${r.desconto_pct}% · ${moeda(final)} ${pego ? `· <b style="color:var(--ok)">pego por ${esc(pn(r.agendamentos?.clientes?.nome || 'cliente'))}</b>` : passou ? '· passou' : '· disponível'}</div></div>
+                <div class="s">${r.desconto_pct > 0 ? `-${r.desconto_pct}%` : 'sem desconto'} · ${moeda(final)} ${pego ? `· <b style="color:var(--ok)">pego por ${esc(pn(r.agendamentos?.clientes?.nome || 'cliente'))}</b>` : passou ? '· passou' : '· disponível'}</div></div>
               ${!pego ? `<button class="btn btn-ghost btn-sm text-danger" data-tirar="${r.id}" title="Tirar do ar"><i class="bi bi-x-lg"></i></button>` : ''}
             </div>`; }).join('') || '<div class="vazio py-3"><i class="bi bi-lightning"></i>Nenhum horário relâmpago no ar.</div>'}</div>
         </div></div>
@@ -272,9 +272,12 @@
       const amanha = new Date(); amanha.setDate(hoje.getDate() + 1);
       const quando = d.toDateString() === hoje.toDateString() ? 'Hoje' : d.toDateString() === amanha.toDateString() ? 'Amanhã' : d.toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '');
       const final = Number(r.servicos?.preco || 0) * (100 - r.desconto_pct) / 100;
-      return `⚡ ${quando} ${D.horaBR(r.inicio)} · ${r.servicos?.nome} por ${moeda(final)} (-${r.desconto_pct}%)`;
+      return r.desconto_pct > 0 ? `⚡ ${quando} ${D.horaBR(r.inicio)} · ${r.servicos?.nome} por ${moeda(final)} (-${r.desconto_pct}%)`
+        : `✨ ${quando} ${D.horaBR(r.inicio)} · ${r.servicos?.nome}`;
     });
-    const texto = `⚡ HORÁRIO RELÂMPAGO ⚡\n\nVagou horário aqui no ${APP.empresa.nome}, com desconto:\n\n${linhas.join('\n')}\n\nQuem pegar primeiro leva 💖 Agende em: ${link}`;
+    const comDesc = lista.some(r => r.desconto_pct > 0);
+    const texto = comDesc ? `⚡ HORÁRIO RELÂMPAGO ⚡\n\nVagou horário aqui no ${APP.empresa.nome}, com desconto:\n\n${linhas.join('\n')}\n\nQuem pegar primeiro leva 💖 Agende em: ${link}`
+      : `✨ VAGOU HORÁRIO ✨\n\nAbriu vaga aqui no ${APP.empresa.nome}:\n\n${linhas.join('\n')}\n\nQuem pegar primeiro leva 💖 Agende em: ${link}`;
     const m = modal('mDiv', 'Divulgar relâmpago', `
       <textarea class="form-control mb-3" id="dvTxt" rows="9">${esc(texto)}</textarea>
       <div class="d-grid gap-2">
