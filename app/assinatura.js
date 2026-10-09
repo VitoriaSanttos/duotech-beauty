@@ -146,7 +146,7 @@ ${cfg.pix_chave ? `
           <a class="btn btn-ghost w-100 mt-3" target="_blank" rel="noopener" href="${linkWa(cfg.whatsapp || C.SUPORTE_WHATSAPP, `Olá! Tenho uma dúvida sobre a assinatura do studio ${e.nome}.`)}"><i class="bi bi-headset me-1"></i>Falar com a DuoTech</a>
         </div></div>
       </div>
-      ${indicaHtml(e, indicacoes)}`;
+      ${cfg.indicacao_ativa ? indicaHtml(e, indicacoes) : ''}`;
 
     $$('#ciclo button').forEach(b => b.classList.toggle('ativo', b.dataset.c === ciclo));
     if ($('#btnLanc')) $('#btnLanc').onclick = async () => {
@@ -169,7 +169,7 @@ ${cfg.pix_chave ? `
       APP.recarregarPagina();
     });
 
-    ligarIndica(e);
+    if (cfg.indicacao_ativa) ligarIndica(e);
 
     if (cfg.asaas_ativo) ligarAutomatico(e, valor);
     if (cfg.pix_chave && window.PIX) {
