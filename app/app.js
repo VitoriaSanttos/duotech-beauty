@@ -549,6 +549,7 @@
         ${linha('#assinatura', 'bi-gem', '#4A2530', 'Minha assinatura', 'Plano e pagamento')}
       </div>
       <div class="mais-grupo">
+        ${linha('#assistente?aba=ajuda', 'bi-question-circle', '#8E6C8A', 'Tirar dúvida', 'A IA te mostra o caminho no sistema')}
         ${linha(linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.'), 'bi-headset', '#3E6E8E', 'Suporte DuoTech', 'Falar no WhatsApp', 'target="_blank" rel="noopener"')}
         <a class="mais-linha" href="#" data-sair><span class="mais-ic" style="background:#C2475A"><i class="bi bi-box-arrow-left"></i></span>
           <span class="mais-txt"><b>Sair</b><small>Encerrar sessão neste aparelho</small></span></a>

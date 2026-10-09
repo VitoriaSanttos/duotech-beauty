@@ -7,11 +7,13 @@
 //   { acao: 'legenda', tema, formato }              → legenda pronta para post/carrossel/reels/story
 //   { acao: 'resposta', mensagem }                  → sugestão de resposta para a cliente no WhatsApp
 //   { acao: 'promocao', objetivo }                  → ideia de promoção com texto pronto para divulgar
+//   { acao: 'ajuda', pergunta, historico }          → tira dúvidas de como usar o sistema (manual.ts)   (1.37)
 //   (super: pode mandar empresa_id para testar em qualquer studio)
 //
 //  Segredos: ANTHROPIC_API_KEY  (opcional: ASSISTENTE_MODELO, SITE_URL)
 // =====================================================================
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import { MANUAL } from './manual.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -105,12 +107,13 @@ linguagem simples, sem jargão de marketing. Seja prática e específica para es
 depoimentos, prêmios ou resultados: use só os dados fornecidos. Não use markdown com # (títulos); pode usar *negrito*
 do WhatsApp, listas com • e emojis com moderação.`;
 
-async function perguntar(sistema: string, pedido: string, max = 700) {
+async function perguntar(sistema: string, pedido: string | { role: string; content: string }[], max = 700) {
   if (!IA_KEY) throw new Error('O assistente ainda não foi ligado (falta a chave da IA). Fale com a DuoTech.');
+  const messages = typeof pedido === 'string' ? [{ role: 'user', content: pedido }] : pedido;
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': IA_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: MODELO, max_tokens: max, system: sistema, messages: [{ role: 'user', content: pedido }] }),
+    body: JSON.stringify({ model: MODELO, max_tokens: max, system: sistema, messages }),
   });
   const j = await r.json();
   if (!r.ok) { console.error('anthropic', r.status, j?.error?.message); throw new Error('A IA está indisponível agora. Tente de novo em instantes.'); }
@@ -130,7 +133,7 @@ Deno.serve(async (req) => {
     const souSuper = p?.tipo === 'super';
     const eid = souSuper && b.empresa_id ? b.empresa_id : p?.empresa_id;
     if (!p?.ativo || !eid) return resp({ erro: 'Sem acesso.' }, 403);
-    const { data: e } = await admin.from('empresas').select('*, planos(recursos)').eq('id', eid).maybeSingle();
+    const { data: e } = await admin.from('empresas').select('*, planos(nome, recursos)').eq('id', eid).maybeSingle();
     if (!e) return resp({ erro: 'Studio não encontrado.' }, 404);
     if (!e.planos?.recursos?.ia && !souSuper) return resp({ erro: 'O Assistente IA é do plano Diamante.' }, 403);
     const { data: liberada } = await admin.rpc('empresa_liberada', { eid: e.id });
@@ -141,9 +144,40 @@ Deno.serve(async (req) => {
     const { data: uso } = await admin.from('assistente_uso').select('qtd').eq('empresa_id', e.id).eq('dia', hoje).maybeSingle();
     if ((uso?.qtd || 0) >= LIMITE_DIA) return resp({ erro: `Você usou as ${LIMITE_DIA} perguntas de hoje. Amanhã tem mais 💖` }, 429);
 
-    const perfil = await perfilStudio(e);
     let texto = '';
-    if (b.acao === 'resumo') {
+    if (b.acao === 'ajuda') {
+      const pergunta = corta(b.pergunta, 600).trim();
+      if (!pergunta) return resp({ erro: 'Escreva sua dúvida.' }, 400);
+      // conversa: até 6 trocas anteriores, alternando você / ajuda
+      const msgs: { role: string; content: string }[] = [];
+      // deno-lint-ignore no-explicit-any
+      for (const h of (Array.isArray(b.historico) ? b.historico : []).slice(-12) as any[]) {
+        const role = h?.papel === 'ia' ? 'assistant' : 'user';
+        const content = corta(h?.texto, 1500).trim();
+        if (!content) continue;
+        if (msgs.length && msgs[msgs.length - 1].role === role) msgs[msgs.length - 1].content += '\n' + content;
+        else if (msgs.length || role === 'user') msgs.push({ role, content });
+      }
+      if (msgs.length && msgs[msgs.length - 1].role === 'user') msgs.pop();
+      msgs.push({ role: 'user', content: pergunta });
+      const recursos = Object.entries(e.planos?.recursos || {}).filter(([, v]) => v).map(([k]) => k).join(', ');
+      texto = await perguntar(`Você é a "Ajuda" do DuoTech Beauty: tira dúvidas de COMO USAR o sistema para a profissional dona do studio.
+Escreva em português do Brasil, com carinho, frases curtas e linguagem simples (ela usa pelo celular).
+
+Regras:
+- Responda SOMENTE com base no MANUAL abaixo. Use os nomes de telas, abas e botões exatamente como aparecem no manual, entre aspas.
+- Formato: no máximo 6 passos numerados (1., 2., 3.) ou 2 a 4 frases curtas. Até 130 palavras. Pode usar *negrito* e no máximo 1 emoji. Nada de títulos com #.
+- No fim, se existir uma tela relacionada, coloque em linhas separadas até 2 atalhos no formato [[#rota|Nome da tela]] usando rotas do manual (ex.: [[#servicos?aba=horarios|Horários]], [[#agenda|Agenda]]).
+- Se a função depende de um plano que este studio não tem, diga qual plano libera (Essencial, Pro ou Diamante).
+- Se a resposta não estiver no manual, se for erro, problema de pagamento/assinatura, ou algo que só a DuoTech resolve: diga com honestidade que não tem certeza e termine com a linha [[suporte]]. NUNCA invente telas, botões ou funções.
+- Fora do assunto do sistema (ex.: técnica de procedimento, saúde da cliente, assuntos pessoais): explique gentilmente que você ajuda só com o sistema.
+
+Studio: ${e.nome} · plano ${e.planos?.nome || e.plano_id} · recursos liberados: ${recursos || 'nenhum'}${(e.areas || []).length ? ` · áreas: ${(e.areas || []).join(', ')}` : ''}
+
+MANUAL:
+${MANUAL}`, msgs, 600);
+    } else if (b.acao === 'resumo') {
+      const perfil = await perfilStudio(e);
       const n = await numerosDoMes(e);
       texto = await perguntar(`${TOM}\n\nDados do studio:\n${perfil}`,
         `Escreva o resumo do mês para a profissional, com base nestes números (JSON):\n${JSON.stringify(n)}\n\n` +
@@ -151,6 +185,7 @@ Deno.serve(async (req) => {
         `se tiver meta, diga quanto falta e quanto precisa por dia); 3) *3 ações para esta semana*, bem concretas ` +
         `(ex.: chamar as clientes na hora de voltar, vender pacote do serviço mais procurado, divulgar o link). Máximo 220 palavras.`, 900);
     } else if (b.acao === 'legenda') {
+      const perfil = await perfilStudio(e);
       const formato = ['post', 'carrossel', 'reels', 'story'].includes(b.formato) ? b.formato : 'post';
       const tema = corta(b.tema, 400).trim();
       if (!tema) return resp({ erro: 'Conte o tema do post.' }, 400);
@@ -161,6 +196,7 @@ Deno.serve(async (req) => {
         (formato === 'reels' || formato === 'story' ? 'Antes da legenda, dê também uma ideia de roteiro em 3 cenas curtas (• Cena 1, • Cena 2, • Cena 3). ' : '') +
         'Não invente depoimentos nem resultados.', 700);
     } else if (b.acao === 'resposta') {
+      const perfil = await perfilStudio(e);
       const msg = corta(b.mensagem, 1200).trim();
       if (!msg) return resp({ erro: 'Cole a mensagem da cliente.' }, 400);
       texto = await perguntar(`${TOM}\n\nDados do studio:\n${perfil}`,
@@ -169,6 +205,7 @@ Deno.serve(async (req) => {
         `usando os preços e serviços acima quando fizer sentido e convidando a agendar pelo link. Se a mensagem pedir algo que ` +
         `você não sabe (ex.: horário específico, contraindicação de saúde), diga que a profissional vai confirmar. Responda só com o texto da mensagem.`, 400);
     } else if (b.acao === 'promocao') {
+      const perfil = await perfilStudio(e);
       const obj = corta(b.objetivo, 300).trim() || 'encher a agenda nos dias mais vazios';
       texto = await perguntar(`${TOM}\n\nDados do studio:\n${perfil}`,
         `A profissional quer uma promoção para: "${obj}".\nSugira 2 ideias diferentes (ex.: cupom no link, pacote, combo, horário relâmpago, indicação). ` +
