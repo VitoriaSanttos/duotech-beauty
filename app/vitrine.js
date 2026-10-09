@@ -95,10 +95,12 @@
     const m = modal('mGal', f ? 'Editar foto' : 'Nova foto', `
       <div class="row g-2 mb-3">
         <div class="col-6"><label class="form-label">Depois (resultado) *</label>
-          <label class="gal-up" id="upDepois" style="${f ? `background-image:${D.cssUrl(f.foto_url)}` : ''}"><input type="file" accept="image/*" hidden id="fDepois"><span>${f ? '' : '<i class="bi bi-camera"></i>Escolher'}</span></label></div>
+          <label class="gal-up" id="upDepois" style="${f ? `background-image:${D.cssUrl(f.foto_url)}` : ''}"><input type="file" accept="image/*" hidden id="fDepois"><span>${f ? '' : '<i class="bi bi-camera"></i>Escolher'}</span></label>
+          <a href="#" class="small ${f ? '' : 'd-none'}" id="ajDepois"><i class="bi bi-crop me-1"></i>Ajustar foto</a></div>
         <div class="col-6"><label class="form-label">Antes (opcional)</label>
           <label class="gal-up" id="upAntes" style="${f?.antes_url ? `background-image:${D.cssUrl(f.antes_url)}` : ''}"><input type="file" accept="image/*" hidden id="fAntes"><span>${f?.antes_url ? '' : '<i class="bi bi-camera"></i>Escolher'}</span></label>
-          ${f?.antes_url ? '<a href="#" class="small text-danger" id="tirarAntes">tirar o antes</a>' : ''}</div>
+          <a href="#" class="small ${f?.antes_url ? '' : 'd-none'}" id="ajAntes"><i class="bi bi-crop me-1"></i>Ajustar foto</a>
+          ${f?.antes_url ? '<a href="#" class="small text-danger d-block" id="tirarAntes">tirar o antes</a>' : ''}</div>
       </div>
       <label class="form-label">Legenda (opcional)</label>
       <input class="form-control mb-3" id="gLeg" maxlength="120" value="${esc(f?.legenda || '')}" placeholder="Ex.: Brow lamination + henna">
@@ -106,10 +108,23 @@
       <select class="form-select" id="gServ"><option value="">— nenhum —</option>${servs.map(s => `<option value="${s.id}" ${f?.servico_id === s.id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select>
       <div class="muted small mt-2"><i class="bi bi-shield-check me-1"></i>Use só fotos com autorização da cliente.</div>`,
       '<button class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-rose" id="gSalvar">Salvar</button>');
-    const prev = (inp, lab, set) => { $(inp).onchange = (ev) => { const a = ev.target.files[0]; if (!a) return; set(a); $(lab).style.backgroundImage = `${D.cssUrl(URL.createObjectURL(a))}`; $(lab + ' span').innerHTML = ''; }; };
-    prev('#fDepois', '#upDepois', (a) => { depois = a; });
-    prev('#fAntes', '#upAntes', (a) => { antes = a; tirarAntes = false; });
-    const ta = $('#tirarAntes'); if (ta) ta.onclick = (ev) => { ev.preventDefault(); tirarAntes = true; antes = null; $('#upAntes').style.backgroundImage = ''; $('#upAntes span').innerHTML = '<i class="bi bi-camera"></i>Escolher'; ta.remove(); };
+    // 1.38: toda foto passa pelo enquadrar (quadrado, igual aparece na vitrine do link)
+    const slot = (inp, lab, aj, titulo, atual, set) => {
+      let fonte = atual;   // arquivo novo ou foto que já está salva
+      const enquadrar = async (orig) => {
+        const b = await window.RECORTE.abrir(orig, { titulo, tamanho: 1200 });
+        if (!b) return;
+        const arq = new File([b], 'galeria.webp', { type: 'image/webp' });
+        fonte = arq; set(arq);
+        $(lab).style.backgroundImage = `${D.cssUrl(URL.createObjectURL(arq))}`; $(lab + ' span').innerHTML = '';
+        $(aj).classList.remove('d-none');
+      };
+      $(inp).onchange = (ev) => { const a = ev.target.files[0]; ev.target.value = ''; if (a) { fonte = a; enquadrar(a); } };
+      $(aj).onclick = (ev) => { ev.preventDefault(); if (fonte) enquadrar(fonte); };
+    };
+    slot('#fDepois', '#upDepois', '#ajDepois', 'Enquadrar a foto do resultado', f?.foto_url || null, (a) => { depois = a; });
+    slot('#fAntes', '#upAntes', '#ajAntes', 'Enquadrar a foto do antes', f?.antes_url || null, (a) => { antes = a; tirarAntes = false; });
+    const ta = $('#tirarAntes'); if (ta) ta.onclick = (ev) => { ev.preventDefault(); tirarAntes = true; antes = null; $('#upAntes').style.backgroundImage = ''; $('#upAntes span').innerHTML = '<i class="bi bi-camera"></i>Escolher'; $('#ajAntes').classList.add('d-none'); ta.remove(); };
     $('#gSalvar').onclick = async () => {
       if (!f && !depois) return toast('Escolha a foto do resultado.', 'erro');
       const b = $('#gSalvar'); carregando(b, true, 'Enviando...');
