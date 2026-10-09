@@ -208,8 +208,9 @@
       return { html: `<b>${esc(p.cliente || 'Cliente')}</b> · ${esc(p.servico)} <span class="muted">· ${moeda(p.preco)}</span> <span class="selo ${p.status} ms-1">${st.nome}</span>${p.sinal && p.sinal !== 'pago' ? ' <span class="ev-sinal small"><i class="bi bi-hourglass-split"></i> sinal</span>' : ''}` };
     }
     const curto = (arg.event.end - arg.event.start) <= 30 * 60000;
+    const atr = atrasoDe({ status: p.status, inicio: arg.event.start, fim: arg.event.end });
     return { html: `
-      <div class="ev-box ${curto ? 'curto' : ''}">
+      <div class="ev-box ${curto ? 'curto' : ''} ${atr != null ? 'ev-atraso' : ''}" ${atr != null ? `title="Atrasada ${atr} min"` : ''}>${atr != null ? `<span class="ev-atraso-selo"><i class="bi bi-alarm"></i> ${atr} min</span>` : ''}
         <div class="ev-h">${arg.timeText}<i class="bi ${st.icone} ms-1"></i>${p.origem === 'link' ? '<i class="bi bi-link-45deg ms-1" title="Agendou pelo link"></i>' : ''}${p.sinal === 'pago' ? '<i class="bi bi-shield-check ms-1" title="Sinal pago"></i>' : p.sinal ? '<i class="bi bi-hourglass-split ms-1" title="Sinal a conferir"></i>' : ''}</div>
         <div class="ev-c">${esc(p.cliente || 'Cliente')}</div>
         ${curto ? '' : `<div class="ev-s">${esc(p.servico)}</div>`}
@@ -757,8 +758,19 @@
     if (APP.empresa.endereco) L.push(`*Endereço:* ${APP.empresa.endereco}`);
     return L.join('\n');
   }
+  // tolerância de atraso (1.36): minutos que a profissional espera a cliente (0 = não usa)
+  const tolMin = () => Math.max(0, Number(APP.empresa.tolerancia_atraso || 0));
+  const linhaTol = () => tolMin() ? `\n\n⏰ Tolerância de *${tolMin()} min* de atraso. Depois disso, o horário precisa ser reagendado.` : '';
+  const atrasoDe = (a) => {   // minutos de atraso depois da tolerância (null = ainda não passou)
+    if (!tolMin() || !['agendado', 'confirmado'].includes(a.status)) return null;
+    const ini = new Date(a.inicio).getTime(), agora = Date.now();
+    if (agora < ini + tolMin() * 60000 || agora > new Date(a.fim || ini).getTime() + 2 * 3600000) return null;
+    return Math.floor((agora - ini) / 60000);
+  };
+  const msgAtraso = (nome, serv, d) =>
+    `Oi, ${pn(nome)}! Te esperamos até as *${horaBR(new Date(new Date(d).getTime() + tolMin() * 60000))}* (tolerância de ${tolMin()} min) para o seu horário de *${serv}*, mas como você não chegou, precisei liberar a agenda para não atrasar as próximas clientes.\n\nVamos reagendar? 💖 Escolha um novo horário aqui:\n${APP.linkAgendamento()}\n\n_${APP.empresa.nome}_`;
   const msgConfirmacao = (nome, itens, d) =>
-    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}\n\nVocê *confirma*? 💖\n_${APP.empresa.nome}_`;
+    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}${linhaTol()}\n\nVocê *confirma*? 💖\n_${APP.empresa.nome}_`;
   const msgSerie = (nome, serv, datas) =>
     `Oi, ${pn(nome)}! ✨ Seu horário fixo de *${serv}* está marcado:\n\n${datas.map(d => `📅 ${new Date(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')} às ${horaBR(d)}`).join('\n')}${endereco()}\n\nQualquer imprevisto, me avise por aqui. 💖\n_${APP.empresa.nome}_`;
   // próxima vez do horário fixo: a cada N dias ou todo mês no mesmo dia (31 vira o último dia do mês)
@@ -770,7 +782,7 @@
     return d;
   }
   const msgLembrete = (nome, serv, d) =>
-    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. Posso confirmar? 😊`;
+    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. Posso confirmar? 😊${linhaTol()}`;
   const msgRemarcacao = (nome, serv, d) =>
     `Oi, ${pn(nome)}! Seu horário de *${serv}* foi remarcado para *${quando(d)}*. Fica bom para você? 💖`;
   // avaliação em 1 toque: link do atendimento, a cliente avalia sem entrar na conta
@@ -885,6 +897,9 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
       </div>
       <div class="modal-body">
+        ${atrasoDe(a) != null ? `<div class="faixa bad atraso-det py-2"><i class="bi bi-alarm ic"></i><div class="txt"><b>${esc(pn(cli.nome) || 'A cliente')} está ${atrasoDe(a)} min atrasada</b><br>
+          <span class="small">Passou da sua tolerância de ${tolMin()} min.</span></div>
+          <button class="btn btn-sm btn-danger text-nowrap" data-acao="atraso"><i class="bi bi-x-circle me-1"></i>Cancelar por atraso</button></div>` : ''}
         ${opc.remarcado && cli.whatsapp ? `<div class="faixa py-2"><i class="bi bi-arrow-repeat ic"></i><div class="txt"><b>Remarcado!</b> Avise a cliente:</div>
           <a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini))}"><i class="bi bi-whatsapp"></i> Avisar</a></div>` : ''}
         <div class="det-linhas">
@@ -1082,6 +1097,22 @@
         const { error } = await q;
         if (error) return toast(erroPt(error), 'erro');
         m.hide(); toast('Excluído.', 'ok'); return cal && cal.refetchEvents();
+      }
+      if (acao === 'atraso') {
+        const serv = [a, ...grupo].filter(x => ['agendado', 'confirmado'].includes(x.status)).map(x => x.servico_nome).join(' + ') || a.servico_nome;
+        if (!confirm(`Cancelar o horário de ${cli.nome || 'cliente'} por atraso?${cli.whatsapp ? '\n\nEm seguida abre o WhatsApp com a mensagem para reagendar.' : ''}`)) return;
+        const w = cli.whatsapp ? window.open('', '_blank') : null;   // abre antes de salvar para o celular não bloquear
+        let q = sb.from('agendamentos').update({ status: 'cancelado', cancelado_por: 'atraso' }).eq('empresa_id', APP.empresa.id);
+        q = a.grupo_id ? q.eq('grupo_id', a.grupo_id).in('status', ['agendado', 'confirmado']) : q.eq('id', a.id);
+        const { error } = await q;
+        if (error) { if (w) w.close(); return toast(erroPt(error), 'erro'); }
+        if (w) w.location.href = linkWa(cli.whatsapp, msgAtraso(cli.nome, serv, ini));
+        m.hide(); toast('Cancelado por atraso.', 'ok'); if (cal) cal.refetchEvents();
+        if (APP.temRecurso('espera')) {
+          const n = await ESPERA.contar(APP, D.isoLocal(new Date(a.inicio))).catch(() => 0);
+          if (n && confirm(`Abriu uma vaga! ${n} cliente(s) na lista de espera desse dia. Ver agora?`)) ESPERA.abrir(APP, D.isoLocal(new Date(a.inicio)));
+        }
+        return;
       }
       if (acao === 'cancelado' && !confirm(`Cancelar o horário de ${cli.nome || 'cliente'}?`)) return;
       if (acao === 'faltou' && !confirm(`Marcar que ${cli.nome || 'a cliente'} faltou?`)) return;

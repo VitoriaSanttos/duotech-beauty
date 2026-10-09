@@ -373,6 +373,10 @@
             <label class="form-label">Antecedência mínima para agendar</label>
             <select class="form-select mb-3" id="hAnt">${[[0, 'Sem mínimo'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [180, '3 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '1 dia'], [2880, '2 dias']]
               .map(([v, t]) => `<option value="${v}" ${e.antecedencia_min === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <label class="form-label">Tolerância de atraso</label>
+            <select class="form-select" id="hTol">${[[0, 'Não uso tolerância'], [5, '5 minutos'], [10, '10 minutos'], [15, '15 minutos'], [20, '20 minutos'], [30, '30 minutos']]
+              .map(([v, t]) => `<option value="${v}" ${Number(e.tolerancia_atraso || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
+            <div class="muted small mt-1 mb-3">Quanto tempo você espera a cliente. A regra aparece no link e na confirmação; passou disso, a agenda oferece "Cancelar por atraso".</div>
             <label class="form-label">Aceitar agendamentos até</label>
             <select class="form-select mb-3" id="hDias">${[7, 15, 30, 45, 60, 90].map(v => `<option value="${v}" ${e.dias_abertos_link === v ? 'selected' : ''}>${v} dias à frente</option>`).join('')}</select>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="hLink" ${e.link_ativo ? 'checked' : ''}>
@@ -425,7 +429,7 @@
       if (!Object.keys(novo).length) return toast('Deixe pelo menos um dia aberto.', 'erro');
       const btn = $('#btnSalvarHor'); carregando(btn, true, 'Salvando...');
       await APP.salvarEmpresa({
-        horarios: novo, intervalo_agenda: Number($('#hInt').value), antecedencia_min: Number($('#hAnt').value),
+        horarios: novo, intervalo_agenda: Number($('#hInt').value), antecedencia_min: Number($('#hAnt').value), tolerancia_atraso: Number($('#hTol').value),
         dias_abertos_link: Number($('#hDias').value), link_ativo: $('#hLink').checked,
       });
       carregando(btn, false);
