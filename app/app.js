@@ -360,6 +360,7 @@
   // para todas (mesmo quem tocou em "Já vi") e mostra as novidades das 2 últimas versões.
   // area: só aparece para studios daquela área (definida no /super); sem area = para todas.
   const NOVIDADES = [
+    { v: '1.34', ic: 'bi-stars', cor: '#B76E79', t: 'Promoção em destaque no link', s: 'Serviços → abra o serviço → "Promoção em destaque": nome (ex.: Outubro Rosa), preço "de" e até quando. Aparece no topo do seu link', href: '#servicos' },
     { v: '1.33', ic: 'bi-lightning-charge', cor: '#C9A45C', t: 'Avisar que vagou horário', s: 'Horário relâmpago agora pode ser "Sem desconto": só avisa que abriu vaga. Ou escolha um desconto, se quiser', href: '#vitrine?aba=relampago' },
     { v: '1.32', ic: 'bi-box-seam', cor: '#8C6A4F', t: 'Estoque mais fácil', s: 'Ao cadastrar: "pote de 1000 g" e quanto cada serviço gasta (ex.: 5 g). Toque em "1 kg = 1000 g" e pronto', href: '#estoque' },
     { v: '1.31', ic: 'bi-box-seam', cor: '#8C6A4F', t: 'Estoque: lançar vários atendimentos', s: 'Estoque → Movimentar → Atendimentos: ex. 5 atendimentos × 5 g = 25 g. Avisa quando chegar no mínimo', href: '#estoque' },

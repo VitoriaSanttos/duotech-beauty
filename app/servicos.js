@@ -117,6 +117,7 @@
             <div class="d-flex align-items-center gap-2 mt-1">
               <span class="preco">${moeda(s.preco)}</span>
               ${!s.ativo ? '<span class="selo cancelada">Inativo</span>' : !s.aparece_no_link ? '<span class="selo agendado">Só no balcão</span>' : ''}
+              ${s.promo_ate && s.promo_ate >= D.hojeISO() ? `<span class="selo confirmado"><i class="bi bi-stars"></i>${esc(s.promo_titulo || 'Promoção')} até ${D.dataBR(s.promo_ate).slice(0, 5)}</span>` : ''}
             </div>
           </div>
           <i class="bi bi-chevron-right muted"></i>
@@ -178,6 +179,16 @@
                 <textarea class="form-control" id="sCuidLash" rows="6" maxlength="1000" placeholder="Deixe em branco para não mandar"></textarea>
                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sCuidLashPadrao"><i class="bi bi-magic me-1"></i>Usar o texto sugerido</button>
               </div></div>
+              <div class="col-12"><div class="ret-quimica">
+                <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="sPromo">
+                  <label class="form-check-label" for="sPromo"><b>Promoção em destaque no link</b> <span class="muted small">(aparece no topo, com a foto)</span></label></div>
+                <div class="row g-2 mt-1 d-none" id="sPromoBox">
+                  <div class="col-12"><label class="form-label small mb-1" for="sPromoTit">Nome da promoção</label><input class="form-control" id="sPromoTit" maxlength="40" placeholder="Ex.: Outubro Rosa"></div>
+                  <div class="col-6"><label class="form-label small mb-1" for="sPromoDe">Preço "de" <span class="muted">(opcional)</span></label>
+                    <input class="form-control" id="sPromoDe" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Ex.: 120,00"></div>
+                  <div class="col-6"><label class="form-label small mb-1" for="sPromoAte">Vale até</label><input class="form-control" id="sPromoAte" type="date"></div>
+                  <div class="col-12 muted small">O preço da promoção é o <b>Preço</b> do serviço. Depois da data, sai do destaque sozinha.</div>
+                </div></div></div>
               <div class="col-12">
                 <div class="form-check form-switch mb-2"><input class="form-check-input" type="checkbox" id="sLink"><label class="form-check-label" for="sLink">Aparece no link de agendamento</label></div>
                 <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="sAtivo"><label class="form-check-label" for="sAtivo">Serviço ativo</label></div>
@@ -237,6 +248,15 @@
     $('#sSinal').value = s?.sinal_valor > 0 ? Number(s.sinal_valor).toFixed(2) : '';
     const verSinal = () => $('#sSinal').classList.toggle('d-none', $('#sSinalTipo').value !== 'valor');
     $('#sSinalTipo').onchange = verSinal; verSinal();
+    // promoção em destaque
+    const fimMes = (() => { const d = new Date(); return D.isoLocal(new Date(d.getFullYear(), d.getMonth() + 1, 0)); })();
+    const promoOn = !!(s && s.promo_ate);
+    $('#sPromo').checked = promoOn;
+    $('#sPromoTit').value = s?.promo_titulo || '';
+    $('#sPromoDe').value = s?.promo_preco_de != null ? Number(s.promo_preco_de).toFixed(2) : '';
+    $('#sPromoAte').value = s?.promo_ate || fimMes;
+    const verPromo = () => $('#sPromoBox').classList.toggle('d-none', !$('#sPromo').checked);
+    $('#sPromo').onchange = verPromo; verPromo();
     $('#sLink').checked = s ? s.aparece_no_link : true;
     $('#sAtivo').checked = s ? s.ativo : true;
     $('#sExcluir').classList.toggle('d-none', novo);
@@ -277,7 +297,11 @@
           aparece_no_link: $('#sLink').checked,
           ativo: $('#sAtivo').checked,
           foto_url: fotoUrl,
+          promo_ate: $('#sPromo').checked ? ($('#sPromoAte').value || null) : null,
+          promo_titulo: $('#sPromo').checked ? ($('#sPromoTit').value.trim() || null) : null,
+          promo_preco_de: $('#sPromo').checked && $('#sPromoDe').value !== '' ? Number($('#sPromoDe').value) : null,
         };
+        if ($('#sPromo').checked && !dados.promo_ate) throw new Error('Escolha até quando vale a promoção.');
         if (lash) dados.cuidados = $('#sCuidLash').value.trim() || null;
         if (cabelo) Object.assign(dados, {
           retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,

@@ -232,6 +232,7 @@
     montarBarra(); document.body.classList.add('com-barra');
     $('#miolo').innerHTML = `
       ${blocoSobre()}
+      ${blocoPromo()}
       ${blocoRelampago()}
       ${etapas(1)}
       <h2 class="titulo-etapa">Qual serviço você quer?</h2>
@@ -792,6 +793,26 @@
   // =================================================================
   //  HORÁRIO RELÂMPAGO
   // =================================================================
+  // promoção em destaque (serviço marcado como promoção, até a data escolhida)
+  function blocoPromo() {
+    const lista = (S.servicos || []).filter(s => s.promo);
+    if (!lista.length) return '';
+    return `<div class="card-db promo-box">
+      <div class="d-flex align-items-center gap-2 mb-2"><span class="relampago-ic promo-ic"><i class="bi bi-stars"></i></span>
+        <div><b style="color:var(--plum)">${esc(lista.length === 1 && lista[0].promo.titulo ? lista[0].promo.titulo : 'Promoções')}</b>
+          <div class="muted small">Por tempo limitado. Garanta o seu horário!</div></div></div>
+      <div class="promo-lista">${lista.map(s => {
+        const capa = s.foto_url ? `background-image:${D.cssUrl(s.foto_url)}` : 'background:linear-gradient(135deg, var(--rose), color-mix(in srgb, var(--rose) 45%, white))';
+        const de = Number(s.promo.de) > Number(s.preco) ? Number(s.promo.de) : 0;
+        return `<button class="promo-item" data-s="${s.id}">
+          <span class="promo-capa" style="${capa}"></span>
+          <span class="promo-info">${s.promo.titulo && lista.length > 1 ? `<span class="chip-relampago">${esc(s.promo.titulo)}</span>` : ''}
+            <span class="rs">${esc(s.nome)}</span>
+            <span class="rp">${de ? `<s>${moeda(de)}</s> ` : ''}<b>${moeda(s.preco)}</b></span>
+            <span class="muted small">até ${new Date(s.promo.ate + 'T12:00:00').toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })}</span></span>
+          <span class="btn btn-rose btn-sm">Agendar</span></button>`;
+      }).join('')}</div></div>`;
+  }
   function blocoRelampago() {
     const lista = S.relampago || [];
     if (!lista.length) return '';
