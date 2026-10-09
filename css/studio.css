@@ -186,6 +186,18 @@ details summary::-webkit-details-marker { display: none; }
 .relampago-item .rp { grid-area: p; font-size: .8rem; color: var(--muted); }
 .relampago-item .rp b { color: var(--rose); }
 .relampago-item .chip-relampago { grid-area: c; }
+.promo-box { border: 1.5px solid color-mix(in srgb, var(--rose) 45%, white); background: linear-gradient(135deg, color-mix(in srgb, var(--rose) 12%, white), var(--card)); }
+.promo-ic { background: linear-gradient(135deg, var(--rose), color-mix(in srgb, var(--rose) 55%, var(--gold))) !important; }
+.promo-lista { display: grid; gap: .5rem; }
+.promo-item { display: flex; align-items: center; gap: .75rem; width: 100%; text-align: left; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: .55rem; cursor: pointer; }
+.promo-item:hover { border-color: var(--rose); }
+.promo-capa { flex: 0 0 64px; height: 64px; border-radius: 12px; background-size: cover; background-position: center; }
+.promo-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .1rem; }
+.promo-info .rs { font-weight: 600; color: var(--plum); font-size: .92rem; line-height: 1.2; }
+.promo-info .rp { font-size: .85rem; color: var(--muted); }
+.promo-info .rp b { color: var(--rose); font-size: 1rem; }
+.promo-info .chip-relampago { align-self: flex-start; }
+.promo-item .btn { flex: 0 0 auto; pointer-events: none; }
 .chip-relampago { display: inline-flex; align-items: center; gap: .15rem; background: #F2B544; color: #4A2530; font-weight: 700; font-size: .72rem;
   border-radius: 999px; padding: .12rem .5rem; }
 
@@ -304,7 +316,7 @@ body.tema-luxo {
 .tema-luxo .filtros button { background: var(--card); color: var(--muted); box-shadow: none; border: 1px solid var(--line); }
 .tema-luxo .filtros button.ativo { background: var(--gold); color: #1A1410; border-color: var(--gold); }
 .tema-luxo .card-db, .tema-luxo .etapas, .tema-luxo .sobre-card, .tema-luxo .depo { border-radius: 6px; border: 1px solid var(--line); }
-.tema-luxo .relampago-box, .tema-luxo .vale-card, .tema-luxo .presente-topo { background: var(--card); }
+.tema-luxo .relampago-box, .tema-luxo .promo-box, .tema-luxo .vale-card, .tema-luxo .presente-topo { background: var(--card); }
 .tema-luxo .modal-content, .tema-luxo .form-control, .tema-luxo .form-select { color: var(--ink); }
 .tema-luxo .modal-content { background: var(--card); }
 .tema-luxo .form-control::placeholder { color: #8C8178; }
