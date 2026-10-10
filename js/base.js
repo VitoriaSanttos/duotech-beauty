@@ -1,3 +1,10 @@
+// 1.40 · domínio próprio: quem abrir pelo endereço antigo (…workers.dev) vai para o novo, mesma página
+(function () {
+  const NOVO = 'beauty.duotechsistem.com.br';
+  if (location.hostname.endsWith('.workers.dev') && location.hostname !== NOVO) {
+    location.replace('https://' + NOVO + location.pathname + location.search + location.hash);
+  }
+})();
 // =====================================================================
 //  DuoTech Beauty — funções usadas em todas as telas
 // =====================================================================
@@ -231,7 +238,7 @@
   const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
   const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
-  const VERSAO = '1.39';
+  const VERSAO = '1.40';
 
   window.DB = { campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
