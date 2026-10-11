@@ -42,12 +42,13 @@
             <canvas id="rcTela"></canvas>
             <div class="recorte-grade" aria-hidden="true"></div>
           </div>
-          <div class="muted small text-center mt-2"><i class="bi bi-arrows-move me-1"></i>Arraste para posicionar · use dois dedos ou a barra para aproximar</div>
+          <div class="muted small text-center mt-2"><i class="bi bi-arrows-move me-1"></i>Arraste para posicionar · dois dedos ou a barra para aproximar ou afastar</div>
           <div class="recorte-ctrl mt-2">
             <i class="bi bi-zoom-out"></i>
-            <input type="range" class="form-range" id="rcZoom" min="1" max="4" step="0.01" value="1" aria-label="Zoom">
+            <input type="range" class="form-range" id="rcZoom" min="0.3" max="4" step="0.01" value="1" aria-label="Zoom">
             <i class="bi bi-zoom-in"></i>
             <button type="button" class="btn btn-ghost btn-icon btn-sm" id="rcGirar" title="Girar"><i class="bi bi-arrow-clockwise"></i></button>
+            <button type="button" class="btn btn-ghost btn-icon btn-sm" id="rcInteira" title="Mostrar a foto inteira"><i class="bi bi-fullscreen-exit"></i></button>
             <button type="button" class="btn btn-ghost btn-icon btn-sm" id="rcCentro" title="Voltar ao início"><i class="bi bi-bullseye"></i></button>
           </div>
         </div>
@@ -60,18 +61,36 @@
 
     const tela = $('#rcTela'), area = $('#rcArea');
     let V = 320, zoom = 1, rot = 0, ox = 0, oy = 0;
+    // zoom 1 = a foto cobre o quadro; menor que 1 = foto menor (aparece inteira, sobra com fundo desfocado)
+    const INTEIRA = Math.min(img.width, img.height) / Math.max(img.width, img.height);   // zoom que mostra a foto toda
+    const ZMIN = Math.max(0.3, Math.min(1, INTEIRA) * 0.75);
+    $('#rcZoom').min = ZMIN.toFixed(2);
     const dims = () => (rot % 180 ? [img.height, img.width] : [img.width, img.height]);
     const escala = () => { const [w, h] = dims(); return (V / Math.min(w, h)) * zoom; };
-    function prender() {   // a foto sempre cobre o quadro inteiro
+    function prender() {   // maior que o quadro: não deixa sobrar borda; menor: não deixa sair do quadro
       const [w, h] = dims(), s = escala();
-      const mx = Math.max(0, (w * s - V) / 2), my = Math.max(0, (h * s - V) / 2);
+      const mx = Math.abs(w * s - V) / 2, my = Math.abs(h * s - V) / 2;
       ox = Math.min(mx, Math.max(-mx, ox)); oy = Math.min(my, Math.max(-my, oy));
+    }
+    // fundo: a própria foto bem desfocada (desenha pequena e amplia; funciona em qualquer celular)
+    const fundos = {};
+    function fundo() {
+      if (fundos[rot]) return fundos[rot];
+      const mini = document.createElement('canvas'); mini.width = mini.height = 24;
+      const c = mini.getContext('2d'), [w, h] = dims(), s = 24 / Math.min(w, h);
+      c.translate(12, 12); c.rotate(rot * Math.PI / 180);
+      c.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
+      return (fundos[rot] = mini);
     }
     function pintar(ctx, lado) {
       const k = lado / V, s = escala() * k;
       ctx.save();
       ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, lado, lado);
-      ctx.imageSmoothingQuality = 'high';
+      ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+      if (zoom < 1) {
+        ctx.drawImage(fundo(), 0, 0, lado, lado);
+        ctx.fillStyle = 'rgba(255,255,255,.18)'; ctx.fillRect(0, 0, lado, lado);
+      }
       ctx.translate(lado / 2 + ox * k, lado / 2 + oy * k);
       ctx.rotate(rot * Math.PI / 180);
       ctx.drawImage(img, -img.width * s / 2, -img.height * s / 2, img.width * s, img.height * s);
@@ -85,7 +104,7 @@
     }
     function medir() { V = Math.round(area.getBoundingClientRect().width) || 320; tela.style.width = tela.style.height = V + 'px'; desenhar(); }
     function mudarZoom(z, cx = 0, cy = 0) {   // aproxima mantendo o ponto (cx, cy) no lugar
-      const novo = Math.min(4, Math.max(1, z)), f = novo / zoom;
+      const novo = Math.min(4, Math.max(ZMIN, z)), f = novo / zoom;
       ox = cx + (ox - cx) * f; oy = cy + (oy - cy) * f; zoom = novo;
       $('#rcZoom').value = zoom; desenhar();
     }
@@ -110,6 +129,7 @@
     $('#rcZoom').oninput = (e) => mudarZoom(Number(e.target.value));
     $('#rcGirar').onclick = () => { rot = (rot + 90) % 360; ox = oy = 0; desenhar(); };
     $('#rcCentro').onclick = () => { rot = 0; zoom = 1; ox = oy = 0; $('#rcZoom').value = 1; desenhar(); };
+    $('#rcInteira').onclick = () => { ox = oy = 0; zoom = Math.max(ZMIN, Math.min(1, INTEIRA)); $('#rcZoom').value = zoom; desenhar(); };
 
     const el = document.getElementById('mRecorte');
     const modal = bootstrap.Modal.getOrCreateInstance(el);

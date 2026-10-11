@@ -1,5 +1,5 @@
 // DuoTech Beauty — service worker (app instalável + funciona com internet fraca)
-const VERSAO = 'beauty-v1.35';
+const VERSAO = 'beauty-v1.40';
 const BASE = [
   '/css/beauty.css', '/js/config.js', '/js/base.js',
   '/icons/icon-192.png', '/icons/icon-512.png', '/icons/badge-96.png', '/icons/favicon.png', '/manifest.webmanifest'

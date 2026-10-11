@@ -1,3 +1,10 @@
+// 1.40 · domínio próprio: quem abrir pelo endereço antigo (…workers.dev) vai para o novo, mesma página
+(function () {
+  const NOVO = 'beauty.duotechsistem.com.br';
+  if (location.hostname.endsWith('.workers.dev') && location.hostname !== NOVO) {
+    location.replace('https://' + NOVO + location.pathname + location.search + location.hash);
+  }
+})();
 // =====================================================================
 //  DuoTech Beauty — página de lançamento: oferta ao vivo + formulário
 // =====================================================================

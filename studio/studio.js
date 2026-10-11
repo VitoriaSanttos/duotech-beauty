@@ -455,6 +455,10 @@
     op.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.pagarSinal = b.dataset.p === '1'; marcar(); } };
   }
 
+  // tolerância de atraso do studio (1.36)
+  const tolHtml = (cls = 'mb-3') => Number(S.tolerancia_atraso) > 0
+    ? `<div class="tol-aviso ${cls}"><i class="bi bi-alarm"></i><div>Tolerância de <b>${Number(S.tolerancia_atraso)} min</b> de atraso. Depois disso, o horário é cancelado e precisa ser reagendado.</div></div>` : '';
+
   function desenharBlocoConta() {
     const box = $('#blocoConta');
     if (conta) {
@@ -466,6 +470,7 @@
             <a href="#" class="small" id="naoSouEu">Não sou eu</a>
           </div>
           ${E.remarcar ? '' : '<label class="form-label">Quer deixar um recado? (opcional)</label><input class="form-control mb-3" id="obs" maxlength="200" placeholder="Ex.: é minha primeira vez">'}
+          ${tolHtml()}
           <button class="btn btn-rose w-100 py-3" id="btnConfirmar"><i class="bi bi-calendar-check me-1"></i>${E.remarcar ? 'Confirmar novo horário' : 'Confirmar agendamento'}</button>
         </div>`;
       $('#naoSouEu').onclick = async (ev) => { ev.preventDefault(); await Promise.resolve(sb.rpc('cliente_sair', { p_token: conta.token })).catch(() => {}); salvarConta(null); desenharBlocoConta(); };
@@ -599,6 +604,7 @@
           <div class="linha-r"><i class="bi bi-calendar-heart"></i><div><b class="cap">${dataLonga(f.inicio)}</b><div class="muted small">${hora(f.inicio)} às ${hora(fim)}</div></div></div>
           ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}</div></div>` : ''}
         </div>
+        ${tolHtml('mt-3 text-start')}
         <div class="d-grid gap-2 mt-3">
           <div class="d-flex gap-2">
             <a class="btn btn-soft flex-fill" target="_blank" rel="noopener" href="${linkGoogle(f, ini, fim)}"><i class="bi bi-google me-1"></i>Google Agenda</a>
