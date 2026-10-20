@@ -2,14 +2,72 @@
 //  Agenda  (Lote 2) — FullCalendar: dia / semana / mês / lista
 //  Arrastar para remarcar · agendar pelo balcão · status · pagamento
 // =====================================================================
+/*
+ * ---------------------------------------------------------------------
+ *  PARA QUE SERVE ESTE ARQUIVO
+ * ---------------------------------------------------------------------
+ *  Este é o coração do dia a dia do studio: a tela AGENDA. Ela mostra os
+ *  atendimentos num calendário (Dia, Semana, Mês ou Lista) e permite:
+ *    - marcar um horário novo (pelo botão redondo "+" ou tocando no calendário);
+ *    - marcar VÁRIOS serviços seguidos para a mesma cliente;
+ *    - fazer ENCAIXE (duas clientes no mesmo horário, ex.: mãe e filha);
+ *    - reservar um horário só para a profissional (bloqueio);
+ *    - abrir os detalhes de um horário, confirmar, avisar no WhatsApp;
+ *    - CONCLUIR e COBRAR (forma de pagamento, desconto, pacote, recibo);
+ *    - ARRASTAR o atendimento para outro horário para remarcar.
+ *
+ *  Onde aparece: no menu, item "Agenda" (endereço #agenda).
+ *
+ *  Tabelas do banco (Supabase) que ele usa:
+ *    - agendamentos -> cada horário marcado (início, fim, status, preço...)
+ *    - clientes     -> nome, WhatsApp, aniversário de quem é atendida
+ *    - servicos     -> serviços cadastrados (nome, duração, preço, categoria)
+ *    - bloqueios    -> horários fechados ("Reservar para mim", almoço...)
+ *    - financeiro   -> entradas de dinheiro quando um atendimento é pago
+ *    e algumas funções do banco (sb.rpc), como 'expirar_sinais'.
+ *
+ *  Outros arquivos que ele usa:
+ *    - window.DB (js/base.js): conexão com o banco (sb) e ferramentas
+ *      ($, esc, moeda, toast, linkWa, horaBR...)
+ *    - APP (app/app.js): dados do studio logado (APP.empresa) e recursos do plano
+ *    - CABELO, FICHA_TEC, PACOTES, RECIBO, ESPERA: outros módulos que a
+ *      agenda chama (cabelo/química, ficha técnica, pacotes, recibo, lista de espera)
+ *
+ *  O QUE É O FULLCALENDAR?
+ *    É uma biblioteca pronta (código feito por outras pessoas) que desenha
+ *    o calendário. Nós só passamos as "configurações" e as "callbacks".
+ *    Callback = uma função nossa que o FullCalendar chama sozinho quando
+ *    algo acontece. Ex.: eventClick é chamada quando tocam num horário;
+ *    eventDrop quando arrastam um horário; events quando ele precisa da lista
+ *    de atendimentos para mostrar.
+ *
+ *  MAPA DO ARQUIVO (procure pelos títulos entre linhas de tracinhos)
+ *    1. pagina()             -> monta a tela e o calendário
+ *    2. Calendário           -> montarCalendario, buscarEventos, desenharEvento
+ *    3. Checagens            -> horário de trabalho, bloqueio, conflito (avisos)
+ *    4. Novo agendamento     -> janela de marcar horário (modalAg, abrirNovo)
+ *    5. Vários serviços/encaixe -> serviços extras e grupo_id
+ *    6. Detalhe do horário   -> abrirDetalhe (status, WhatsApp, sinal)
+ *    7. Concluir e cobrar    -> pagamento, desconto, pacote, recibo, avaliação
+ *    8. Arrastar p/ remarcar -> remarcarArrastando
+ * ---------------------------------------------------------------------
+ */
+// Função que se executa sozinha: uma "caixa" que isola as variáveis deste arquivo.
 (function () {
+  // D = window.DB (ferramentas de js/base.js). "sb" é a conexão com o Supabase,
+  // o banco de dados na internet onde ficam clientes, agendamentos etc.
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, horaBR, linkWa, foneBonito, soNumeros,
     CATEGORIAS, duracaoTxt, isoLocal } = D;
 
+  // Registra esta tela no "cardápio" de páginas do sistema. Quando a
+  // profissional abre #agenda, o app/app.js chama a função pagina() daqui.
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.agenda = { titulo: 'Agenda', fn: pagina };
 
+  // STATUS: as etapas pelas quais um atendimento passa, com o nome que
+  // aparece na tela e o ícone. Caminho normal: agendado -> confirmado ->
+  // em_atendimento -> concluido. Ou termina em faltou / cancelado.
   const STATUS = {
     agendado:       { nome: 'Agendado', icone: 'bi-clock' },
     confirmado:     { nome: 'Confirmado', icone: 'bi-check2-circle' },
@@ -18,23 +76,58 @@
     faltou:         { nome: 'Faltou', icone: 'bi-person-x' },
     cancelado:      { nome: 'Cancelado', icone: 'bi-x-circle' },
   };
+  // FORMAS de pagamento: [código salvo no banco, nome na tela, ícone].
   const FORMAS = [['pix', 'Pix', 'bi-qr-code'], ['dinheiro', 'Dinheiro', 'bi-cash'], ['cartao_credito', 'Crédito', 'bi-credit-card'],
     ['cartao_debito', 'Débito', 'bi-credit-card-2-front'], ['cortesia', 'Cortesia', 'bi-gift']];
 
+  // Variáveis que valem para o arquivo todo:
+  //   APP      -> dados do studio logado
+  //   cal      -> o calendário do FullCalendar (para mandar ele atualizar etc.)
+  //   servicos -> lista de serviços ativos, carregada ao abrir a tela
+  //   mostrarCancelados -> se a chavinha "Mostrar cancelados e faltas" está ligada
+  //   durAg    -> o campo de duração da janela de agendar
   let APP, cal = null, servicos = [], mostrarCancelados = false, durAg = null;
+  // celular() responde true se a tela é estreita (celular), para escolher a vista "Dia".
   const celular = () => window.matchMedia('(max-width: 767.98px)').matches;
 
   // ---------------------------------------------------------------
+  //  1. A TELA DA AGENDA
+  // ---------------------------------------------------------------
+  // pagina(box, app): monta a tela inteira da Agenda.
+  //   Recebe: box (o espaço da página onde a agenda vai aparecer) e app (APP).
+  //   Devolve: uma função de "limpeza", que o sistema chama quando a
+  //   profissional sai da Agenda (para desligar o calendário e não gastar memória).
+  //   "async/await": async avisa que a função vai ESPERAR respostas do banco;
+  //   cada "await" é um "espere o banco responder antes de seguir".
   async function pagina(box, app) {
     APP = app;
+    // sb.rpc chama uma função que mora DENTRO do banco. 'expirar_sinais'
+    // cancela os horários cujo sinal (Pix) não foi pago no prazo, liberando a
+    // vaga para outras clientes. O .catch(() => {}) ignora erro: se falhar,
+    // a agenda abre do mesmo jeito.
     await Promise.resolve(sb.rpc('expirar_sinais', { eid: APP.empresa.id })).catch(() => {});   // libera horários com sinal vencido
+    // COMO SE LÊ DO BANCO (vale para o arquivo todo):
+    //   sb.from('servicos')      -> "na tabela servicos..."
+    //   .select('*')             -> "...traga todas as colunas..."
+    //   .eq('empresa_id', X)     -> "...só onde empresa_id É IGUAL a X..." (eq = equal)
+    //   .eq('ativo', true)       -> "...e só os serviços ativos..."
+    //   .order('ordem')          -> "...em ordem".
+    // A resposta vem como { data, error }: data = as linhas, error = o problema (se houver).
     const { data, error } = await sb.from('servicos').select('*').eq('empresa_id', APP.empresa.id)
       .eq('ativo', true).order('ordem').order('nome');
     if (error) throw error;
     servicos = data || [];
 
+    // localStorage é uma "gavetinha" do navegador: lembra qual vista ela usou
+    // por último (Dia/Semana...). Se não tiver nada salvo: celular abre em
+    // "Dia" e computador em "Semana".
+
     let vistaSalva = null; try { vistaSalva = localStorage.getItem('duo_vista'); } catch (e) {}
     const vista = vistaSalva || (celular() ? 'timeGridDay' : 'timeGridWeek');
+
+    // Desenha o "esqueleto" da tela: botões de vista, resumo, lista de espera,
+    // o espaço do calendário, a chavinha de cancelados e o botão "+".
+    // (O texto entre crases `...` é HTML; o ${...} encaixa valores no meio.)
 
     box.innerHTML = `
       <div class="agenda-topo">
@@ -55,6 +148,8 @@
 
     montarCalendario(vista);
 
+    // Liga os botões: trocar de vista (e lembrar a escolha), mostrar
+    // cancelados (refetchEvents = "busque os horários de novo") e o "+".
     $('#vistas').onclick = (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
       cal.changeView(b.dataset.v);
@@ -63,6 +158,10 @@
     $('#verCanc').onchange = (ev) => { mostrarCancelados = ev.target.checked; cal.refetchEvents(); };
     $('#fabNovo').onclick = () => abrirNovo({ inicio: proximoHorario() });
 
+    // Outras telas podem abrir a agenda com "recados" no endereço, por ex.
+    // #agenda?novo=1 (vindo da ficha da cliente, já abre "Novo agendamento"
+    // com ela escolhida) ou #agenda?espera=ID (abre a lista de espera).
+    // history.replaceState limpa o recado do endereço para não repetir.
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
     if ($('#btnEspera')) {
       $('#btnEspera').onclick = () => ESPERA.abrir(APP);
@@ -83,6 +182,13 @@
   }
 
   // ---------------------------------------------------------------
+  //  2. O CALENDÁRIO
+  // ---------------------------------------------------------------
+  // faixaHorario(): decide de que hora até que hora o calendário mostra.
+  //   Olha os horários de trabalho de todos os dias e pega o mais cedo e
+  //   o mais tarde, com 1 hora de folga antes e depois.
+  //   Ex.: trabalha das 09:00 às 18:30 -> calendário vai de 08:00 às 20:00.
+  //   Devolve: ['08:00:00', '20:00:00']. Sem horários cadastrados: 07h às 21h.
   function faixaHorario() {
     const h = APP.empresa.horarios || {};
     let min = '23:59', max = '00:00';
@@ -93,13 +199,25 @@
     return [menos(min, 1), mais(max, 1)];
   }
 
+  // horariosFC(): traduz os horários de trabalho do studio para o formato
+  // que o FullCalendar entende ("businessHours"). Com isso, as horas FORA
+  // do expediente aparecem acinzentadas no calendário.
+  // Ex.: { 1: [['09:00','12:00'], ['13:00','18:00']] } (segunda, dois turnos)
+  // vira dois pedaços: segunda 09-12 e segunda 13-18.
   function horariosFC() {
     const h = APP.empresa.horarios || {};
     return Object.entries(h).flatMap(([d, turnos]) => turnos.map(([a, b]) => ({ daysOfWeek: [Number(d)], startTime: a, endTime: b })));
   }
 
+  // montarCalendario(vista): cria o FullCalendar dentro de <div id="calendario">.
+  //   Recebe: a vista inicial ('timeGridDay' = Dia, 'timeGridWeek' = Semana,
+  //   'dayGridMonth' = Mês, 'listWeek' = Lista).
+  //   Abaixo vêm as CONFIGURAÇÕES (idioma, horários, tamanho dos quadradinhos)
+  //   e depois as CALLBACKS (funções nossas que ele chama sozinho).
   function montarCalendario(vista) {
     const [smin, smax] = faixaHorario();
+    // intervalo_agenda: de quantos em quantos minutos dá para marcar (15, 30...).
+    // snapDuration usa isso para o arraste "grudar" nesses intervalos.
     const intervalo = APP.empresa.intervalo_agenda || 15;
     cal = new FullCalendar.Calendar($('#calendario'), {
       locale: 'pt-br',
@@ -121,6 +239,17 @@
       expandRows: true,
       stickyHeaderDates: true,
       views: { listWeek: { noEventsContent: 'Nenhum atendimento nesta semana' } },
+      // --- CALLBACKS (o FullCalendar chama estas funções sozinho) ---
+      // events: "me dê os horários deste período" -> buscarEventos
+      // eventContent: "como desenho cada horário?" -> desenharEvento
+      // select: tocou/arrastou num espaço vazio -> abre "Novo agendamento" já com a hora
+      // dateClick: no Mês, tocar num dia abre aquele dia na vista Dia
+      // eventClick: tocou num horário marcado -> abre o detalhe; num
+      //   bloqueio (cadeado) -> pergunta se quer liberar e apaga da tabela bloqueios
+      // eventDrop / eventResize: arrastou ou esticou um horário -> remarcar
+      // eventAllow: só deixa arrastar atendimentos "agendado" ou "confirmado"
+      //   (não faz sentido mover um que já foi concluído ou cancelado)
+      // datesSet: trocou de vista -> pinta o botão da vista atual
       events: buscarEventos,
       eventContent: desenharEvento,
       select: (info) => { cal.unselect(); abrirNovo({ inicio: info.start, fim: info.view.type.startsWith('timeGrid') ? info.end : null }); },
@@ -143,6 +272,11 @@
   }
 
   // arrastar o dedo para o lado troca de dia/semana (celular)
+  // Guarda onde o dedo encostou (x0, y0) e, ao soltar, vê quanto andou.
+  // Se andou mais de 70px para o lado (e bem mais na horizontal que na
+  // vertical, para não confundir com rolar a tela), vai para o próximo
+  // dia/semana (dedo para a esquerda) ou o anterior (dedo para a direita).
+  // Se estiver arrastando um atendimento, não troca de dia.
   function ativarDeslize(el) {
     let x0 = null, y0 = null;
     el.addEventListener('touchstart', (e) => { if (e.touches.length === 1) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; } }, { passive: true });
@@ -154,17 +288,40 @@
     }, { passive: true });
   }
 
+  // buscarEventos(info, ok, falha): busca no banco os horários do período
+  // que está na tela e entrega para o FullCalendar.
+  //   Recebe do FullCalendar: info (início e fim do período visível) e duas
+  //   funções: ok(lista) para entregar os eventos, falha(erro) se der problema.
+  //   Exemplo: na vista Semana de 06 a 12/10, busca tudo que acontece nessa semana.
   async function buscarEventos(info, ok, falha) {
     try {
+      // Busca os agendamentos e já traz junto o nome/WhatsApp da cliente
+      // (clientes(nome, whatsapp)) e a categoria do serviço (para a cor).
+      // FILTROS:
+      //   .lt('inicio', fimDoPeriodo)   -> começa ANTES do fim do período (lt = less than, menor que)
+      //   .gt('fim', inicioDoPeriodo)   -> termina DEPOIS do início (gt = greater than, maior que)
+      //   Juntos: "tudo que encosta neste período".
       let q = sb.from('agendamentos')
         .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, encaixe, grupo_id, sinal_valor, sinal_pago, sinal_informado_em, clientes(nome, whatsapp), servicos(categoria)')
         .eq('empresa_id', APP.empresa.id)
         .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString());
+      // .not('status', 'in', '(cancelado,faltou)') = "status NÃO está entre
+      // cancelado e faltou". Só some com eles se a chavinha estiver desligada.
       if (!mostrarCancelados) q = q.not('status', 'in', '(cancelado,faltou)');
+      // Promise.all faz as duas buscas (agendamentos e bloqueios) AO MESMO
+      // TEMPO e espera as duas terminarem. É mais rápido que uma depois da outra.
+      // ra = resposta dos agendamentos, rb = resposta dos bloqueios.
       const [ra, rb] = await Promise.all([q, sb.from('bloqueios').select('*').eq('empresa_id', APP.empresa.id)
         .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString())]);
       if (ra.error) throw ra.error;
 
+      // Transforma cada linha do banco num "evento" do FullCalendar:
+      //   - a cor vem da categoria do serviço (cílios, sobrancelha...);
+      //   - o título é "Cliente · Serviço" (com ⤵ na frente se for encaixe);
+      //   - extendedProps guarda dados extras nossos (status, preço, sinal...)
+      //     para usar depois ao desenhar e ao clicar.
+      // O "sinal" vira: 'pago', 'informado' (cliente disse que pagou, falta
+      // conferir) ou 'pendente'. Só conta enquanto o horário está ativo.
       const eventos = (ra.data || []).map(a => {
         const cat = CATEGORIAS[a.servicos?.categoria] || CATEGORIAS.outros;
         return {
@@ -177,6 +334,9 @@
             sinal: Number(a.sinal_valor || 0) > 0 && ['agendado', 'confirmado'].includes(a.status) ? (a.sinal_pago ? 'pago' : a.sinal_informado_em ? 'informado' : 'pendente') : null },
         };
       });
+      // Cada bloqueio vira DOIS eventos: um "fundo" listrado (display:
+      // 'background') e uma etiqueta com cadeado e o motivo. O id da etiqueta
+      // começa com 'bt' para o eventClick saber que é um bloqueio.
       (rb.data || []).forEach(b => {
         eventos.push({ id: 'b' + b.id, start: b.inicio, end: b.fim, display: 'background', classNames: ['ev-bloqueio'],
           extendedProps: { tipo: 'bloqueio' }, title: b.motivo || 'Bloqueado' });
@@ -188,6 +348,10 @@
     } catch (e) { toast(erroPt(e), 'erro'); falha(e); }
   }
 
+  // atualizarResumo(lista): escreve o resuminho do topo, por exemplo
+  // "8 atendimento(s) · 3 feito(s) · R$ 640,00 previsto".
+  // Não conta cancelados/faltas e já desconta os descontos dados.
+  // .reduce soma os valores um por um, começando do 0.
   function atualizarResumo(lista) {
     const validos = lista.filter(a => !['cancelado', 'faltou'].includes(a.status));
     const total = validos.reduce((s, a) => s + Number(a.preco) - Number(a.desconto || 0), 0);
@@ -197,6 +361,16 @@
       : 'Nenhum atendimento neste período';
   }
 
+  // desenharEvento(arg): decide COMO cada horário aparece no calendário.
+  //   O FullCalendar chama uma vez para cada horário e espera de volta { html: '...' }.
+  //   - Bloqueio: cadeado + motivo.
+  //   - Vista Mês: só uma bolinha colorida, a hora e o primeiro nome (pouco espaço).
+  //   - Vista Lista: nome, serviço, valor, status e aviso de sinal.
+  //   - Dia/Semana: caixinha com hora, ícones (status, veio pelo link, sinal),
+  //     nome e serviço. Se o horário é curto (até 30 min), esconde o serviço.
+  //     Se a cliente está atrasada, aparece o selo de alarme com os minutos.
+  //   Sempre usamos esc(...) nos nomes: isso "protege" o texto para que um
+  //   nome com símbolos estranhos não quebre a tela.
   function desenharEvento(arg) {
     const p = arg.event.extendedProps;
     if (p.tipo === 'bloqueio') return { html: `<div class="ev-txt"><i class="bi bi-lock me-1"></i>${esc(arg.event.title.replace('🔒 ', ''))}</div>` };
@@ -217,6 +391,11 @@
       </div>` };
   }
 
+  // proximoHorario(): sugere a hora para um agendamento novo.
+  //   Se o calendário está mostrando HOJE: usa a hora atual arredondada
+  //   para cima no intervalo da agenda (ex.: 14:07 com intervalo 15 -> 14:15).
+  //   Se está em outro dia: usa a hora em que o expediente começa naquele dia.
+  //   Devolve: uma data (Date) com dia e hora.
   function proximoHorario() {
     const iv = APP.empresa.intervalo_agenda || 15;
     const d = cal ? new Date(cal.getDate()) : new Date();
@@ -234,6 +413,11 @@
   // ---------------------------------------------------------------
   //  checagens: horário de trabalho, bloqueio, conflito
   // ---------------------------------------------------------------
+  // hhmm(data): devolve só a hora em texto. Ex.: 9h5 vira '09:05'.
+  // dentroDoHorario(ini, fim): true se o atendimento cabe INTEIRO num dos
+  //   turnos de trabalho daquele dia (e não passa da meia-noite).
+  //   Comparar '09:00' >= '08:30' como texto funciona porque as horas têm
+  //   sempre 2 dígitos.
   const hhmm = (d) => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
   function dentroDoHorario(ini, fim) {
     const turnos = (APP.empresa.horarios || {})[ini.getDay()] || [];
@@ -242,6 +426,14 @@
     return turnos.some(([x, y]) => a >= x && b <= y);
   }
 
+  // avisos(ini, fim, ignorarId): confere se o horário escolhido tem problema.
+  //   Recebe: início, fim e (opcional) o id do próprio agendamento, para ele
+  //   não "chocar com ele mesmo" ao editar ou remarcar.
+  //   Devolve: uma lista de avisos, cada um { tipo, txt }:
+  //     tipo 'aviso' (amarelo, dá para seguir): fora do horário de trabalho, bloqueio;
+  //     tipo 'erro' (vermelho): choca com outra cliente.
+  //   Exemplo: marcar Ana às 14:00 quando a Bia está 13:30–14:30 gera
+  //   "Choca com Bia (13:30–14:30)." Para marcar mesmo assim, só como ENCAIXE.
   async function avisos(ini, fim, ignorarId) {
     const lista = [];
     if (!dentroDoHorario(ini, fim)) lista.push({ tipo: 'aviso', txt: 'Fora do seu horário de trabalho (encaixe).' });
@@ -259,6 +451,13 @@
   // ---------------------------------------------------------------
   //  NOVO / EDITAR AGENDAMENTO
   // ---------------------------------------------------------------
+  // modalAg(): cria (uma única vez) a janela "Novo agendamento" no fim da página.
+  //   Se ela já existe ($('#mAg') encontrou), não faz nada.
+  //   A janela tem duas abas: "Cliente" (atendimento normal) e "Reservar
+  //   para mim" (bloqueio). As classes so-cliente / so-eu marcam quais
+  //   partes aparecem em cada aba.
+  //   Os serviços são agrupados por categoria (grupos) para a lista de
+  //   escolha ficar organizada: Cílios, Sobrancelhas, Unhas...
   function modalAg() {
     if ($('#mAg')) return;
     const iv = APP.empresa.intervalo_agenda || 15;
@@ -352,8 +551,16 @@
     </div>`);
   }
 
+  // Variáveis da janela de agendar:
+  //   agEditando -> o agendamento que está sendo editado (null = é um novo)
+  //   agCliente  -> a cliente escolhida (ou { nova: true } para cadastrar na hora)
+  //   buscaTimer -> "cronômetro" da busca de cliente (explicado em buscarCliente)
+  //   modo       -> 'cliente' (atendimento) ou 'eu' (reservar para mim)
   let agEditando = null, agCliente = null, buscaTimer = null, modo = 'cliente';
 
+  // mudarModo(m): troca entre as abas "Cliente" e "Reservar para mim",
+  // mostrando/escondendo os campos certos e mudando o texto do botão e do título.
+  // (classList.toggle('d-none', x) = esconde o elemento quando x é verdadeiro.)
   function mudarModo(m) {
     modo = m;
     $$('#agModo button').forEach(b => b.classList.toggle('ativo', b.dataset.m === m));
@@ -365,14 +572,25 @@
     if ($('#agSinal')) mostrarCamposSinal();
   }
 
+  // abrirNovo({ inicio, fim, ag, cliente }): abre a janela de agendar.
+  //   Serve para DUAS coisas:
+  //     - Agendamento NOVO: recebe só o início (e às vezes o fim e a cliente).
+  //       Ex.: tocou às 15:00 na quarta -> abrirNovo({ inicio: quarta 15:00 }).
+  //     - EDITAR/REMARCAR: recebe ag (o agendamento existente) e a janela já
+  //       vem preenchida com o serviço, horário, valor e observação dele.
+  //   Não devolve nada; quem salva é salvarAg, quando ela toca em "Agendar".
   function abrirNovo({ inicio, fim, ag, cliente } = {}) {
     modalAg();
+    // ligarDuracao liga o campo de duração; toda vez que mudar, roda checar().
     durAg = D.ligarDuracao('agDur', () => checar());
     agEditando = ag || null;
     agCliente = cliente || (ag && ag.clientes ? { id: ag.cliente_id, nome: ag.clientes.nome, whatsapp: ag.clientes.whatsapp } : null);
     const ini = new Date(ag ? ag.inicio : inicio || proximoHorario());
     $('#agTitulo').textContent = ag ? 'Remarcar / editar' : 'Novo agendamento';
     $('#agSalvar').innerHTML = ag ? '<i class="bi bi-check2 me-1"></i> Salvar' : '<i class="bi bi-calendar-check me-1"></i> Agendar';
+    // Preenche os campos. O "ag ? A : B" significa: se está editando, usa A;
+    // se é novo, usa B. Duração padrão de um novo: 60 min (ou o tamanho que
+    // ela arrastou no calendário, se for maior que 30 min).
     $('#agData').value = isoLocal(ini);
     $('#agHora').value = hhmm(ini);
     $('#agServ').value = ag ? (ag.servico_id || 'outro') : '';
@@ -397,6 +615,8 @@
     mostrarCliente();
 
     prepararSinal(ag);
+    // Ao escolher o serviço, a duração e o valor são preenchidos sozinhos
+    // com o que está no cadastro dele. Depois recalcula o sinal e confere o horário.
     $('#agServ').onchange = () => {
       const s = servicos.find(x => x.id === $('#agServ').value);
       $('#agServNome').classList.toggle('d-none', $('#agServ').value !== 'outro');
@@ -407,6 +627,9 @@
     $('#agPreco').oninput = sugerirSinal;
     ['agData', 'agHora'].forEach(id => $('#' + id).onchange = checar);
     $('#agEncaixe').onchange = checar;
+    // VÁRIOS SERVIÇOS: "Adicionar outro serviço para a mesma cliente" cria
+    // uma linha nova com uma lista de serviços e um X para tirar.
+    // Ex.: Ana quer Design de sobrancelha + Lash lifting no mesmo dia.
     $('#agAddServ').onclick = () => {
       $('#agExtras').insertAdjacentHTML('beforeend', `<div class="ag-extra d-flex gap-2 align-items-center mt-2">
         <span class="muted small">+</span>
@@ -418,6 +641,9 @@
     $('#agExtras').onchange = () => { infoExtras(); sugerirSinal(); ajudaSinal(); checar(); };
     $('#agExtras').onclick = (e) => { if (e.target.closest('[data-tirar]')) { e.target.closest('.ag-extra').remove(); infoExtras(); checar(); } };
 
+    // Busca de cliente: espera ela PARAR de digitar por 250 milésimos de
+    // segundo antes de procurar no banco (clearTimeout cancela a busca
+    // anterior). Assim não fazemos uma busca a cada letra digitada.
     $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
     $('#agCliBusca').onfocus = () => { if (!$('#agCliBusca').value) buscarCliente(); };
 
@@ -432,9 +658,20 @@
   //  SINAL PELO PIX no agendamento do balcão
   //  (vai no primeiro horário; com vários serviços ou horário fixo, não tem prazo automático)
   // ---------------------------------------------------------------
+  // POR QUE COBRAR SINAL? O sinal é um valor adiantado (ex.: 30%) que a
+  // cliente paga pelo Pix para garantir a vaga. Ele diminui as FALTAS: quem
+  // pagou adiantado quase sempre aparece, e se não aparecer o studio não
+  // perde tudo. No dia, o valor do sinal é descontado do total.
+  //
+  // temPix(): o studio cadastrou chave Pix? Sem chave não dá para cobrar sinal.
+  // sinalEditado: vira true quando ela digita um valor de sinal à mão; aí o
+  //   sistema para de sugerir o valor sozinho (para não apagar o que ela digitou).
   const temPix = () => !!String(APP.empresa.pix_chave || '').trim();
   let sinalEditado = false;
   // sinal de um serviço: valor fixo dele ou a % do studio
+  // Ex.: serviço de R$ 150 sem sinal fixo, studio com 30% -> sinal de R$ 45.
+  //      Serviço com sinal fixo de R$ 50 -> R$ 50 (nunca mais que o preço).
+  // O "?? 30" quer dizer: se o studio não definiu a %, usa 30.
   const sinalDe = (s, preco) => (s && s.sinal_valor != null && Number(s.sinal_valor) > 0)
     ? Math.min(Number(s.sinal_valor), preco || Number(s.sinal_valor))
     : Math.round(Number(preco || 0) * Number(APP.empresa.sinal_percentual ?? 30)) / 100;
@@ -445,11 +682,18 @@
     const extras = agEditando ? [] : extrasEscolhidos();
     return Math.round((sinalDe(s, preco) + extras.reduce((t, x) => t + sinalDe(x, Number(x.preco || 0)), 0)) * 100) / 100;
   }
+  // sugerirSinal(): coloca no campo o valor de sinal calculado (se ela não
+  // tiver digitado um valor próprio).
   function sugerirSinal() {
     if (sinalEditado || !$('#agSinal')) return;
     const v = valorSinalPadrao();
     $('#agSinalValor').value = v > 0 ? v.toFixed(2) : '';
   }
+  // semPrazoAuto(): com vários serviços ou horário fixo (que se repete),
+  // o prazo de pagamento é desligado. POR QUÊ? O cancelamento automático
+  // cancelaria só UM dos horários e deixaria os outros soltos, bagunçando
+  // a agenda. Então nesses casos nada é cancelado sozinho.
+  // ajudaSinal(): trava o prazo nesses casos e escreve a explicação embaixo.
   const semPrazoAuto = () => !agEditando && (!!$('#agRepetir').value || extrasEscolhidos().length > 0);
   function ajudaSinal() {
     if (!$('#agSinalPrazo')) return;
@@ -468,6 +712,13 @@
     // com sinal, a mensagem do sinal já confirma o horário
     $('#agAvisar').closest('.form-check').parentElement.classList.toggle('d-none', on || modo !== 'cliente');
   }
+  // prepararSinal(ag): arruma a parte do sinal quando a janela abre.
+  //   - Sinal já pago: esconde a chavinha e mostra "Sinal já recebido".
+  //   - Sem chave Pix: desliga e mostra o aviso para cadastrar a chave.
+  //   - Agendamento novo: já vem ligado se o studio configurou sinal
+  //     (sinal_modo diferente de 'desligado').
+  //   - Prazo: só vem preenchido quando o sinal é 'obrigatorio'; escolhe a
+  //     opção da lista mais próxima do prazo configurado (ex.: 90 min -> 1 hora).
   function prepararSinal(ag) {
     const pago = !!(ag && ag.sinal_pago && Number(ag.sinal_valor) > 0);
     sinalEditado = false;
@@ -488,6 +739,10 @@
     $('#agSinalPrazo').onchange = ajudaSinal;
   }
 
+  // codigoPixSinal: gera o código Pix "copia e cola" do sinal, usando o
+  // módulo PIX e a chave do studio. O txid ("SNL" + id do agendamento) é
+  // uma etiqueta que aparece no extrato e ajuda a saber de qual horário é o Pix.
+  // msgSinal: o texto do WhatsApp que explica o sinal para a cliente.
   const codigoPixSinal = (agId, valor, serv) => (window.PIX ? window.PIX.payload({
     tipo: APP.empresa.pix_tipo, chave: APP.empresa.pix_chave, nome: APP.empresa.pix_nome || APP.empresa.nome, cidade: APP.empresa.pix_cidade,
     valor, txid: ('SNL' + String(agId).replace(/[^a-z0-9]/gi, '')).toUpperCase().slice(0, 25), descricao: 'Sinal ' + serv }) : '');
@@ -498,6 +753,11 @@
     `Depois me manda o comprovante por aqui 💖\n_${APP.empresa.nome}_`;
 
   // janela para mandar o sinal: QR na tela (cliente presente) + WhatsApp + copiar código
+  //   Mostra o QR Code (para a cliente que está no balcão ler com o celular)
+  //   e dois botões de WhatsApp: 1) mensagem explicando, 2) só o código.
+  //   O código vai SEPARADO porque assim a cliente toca nele e copia só o
+  //   código, sem pegar o texto junto (o app do banco recusaria).
+  //   Exemplo: enviarSinal({ id, valor: 45, servico: 'Lash', inicio, cliente })
   function enviarSinal({ id, valor, servico, itens, inicio, ate, cliente }) {
     const codigo = codigoPixSinal(id, valor, servico);
     if (!codigo) return toast('Não consegui gerar o Pix agora. Recarregue a página.', 'erro');
@@ -522,6 +782,8 @@
         <div class="muted small mt-3">Quando o Pix cair, abra o atendimento na agenda e toque em <b>Recebi</b>.</div>
       </div>
     </div></div></div>`);
+    // Copiar: tenta copiar direto; se o celular não deixar, seleciona o
+    // código na tela para ela tocar em "Copiar" manualmente.
     $('#sinalCopiar').onclick = async () => {
       try { await navigator.clipboard.writeText(codigo); toast('Código Pix copiado!', 'ok'); }
       catch (err) { const r = document.createRange(); r.selectNodeContents($('#sinalCodigo')); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); toast('Código selecionado: toque em Copiar.', 'info'); }
@@ -529,6 +791,9 @@
     bootstrap.Modal.getOrCreateInstance('#mSinal').show();
   }
 
+  // mostrarCliente(): mostra o "cartãozinho" da cliente escolhida (letra
+  // inicial, nome, WhatsApp e botão Trocar) e esconde a busca. Se for
+  // cliente nova, mostra os campos de nome, WhatsApp e aniversário.
   function mostrarCliente() {
     const tem = !!agCliente;
     $('#agCliEscolhida').classList.toggle('d-none', !tem);
@@ -544,6 +809,12 @@
     if (agCliente.nova) setTimeout(() => $('#agNovaNome').focus(), 50);
   }
 
+  // buscarCliente(): procura clientes enquanto ela digita (até 8 resultados).
+  //   Se ela digitou NÚMEROS (4 ou mais), procura pelo WhatsApp; senão, pelo nome.
+  //   .ilike('nome', '%ana%') = "nome CONTÉM 'ana'", sem ligar para maiúsculas.
+  //   .limit(8) = no máximo 8 resultados.
+  //   No fim da lista sempre aparece "Nova cliente" / 'Cadastrar "Fulana"'.
+  //   Cada botão guarda os dados da cliente (data-c) para usar ao tocar nele.
   async function buscarCliente() {
     const t = $('#agCliBusca').value.trim();
     let q = sb.from('clientes').select('id, nome, whatsapp').eq('empresa_id', APP.empresa.id).order('nome').limit(8);
@@ -562,6 +833,11 @@
     });
   }
 
+  // reservarParaMim(btn): salva um BLOQUEIO (aba "Reservar para mim").
+  //   Ex.: almoço das 12:00 às 13:00. Grava na tabela bloqueios com
+  //   sb.from('bloqueios').insert({...}) -> insert = "acrescente esta linha".
+  //   Não deixa reservar por cima de uma cliente já marcada.
+  //   carregando(btn, true) deixa o botão "girando" enquanto salva.
   async function reservarParaMim(btn) {
     const [ini, fim] = lerHorario();
     if (isNaN(ini) || !(fim > ini)) return toast('Confira o dia, o horário e a duração.', 'erro');
@@ -576,7 +852,12 @@
     if (cal) cal.refetchEvents();
   }
 
+  //  5. VÁRIOS SERVIÇOS NA MESMA VISITA
   // serviços a mais para a mesma cliente (ficam um depois do outro)
+  // extrasEscolhidos(): lista dos serviços extras escolhidos (ignora linhas vazias).
+  // infoExtras(): escreve o resumo, ex.: "2 serviços, um depois do outro ·
+  //   total 2h · R$ 230,00 · termina às 16:00". Com extras, o "Horário fixo"
+  //   (repetir) fica desligado, para não complicar.
   const extrasEscolhidos = () => $$('#agExtras [data-extra]').map(sel => servicos.find(x => x.id === sel.value)).filter(Boolean);
   function infoExtras() {
     const ex = extrasEscolhidos(), box = $('#agExtrasInfo'); if (!box) return;
@@ -588,6 +869,8 @@
     box.innerHTML = `<i class="bi bi-collection me-1"></i>${ex.length + 1} serviços, um depois do outro · total ${duracaoTxt(durTot)} · ${moeda(valor)}${isNaN(fim) ? '' : ` · termina às ${horaBR(fim)}`}`;
   }
   // início e fim do bloco inteiro (serviço principal + extras)
+  // Ex.: 14:00, principal de 60 min + extra de 45 min -> [14:00, 15:45].
+  // (60000 = milissegundos em 1 minuto; datas em JavaScript contam em milissegundos.)
   function lerHorario() {
     const ini = new Date(`${$('#agData').value}T${$('#agHora').value}`);
     const extra = extrasEscolhidos().reduce((t, x) => t + Number(x.duracao_min || 0), 0);
@@ -595,6 +878,12 @@
     return [ini, fim];
   }
 
+  // checar(): roda a cada mudança na janela (dia, hora, serviço, encaixe...)
+  //   e mostra os avisos em amarelo/vermelho embaixo dos campos.
+  //   ENCAIXE: se a chavinha "Encaixe" está ligada, o erro vermelho "Choca com"
+  //   vira só um aviso amarelo "Encaixe junto com", e aí pode salvar.
+  //   Se não está ligada e há choque, sugere ligar o Encaixe.
+  //   Devolve: a lista de avisos (salvarAg usa para decidir se pode salvar).
   async function checar() {
     if (!$('#agData').value || !$('#agHora').value || !$('#agDur').value) return [];
     const [ini, fim] = lerHorario();
@@ -607,6 +896,15 @@
     return lista;
   }
 
+  // salvarAg(ev): roda quando ela toca em "Agendar" / "Salvar".
+  //   Passo a passo:
+  //     1. Confere tudo (duração, cliente, serviço, horário livre).
+  //     2. Se a cliente é nova, cadastra (ou reaproveita se o WhatsApp já existe).
+  //     3. Grava o agendamento (insert se é novo, update se está editando).
+  //     4. Grava os serviços extras e os horários repetidos, se houver.
+  //     5. Sinal pelo Pix ou confirmação no WhatsApp.
+  //   ev.preventDefault() impede o navegador de recarregar a página ao
+  //   enviar o formulário (comportamento padrão dos formulários).
   async function salvarAg(ev) {
     ev.preventDefault();
     const btn = $('#agSalvar');
@@ -629,6 +927,10 @@
     carregando(btn, true, 'Salvando...');
     try {
       // cliente nova: cria (ou reaproveita pelo WhatsApp)
+      // POR QUÊ reaproveitar? Para não criar a mesma cliente duas vezes (e
+      // perder o histórico dela) só porque digitaram o nome de outro jeito.
+      // .maybeSingle() = "espero uma ou nenhuma linha".
+      // .insert({...}).select(...).single() = grava e já devolve a linha criada (com o id).
       let cli = agCliente;
       if (cli.nova) {
         const nome = $('#agNovaNome').value.trim();
@@ -647,6 +949,11 @@
       }
 
       const fim1 = new Date(ini.getTime() + dur * 60000);   // fim do serviço principal (os extras vêm depois)
+      // GRUPO_ID: quando há vários serviços, cada um vira UMA LINHA separada
+      // na tabela agendamentos (um depois do outro). Para o sistema saber que
+      // eles são da MESMA visita, todos recebem o mesmo grupo_id, um código
+      // único sorteado por crypto.randomUUID(). Depois, ao concluir e cobrar,
+      // o grupo_id permite somar tudo num total só e mandar um recibo só.
       const grupo = extras.length ? (crypto.randomUUID ? crypto.randomUUID() : null) : (agEditando ? agEditando.grupo_id : null);
       const dados = {
         empresa_id: APP.empresa.id, cliente_id: cli.id,

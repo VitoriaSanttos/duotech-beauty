@@ -1,25 +1,109 @@
 // =====================================================================
 //  Financeiro — lançamentos do mês, contas a pagar e a receber
 // =====================================================================
+/*
+ * =====================================================================
+ *  PARA QUE SERVE ESTE ARQUIVO
+ * =====================================================================
+ *  Este arquivo desenha a tela "Financeiro" do painel do studio
+ *  (menu lateral > Financeiro). Ali a dona do studio vê:
+ *    - quanto ENTROU e quanto SAIU de dinheiro no mês;
+ *    - o LUCRO do mês (entradas - saídas);
+ *    - as CONTAS A PAGAR (despesas que ainda não foram pagas);
+ *    - o que está A RECEBER (atendimentos e pacotes ainda não pagos).
+ *
+ *  TABELAS DO BANCO (Supabase) QUE ELE USA:
+ *    - financeiro   -> cada linha é um lançamento (entrada ou saída).
+ *    - agendamentos -> os atendimentos da agenda (para o "A receber").
+ *
+ *  IMPORTANTE: quando um atendimento é marcado como CONCLUÍDO e PAGO,
+ *  quem cria a entrada no financeiro é o próprio BANCO, através de um
+ *  "gatilho" (trigger). Trigger é uma regrinha guardada dentro do banco
+ *  que roda sozinha sempre que uma linha muda. Por isso este arquivo
+ *  NÃO cria a entrada do atendimento: ele só marca "pago = true" no
+ *  agendamento, e o banco faz o resto. Assim nunca há lançamento
+ *  duplicado, mesmo que a tela seja aberta em dois celulares.
+ *
+ *  COMO A TELA SE REGISTRA:
+ *    O painel tem um "catálogo de páginas" chamado window.PAGINAS_APP.
+ *    Este arquivo coloca nele a chave "financeiro" com o título e a
+ *    função que desenha a tela (pagina). O painel chama essa função
+ *    quando a pessoa clica no menu.
+ *
+ *  MAPA DAS SEÇÕES:
+ *    1. Constantes (categorias e formas de pagamento)
+ *    2. pagina()       -> busca os dados e desenha os cartões e as abas
+ *         2a. aba Lançamentos
+ *         2b. aba Contas a pagar
+ *         2c. aba A receber
+ *    3. lancamento()   -> janela (modal) para criar/editar/excluir
+ * =====================================================================
+ */
+
+// Tudo fica dentro de uma "função que se chama sozinha" (function(){...})();
+// Isso cria uma caixinha fechada: as variáveis daqui de dentro não se
+// misturam com as variáveis dos outros arquivos do sistema.
 (function () {
+  // window.DB é a "caixa de ferramentas" compartilhada do sistema.
+  // A linha de baixo "desembrulha" as ferramentas que vamos usar:
+  //   sb       -> conexão com o banco Supabase
+  //   $ / $$   -> atalhos para achar elementos na tela (um / vários)
+  //   esc      -> limpa texto antes de pôr no HTML (evita código malicioso)
+  //   moeda    -> formata número como dinheiro: 1234.5 vira "R$ 1.234,50"
+  //   toast    -> mostra aquele aviso rapidinho no canto da tela
+  //   erroPt   -> traduz mensagens de erro do banco para português
+  //   carregando -> põe o botão em modo "Salvando..."
+  //   dataBR   -> transforma "2026-10-11" em "11/10/2026"
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR } = D;
 
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.financeiro = { titulo: 'Financeiro', fn: pagina };
 
+  // Listas fixas usadas nos menus do formulário de lançamento.
+  // CAT_ENT = categorias de ENTRADA, CAT_SAI = categorias de SAÍDA.
+  // FORMAS é um "dicionário": a chave (pix, cartao_credito...) é o que
+  // fica gravado no banco; o valor ('Pix', 'Crédito'...) é o que aparece na tela.
   const CAT_ENT = ['Atendimento avulso', 'Venda de produto', 'Pacote', 'Curso/mentoria', 'Outros'];
   const CAT_SAI = ['Material', 'Aluguel', 'Energia/Água', 'Internet/Telefone', 'Marketing', 'Cursos', 'Impostos', 'Taxas de cartão', 'Equipamentos', 'Salários', 'Pró-labore', 'Outros'];
   const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', cartao_credito: 'Crédito', cartao_debito: 'Débito', boleto: 'Boleto', transferencia: 'Transferência' };
 
+  // Variáveis que "lembram" o estado da tela enquanto ela está aberta:
+  //   APP    -> informações do studio logado (APP.empresa.id etc.)
+  //   mes    -> o dia 1º do mês que está sendo mostrado (começa no mês atual)
+  //   aba    -> qual aba está aberta ('lanc', 'pagar' ou 'receber')
+  //   filtro -> na aba Lançamentos: 'todos', 'entrada' ou 'saida'
   let APP, mes = new Date(new Date().getFullYear(), new Date().getMonth(), 1), aba = 'lanc', filtro = 'todos';
 
+  // limites() devolve o primeiro e o último dia do mês escolhido, no
+  // formato que o banco entende ("AAAA-MM-DD").
+  // Exemplo: se mes = outubro/2026, devolve ['2026-10-01', '2026-10-31'].
+  // Truque: new Date(ano, mês + 1, 0) = "dia zero do mês seguinte" = último
+  // dia deste mês. D.isoLocal usa o fuso do Brasil (horário local) para a
+  // data não "pular" um dia, como acontece quando se usa o horário de Londres (UTC).
   const limites = () => [D.isoLocal(mes), D.isoLocal(new Date(mes.getFullYear(), mes.getMonth() + 1, 0))];
 
+  /*
+   * pagina(box, app) — desenha a tela inteira do Financeiro.
+   *   Recebe: box = o pedaço da tela onde vamos desenhar;
+   *           app = dados do studio logado.
+   *   Devolve: nada (ela "pinta" o HTML dentro de box).
+   * É "async" porque precisa ESPERAR (await) o banco responder.
+   */
   async function pagina(box, app) {
     APP = app;
     const [de, ate] = limites();
 
+    // Promise.all faz as 4 consultas ao banco AO MESMO TEMPO e espera
+    // todas terminarem (mais rápido do que uma depois da outra).
+    // Cada consulta segue o padrão do Supabase:
+    //   sb.from('tabela')   -> escolhe a tabela
+    //   .select('*')        -> quais colunas trazer (* = todas)
+    //   .eq('coluna', v)    -> filtro "igual a" (equal)
+    //   .gte / .lte         -> "maior ou igual" / "menor ou igual" (para datas)
+    //   .not(...), .or(...) -> filtros de "não" e de "ou"
+    //   .order('coluna')    -> ordenação
+    // O filtro empresa_id garante que cada studio só vê os próprios dados.
     const [rl, rp, rr, re] = await Promise.all([
       // Lançamentos do mês
       sb.from('financeiro')
@@ -69,6 +153,9 @@
         .order('vencimento', { ascending: true, nullsFirst: false })
     ]);
 
+    // Cada resposta vem como { data, error }. Se alguma deu erro, paramos
+    // aqui ("throw") e o painel mostra a mensagem de erro.
+    // "|| []" significa: se não veio nada, use uma lista vazia.
     if (rl.error) throw rl.error;
     if (rp.error) throw rp.error;
     if (rr.error) throw rr.error;
@@ -85,6 +172,11 @@
      *   - sinal já recebido
      *   = saldo restante
      */
+    // .map() passa por cada atendimento e devolve uma versão "turbinada"
+    // dele, com 3 campos calculados. Depois, .filter() joga fora quem já
+    // não deve nada (saldo 0).
+    // Exemplo: preço 150, desconto 10, sinal pago 40 -> saldo 100.
+    // Math.max(..., 0) evita valor negativo se o desconto for maior que o preço.
     const receber = (rr.data || [])
       .map(a => {
         const valor = Math.max(Number(a.preco || 0) - Number(a.desconto || 0), 0);
@@ -94,6 +186,11 @@
       })
       .filter(a => a.saldoReceber > 0);
 
+    // soma(lista) soma o campo "valor" de todos os itens da lista.
+    // .reduce() "acumula": começa em 0 e vai somando item por item.
+    // Exemplo: soma([{valor: 50}, {valor: 30}]) = 80.
+    // Repare que entradas e saídas só contam se pago = true: o lucro do
+    // mês considera só o dinheiro que realmente entrou/saiu (regime de caixa).
     const soma = (l) => l.reduce((s, x) => s + Number(x.valor || 0), 0);
 
     const ent = soma(lanc.filter(x => x.tipo === 'entrada' && x.pago));
@@ -102,10 +199,17 @@
     const totReceber = receber.reduce((s, a) => s + Number(a.saldoReceber || 0), 0) + soma(entPend);
     const nReceber = receber.length + entPend.length;
 
+    // Nome do mês por extenso em português, com a 1ª letra maiúscula.
+    // Exemplo: "outubro de 2026" vira "Outubro de 2026".
     const nomeMes = mes
       .toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
       .replace(/^./, c => c.toUpperCase());
 
+    // Agora desenhamos a tela. O texto entre crases (`...`) é um
+    // "template literal": um texto que pode ter várias linhas e onde
+    // ${ ... } é trocado pelo valor de uma variável. Ex.: ${moeda(ent)}
+    // vira "R$ 2.300,00". Aqui ele monta: setas de mês, os 4 cartões
+    // (Entradas, Saídas, Lucro, A receber) e os botões das 3 abas.
     box.innerHTML = `
       <div class="d-flex align-items-center gap-2 mb-3">
         <button class="btn btn-ghost btn-icon" id="mesAnt"><i class="bi bi-chevron-left"></i></button>
@@ -126,11 +230,16 @@
       </div>
       <div id="finConteudo"></div>`;
 
+    // Liga os botões: "onclick" diz o que fazer quando a pessoa clica.
+    // As setas trocam o mês e mandam o painel redesenhar a página.
     $('#mesAnt').onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() - 1, 1); APP.recarregarPagina(); };
     $('#mesProx').onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() + 1, 1); APP.recarregarPagina(); };
     $('#btnLanc').onclick = () => lancamento(null);
     $('#finAbas').onclick = (e) => { const b = e.target.closest('button'); if (b) { aba = b.dataset.a; mostrar(); } };
 
+    // mostrar() desenha só o CONTEÚDO da aba escolhida (embaixo dos
+    // botões das abas). Ela não busca nada no banco de novo: reaproveita
+    // as listas já carregadas acima, por isso trocar de aba é instantâneo.
     function mostrar() {
       $$('#finAbas button').forEach(b => b.classList.toggle('ativo', b.dataset.a === aba));
       const c = $('#finConteudo');
@@ -139,6 +248,10 @@
       //  LANÇAMENTOS
       // ---------------------------------------------------------------
       if (aba === 'lanc') {
+        // Aplica o filtro Todos/Entradas/Saídas. Lançamentos que vieram de
+        // um atendimento (têm agendamento_id) não abrem para edição aqui,
+        // porque foram criados pelo gatilho do banco: para mudá-los, a
+        // pessoa deve editar o atendimento na Agenda.
         const l = lanc.filter(x => filtro === 'todos' || x.tipo === filtro);
         c.innerHTML = `
           <div class="filtros mb-2" id="finFiltro"><button data-f="todos">Todos</button><button data-f="entrada">Entradas</button><button data-f="saida">Saídas</button></div>
@@ -159,6 +272,9 @@
       //  CONTAS A PAGAR
       // ---------------------------------------------------------------
       if (aba === 'pagar') {
+        // Lista as despesas não pagas. Se a data de vencimento já passou
+        // (é "menor" que hoje), a data fica vermelha e aparece "vencida".
+        // Datas no formato "AAAA-MM-DD" podem ser comparadas como texto.
         const hoje = D.hojeISO();
         c.innerHTML = `<div class="card-db p-2"><div class="lista">${pagar.map(x => {
           const venc = x.vencimento && x.vencimento < hoje;
@@ -167,6 +283,8 @@
             <div class="corpo" data-ed="${x.id}" style="cursor:pointer"><div class="t">${esc(x.descricao || x.categoria)}</div><div class="s">${esc(x.categoria)}${venc ? ' · <b class="text-danger">vencida</b>' : ''}</div></div>
             <b style="white-space:nowrap">${moeda(x.valor)}</b>
             <button class="btn btn-soft btn-sm" data-pg="${x.id}">Paguei</button></div>`; }).join('') || '<div class="vazio"><i class="bi bi-emoji-smile"></i>Nenhuma conta pendente.</div>'}</div></div>`;
+        // Botão "Paguei": .update() muda colunas de uma linha que já existe.
+        // Marcamos pago = true e a data vira hoje (o dia em que o dinheiro saiu).
         $$('[data-pg]', c).forEach(b => b.onclick = async () => {
           const { error } = await sb.from('financeiro').update({ pago: true, data: D.hojeISO() }).eq('id', b.dataset.pg);
           if (error) return toast(erroPt(error), 'erro'); toast('Conta paga!', 'ok'); APP.recarregarPagina();
@@ -181,6 +299,10 @@
       //  Os futuros aparecem apenas como previsão ("Agendado").
       // ---------------------------------------------------------------
       if (aba === 'receber') {
+        // Esta aba tem duas partes:
+        //   1) "Pacotes e outros valores combinados": entradas do financeiro
+        //      ainda não recebidas (ex.: pacote que a cliente paga no fim).
+        //   2) "Atendimentos": agendamentos com saldo a receber.
         const hoje = D.hojeISO();
         c.innerHTML = `
           ${entPend.length ? `<div class="card-db p-2 mb-3">
@@ -243,6 +365,9 @@
             </div>
           </div>`;
 
+        // Botão "Recebi" de um ATENDIMENTO: só marcamos o agendamento como
+        // pago, com a forma escolhida. NÃO criamos lançamento aqui — o
+        // gatilho do banco percebe a mudança e lança a entrada sozinho.
         $$('[data-rec]', c).forEach(b => b.onclick = async () => {
           const forma = $(`[data-forma="${b.dataset.rec}"]`).value;
 
@@ -273,6 +398,17 @@
   // =================================================================
   //  MODAL DE LANÇAMENTO (entrada / saída)
   // =================================================================
+  /*
+   * lancamento(x) — abre a janela (modal) para lançar ou editar.
+   *   Recebe: x = o lançamento a editar, ou null para criar um novo.
+   *   Devolve: nada; ao salvar, grava no banco e recarrega a página.
+   *   Exemplo: lancamento(null) abre o formulário vazio de "Novo lançamento".
+   *
+   * "Modal" é aquela janelinha que aparece por cima da tela, escurecendo o
+   * fundo. Quem cuida dela é o Bootstrap (biblioteca de visual). Criamos a
+   * "moldura" do modal uma única vez no fim da página (insertAdjacentHTML)
+   * e, a cada abertura, só trocamos o conteúdo de dentro.
+   */
   function lancamento(x) {
     if (!$('#mLanc')) document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="mLanc" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"></div></div>');
     let tipo = x?.tipo || 'saida';
@@ -297,6 +433,10 @@
           <div class="d-flex gap-2"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-rose" id="lSalvar">Salvar</button></div>
         </div>
       </form>`;
+    // ajustar() deixa o formulário coerente com o tipo escolhido:
+    // troca a lista de categorias (entrada x saída), muda o texto
+    // "Já recebi"/"Já paguei" e só mostra "Vence em" quando NÃO está pago
+    // (uma conta já paga não tem vencimento a vigiar).
     const ajustar = () => {
       $$('#lTipo button').forEach(b => b.classList.toggle('ativo', b.dataset.t === tipo));
       const cats = tipo === 'entrada' ? CAT_ENT : CAT_SAI;
@@ -308,13 +448,26 @@
     $('#lTipo').onclick = (e) => { const b = e.target.closest('button'); if (b) { tipo = b.dataset.t; $('#lCat').value = ''; ajustar(); } };
     $('#lPago').onchange = ajustar;
     ajustar();
+    // Pega o "controle remoto" do modal do Bootstrap (m.show() abre, m.hide() fecha).
     const m = bootstrap.Modal.getOrCreateInstance('#mLanc');
+    // onsubmit = o que acontece ao clicar em Salvar.
+    // ev.preventDefault() impede o navegador de recarregar a página
+    // (comportamento padrão de formulário), pois nós mesmos vamos salvar.
     $('#fLanc').onsubmit = async (ev) => {
       ev.preventDefault();
       const btn = $('#lSalvar'); carregando(btn, true, 'Salvando...');
       const base = { empresa_id: APP.empresa.id, tipo, categoria: $('#lCat').value, descricao: $('#lDesc').value.trim() || null,
         valor: Number($('#lValor').value), forma: $('#lForma').value || null, data: $('#lData').value, pago: $('#lPago').checked,
         vencimento: $('#lPago').checked ? null : ($('#lVenc').value || $('#lData').value) };
+      // Se estamos EDITANDO (x existe): .update() na linha existente.
+      // Se é NOVO: montamos uma lista de linhas e usamos .insert().
+      // Por que uma lista? Por causa do "Repetir": uma despesa fixa como o
+      // aluguel pode ser lançada para 2, 3, 6 ou 12 meses de uma vez.
+      // Exemplo: Aluguel R$ 800 repetido 3x em 05/10 cria
+      //   "Aluguel (1/3)" em 05/10, "(2/3)" em 05/11 e "(3/3)" em 05/12.
+      // Só a 1ª parcela pode já estar paga; as próximas nascem pendentes
+      // e aparecem em "Contas a pagar". O horário T12:00 evita que a troca
+      // de fuso faça a data cair no dia anterior.
       let r;
       if (x) r = await sb.from('financeiro').update(base).eq('id', x.id);
       else {
@@ -331,6 +484,7 @@
       if (r.error) return toast(erroPt(r.error), 'erro');
       m.hide(); toast('Lançamento salvo!', 'ok'); APP.recarregarPagina();
     };
+    // Botão Excluir (só existe ao editar): pede confirmação e usa .delete().
     const ex = $('#lExcluir'); if (ex) ex.onclick = async () => {
       if (!confirm('Excluir este lançamento?')) return;
       const { error } = await sb.from('financeiro').delete().eq('id', x.id);

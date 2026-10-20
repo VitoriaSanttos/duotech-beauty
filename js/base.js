@@ -1,4 +1,42 @@
+/*
+ * PARA QUE SERVE ESTE ARQUIVO
+ * ---------------------------
+ * É a "caixa de ferramentas" comum do sistema. Aqui ficam as funções que
+ * TODAS as telas logadas usam: conexão com o banco (Supabase), formatar
+ * dinheiro, datas e telefones, mostrar avisos (toasts), checar login,
+ * chamar funções do servidor, aplicar as cores do studio, registrar o
+ * service worker e os modelos de mensagem de WhatsApp.
+ *
+ * Onde é carregado: /app (painel da profissional), /entrar (login),
+ * /studio (página pública de agendamento), /super (painel da DuoTech) e 404.
+ * Ordem no HTML: primeiro a biblioteca do Supabase, depois js/config.js,
+ * depois ESTE arquivo, e só então os arquivos de cada tela (app/app.js etc.).
+ *
+ * Tudo que está aqui é publicado em window.DB (veja o final do arquivo).
+ * Nas outras telas você verá:  const { sb, $, esc, moeda } = window.DB;
+ * Isso é "desestruturação": tirar do objeto DB só as ferramentas que vão usar.
+ *
+ * Conceitos que você aprende lendo este arquivo:
+ * - IIFE (function () { ... })(): função que roda sozinha na hora, criando um
+ *   "cômodo fechado" para as variáveis não se misturarem com as de outros
+ *   arquivos.
+ * - Arrow function: (x) => x * 2 é uma função curta.
+ * - Template literal: textos entre crases `...` em que ${algo} é trocado
+ *   pelo valor de "algo". Ex.: `Olá, ${nome}` vira "Olá, Ana".
+ * - async/await: "async" marca uma função que espera coisas demoradas (como
+ *   buscar no banco). "await" significa "espere esta resposta chegar antes de
+ *   ir para a próxima linha".
+ * - ?? (coalescência nula): a ?? b usa "b" só se "a" for null/undefined.
+ * - addEventListener: "quando acontecer tal evento, rode esta função".
+ * - localStorage: uma "gavetinha" do navegador que guarda textos mesmo
+ *   depois de fechar o app.
+ */
+
 // 1.40 · domínio próprio: quem abrir pelo endereço antigo (…workers.dev) vai para o novo, mesma página
+// Este primeiro bloco é uma IIFE independente: se a pessoa abriu o endereço
+// antigo do Cloudflare, location.replace a manda para o domínio novo, mantendo
+// o mesmo caminho (pathname), filtros (search) e âncora (hash). Usamos
+// "replace" (e não "href") para o endereço antigo não ficar no botão Voltar.
 (function () {
   const NOVO = 'beauty.duotechsistem.com.br';
   if (location.hostname.endsWith('.workers.dev') && location.hostname !== NOVO) {
@@ -9,20 +47,45 @@
 //  DuoTech Beauty — funções usadas em todas as telas
 // =====================================================================
 (function () {
+  // C = atalho para as configurações do js/config.js.
   const C = window.CONFIG;
+  // sb = a "conexão" com o Supabase, usada no sistema inteiro.
+  // Com ela você vai ver, nos outros arquivos:
+  //   sb.from('clientes').select('*')  -> "da tabela clientes, traga todas as colunas"
+  //   .eq('id', x)                      -> "onde id é igual a x" (um filtro)
+  //   .insert({...}) / .update({...}) / .delete() -> criar, alterar, apagar
+  //   sb.rpc('nome_da_funcao', {...})  -> chama uma função escrita em SQL no banco
+  //   sb.auth...                       -> tudo de login (entrar, sair, sessão)
+  // Toda resposta vem como { data, error }: data = resultado, error = problema.
+  // persistSession: lembra o login (não precisa entrar toda vez);
+  // autoRefreshToken: renova o "crachá" de acesso antes de vencer.
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, {
     // o login por link (recuperar senha) só é lido na tela /entrar
     auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: location.pathname.startsWith('/entrar') }
   });
 
+  // $ e $$: atalhos para achar elementos na tela usando seletores CSS.
+  //   $('#salvar')      -> o PRIMEIRO elemento com id="salvar" (ou null)
+  //   $$('.cartao')     -> uma LISTA com todos os elementos de classe "cartao"
+  // O "el = document" é um valor padrão: se não disser onde procurar, procura
+  // na página toda. [...lista] transforma a lista do navegador em array comum,
+  // para poder usar .map, .filter, .forEach.
   const $ = (sel, el = document) => el.querySelector(sel);
   const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 
+  // esc(texto): "escapa" o texto antes de colocá-lo dentro de HTML.
+  // Troca < > & " ' por códigos seguros. Por quê? Se uma cliente se cadastrar
+  // com o nome "<script>...", sem o esc esse texto viraria código rodando no
+  // app da profissional (ataque chamado XSS). REGRA: todo dado vindo do banco
+  // ou digitado por alguém passa por esc() antes de ir para innerHTML.
+  // s ?? '' : se s for null/undefined, usa texto vazio.
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c =>
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // moeda(45.5) -> "R$ 45,50". toLocaleString formata no padrão brasileiro.
   const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
+  // soNumeros('(17) 99143-0029') -> '17991430029'. \D = "tudo que não é dígito".
   const soNumeros = (s) => String(s || '').replace(/\D/g, '');
 
   // WhatsApp brasileiro: garante 55 na frente
@@ -33,6 +96,9 @@
     return n;
   };
 
+  // foneBonito: mostra o telefone formatado na tela.
+  // '17991430029' -> '(17) 99143-0029' (celular, 11 dígitos);
+  // com 10 dígitos (fixo) -> '(17) 3333-4444'.
   const foneBonito = (s) => {
     let n = soNumeros(s);
     if (n.startsWith('55') && n.length > 11) n = n.slice(2);
@@ -42,6 +108,10 @@
   };
 
   // links e imagens vindos do banco: só http(s); dentro de CSS, sem caracteres que quebrem o atributo
+  // urlSegura: só aceita links que começam com http:// ou https://.
+  // Bloqueia, por exemplo, "javascript:..." (que rodaria código ao clicar).
+  // cssUrl: prepara um link de imagem para usar em CSS (background-image).
+  // corSegura: só aceita cor no formato #RRGGBB; senão usa a cor padrão.
   const urlSegura = (u) => { try { const x = new URL(String(u || ''), location.href); return ['https:', 'http:'].includes(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
   const cssUrl = (u) => { const s = String(u || '').startsWith('blob:' + location.origin + '/') ? String(u) : urlSegura(u);   // blob: = prévia de foto escolhida agora
   return s ? `url('${s.replace(/["'()\\\s<>&]/g, c => '%' + c.charCodeAt(0).toString(16).padStart(2, '0'))}')` : 'none'; };
@@ -50,13 +120,22 @@
   // WhatsApp guardado sempre do mesmo jeito: DDD + número (sem o 55)
   const foneLimpo = (s) => { let n = soNumeros(s); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); return n; };
 
+  // linkWa: monta o link que abre o WhatsApp já com a mensagem escrita.
+  // Ex.: linkWa('17991430029', 'Oi!') -> 'https://wa.me/5517991430029?text=Oi!'
+  // encodeURIComponent troca espaços e acentos por códigos aceitos em links.
   const linkWa = (fone, texto) =>
     `https://wa.me/${foneWa(fone)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
 
   // datas no fuso do aparelho (a profissional e o studio estão no mesmo lugar)
+  // isoLocal: transforma uma data no texto "AAAA-MM-DD" (formato do banco).
+  // Por que não usar d.toISOString()? Porque ele usa o horário de Londres
+  // (UTC): às 22h no Brasil já seria "amanhã" e a agenda mostraria o dia errado.
+  // hojeISO() -> a data de hoje nesse formato, ex.: '2026-10-11'.
   const isoLocal = (d) => { d = new Date(d); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const hojeISO = () => isoLocal(new Date());
 
+  // dataBR('2026-10-11') -> '11/10/2026'. Quando vem só a data (10 letras),
+  // colocamos meio-dia (T12:00) para o fuso horário nunca "voltar" um dia.
   const dataBR = (iso) => {
     if (!iso) return '';
     const d = iso.length === 10 ? new Date(iso + 'T12:00:00') : new Date(iso);
@@ -65,12 +144,19 @@
 
   const horaBR = (iso) => new Date(iso).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
+  // diasAte('2026-10-20') -> quantos dias faltam (negativo = já passou).
+  // Usado, por exemplo, para avisar "sua assinatura vence em 3 dias".
+  // 86400000 = milissegundos em um dia (24 * 60 * 60 * 1000).
   const diasAte = (isoData) => {
     if (!isoData) return null;
     const a = new Date(hojeISO() + 'T12:00:00'), b = new Date(isoData + 'T12:00:00');
     return Math.round((b - a) / 86400000);
   };
 
+  // slugify('Studio Ana Lú') -> 'studio-ana-lu': cria o "endereço" do link
+  // público do studio (sem acento, minúsculo, com hífens, até 40 letras).
+  // gerarSenha: senha aleatória de 10 caracteres (sem letras confusas como
+  // l, I, 0, O), usando o sorteio seguro do navegador (crypto).
   const slugify = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
 
@@ -81,6 +167,12 @@
   };
 
   // ---------- avisos (toast) ----------
+  // toast(mensagem, tipo): mostra o aviso que aparece no canto e some sozinho.
+  // tipo pode ser 'ok' (verde), 'erro' (vermelho) ou 'info'.
+  // Ex.: quando a profissional salva uma cliente -> DB.toast('Cliente salva!').
+  // Erros ficam 6 segundos na tela; os outros, 3,2 segundos.
+  // requestAnimationFrame espera o navegador desenhar o aviso antes de
+  // adicionar a classe "show", para a animação de entrada funcionar.
   function toast(msg, tipo = 'ok') {
     let box = $('#toasts');
     if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
@@ -94,6 +186,11 @@
   }
 
   // mensagens de erro do Supabase em português
+  // erroPt(erro): recebe o erro (em inglês) do Supabase e devolve uma frase
+  // em português que a profissional entende. Cada "if" testa um padrão com
+  // uma expressão regular (/texto/i = procura "texto", sem ligar para
+  // maiúsculas). Se não reconhecer, devolve a mensagem original.
+  // Ex.: senha errada no login -> 'E-mail ou senha incorretos.'
   function erroPt(e) {
     const m = (e && (e.message || e.error_description || e.error)) || String(e);
     if (/Invalid login credentials/i.test(m)) return 'E-mail ou senha incorretos.';
@@ -107,6 +204,10 @@
     return m;
   }
 
+  // carregando(botao, true/false, texto): liga/desliga o "rodando" no botão.
+  // Com true: guarda o texto original, desativa o botão (evita clique duplo,
+  // que criaria 2 agendamentos iguais) e mostra a rodinha + "Aguarde...".
+  // Com false: reativa e devolve o texto original.
   function carregando(btn, on, texto) {
     if (!btn) return;
     if (on) { btn.dataset.txt = btn.innerHTML; btn.disabled = true;
@@ -115,11 +216,19 @@
   }
 
   // ---------- sessão ----------
+  // sessaoAtual(): devolve a sessão (o "crachá" de quem está logado) ou null.
+  // "async" + "await": a função espera o Supabase responder antes de seguir.
+  // const { data } = ... é desestruturação: pega só o "data" da resposta.
   async function sessaoAtual() {
     const { data } = await sb.auth.getSession();
     return data.session;
   }
 
+  // meuPerfil(): busca na tabela "perfis" a linha da pessoa logada
+  // (nome, tipo: 'admin' = dona do studio ou 'super' = equipe DuoTech,
+  // se está ativa, de qual empresa/studio é...).
+  // .maybeSingle() = "espero 0 ou 1 linha": devolve o objeto ou null.
+  // "throw error" lança o erro para quem chamou decidir o que fazer.
   async function meuPerfil() {
     const s = await sessaoAtual();
     if (!s) return null;
@@ -129,6 +238,14 @@
   }
 
   // protege a página: tipos permitidos; senão manda para o login
+  // exigirLogin(['admin','profissional']): é o "porteiro" de cada página.
+  // Recebe a lista de tipos que podem entrar. Devolve o perfil se a pessoa
+  // pode ficar; senão redireciona e devolve null. Regras:
+  // - não logada, desativada ou tipo não permitido -> vai para /entrar/;
+  // - a dona da DuoTech (super) caiu no /app -> vai para /super/;
+  // - um admin de studio caiu no /super -> vai para /app/.
+  // .catch(() => null): se der erro ao buscar o perfil, trata como "sem login".
+  // Ex.: o app/app.js começa com algo como: const p = await DB.exigirLogin([...]).
   async function exigirLogin(tipos) {
     const p = await meuPerfil().catch(() => null);
     if (!p || !p.ativo || (tipos && !tipos.includes(p.tipo))) {
@@ -141,6 +258,10 @@
     return p;
   }
 
+  // sair(): desloga, apaga do localStorage a empresa escolhida ('duo_empresa',
+  // usada quando a equipe DuoTech abre o painel de um studio pelo /super)
+  // e volta para a tela de login. O try { } catch { } vazio existe porque, em
+  // modo anônimo, alguns celulares bloqueiam o localStorage e dariam erro.
   async function sair() {
     await sb.auth.signOut().catch(() => {});
     try { localStorage.removeItem('duo_empresa'); } catch (e) {}
@@ -148,6 +269,13 @@
   }
 
   // chama uma Edge Function com o login atual
+  // funcao(nome, dados): chama uma "Edge Function" (programa que roda no
+  // servidor do Supabase, pasta supabase/functions). Usamos para coisas que o
+  // navegador não pode fazer sozinho com segurança: criar login de
+  // profissional, gerar cobrança, mandar WhatsApp etc.
+  // Se o servidor responder com erro, pega a mensagem (j.erro) e "lança"
+  // (throw) um Error, para a tela mostrar com toast(erroPt(e), 'erro').
+  // Ex.: await DB.funcao('criar-profissional', { nome, email }).
   async function funcao(nome, corpo) {
     const { data, error } = await sb.functions.invoke(nome, { body: corpo });
     if (error) {
@@ -160,6 +288,9 @@
   }
 
   // cores do studio no tema
+  // aplicarCores('#B76E79', '#C9A45C'): troca as cores do tema pelas do studio.
+  // O CSS usa "variáveis" (--rose e --gold); mudando o valor delas aqui, todos
+  // os botões e detalhes mudam de cor de uma vez. corSegura evita valor inválido.
   function aplicarCores(principal, destaque) {
     const r = document.documentElement.style;
     if (principal) r.setProperty('--rose', corSegura(principal, '#B76E79'));
@@ -167,6 +298,17 @@
   }
 
   // registra o app (PWA)
+  // PWA = "Progressive Web App": um site que pode ser instalado como app.
+  // Aqui instalamos o /sw.js (o service worker). Como funciona a atualização:
+  // 1. Ao terminar de carregar a página ('load'), registramos o sw.js.
+  //    updateViaCache: 'none' = sempre baixa o sw.js do servidor, nunca de cópia.
+  // 2. Toda vez que a pessoa volta para o app (visibilitychange -> 'visible'),
+  //    pedimos reg.update(): "confira se saiu versão nova".
+  // 3. Quando o sw.js novo assume, o navegador dispara 'controllerchange' e
+  //    recarregamos a página UMA vez para ela já usar os arquivos novos.
+  // O "if (navigator.serviceWorker.controller)" evita recarregar na primeira
+  // instalação (quando ainda não havia service worker nenhum).
+  // A variável "recarregou" impede recarregar em looping.
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(reg => {
       // versão nova publicada: procura ao voltar para o app e recarrega uma vez quando ela assume
@@ -182,6 +324,9 @@
   }
 
   // categorias de serviço: nome, ícone e cor na agenda
+  // A "chave" (sobrancelha, cilios...) é o que fica salvo no banco; o resto é
+  // só aparência. Os ícones "bi-..." são da biblioteca Bootstrap Icons.
+  // Ex.: CATEGORIAS.unhas.cor -> '#D46A92' (cor do bloco na agenda).
   const CATEGORIAS = {
     sobrancelha: { nome: 'Sobrancelhas', icone: 'bi-eye', cor: '#B76E79' },
     cilios:      { nome: 'Cílios', icone: 'bi-stars', cor: '#8E6C8A' },
@@ -193,6 +338,7 @@
     outros:      { nome: 'Outros', icone: 'bi-heart', cor: '#7E8A97' },
   };
 
+  // duracaoTxt(90) -> '1h30'; duracaoTxt(45) -> '45 min'; duracaoTxt(120) -> '2h'.
   const duracaoTxt = (min) => {
     min = Number(min || 0);
     const h = Math.floor(min / 60), m = min % 60;
@@ -200,12 +346,19 @@
   };
 
   // campo de duração em horas + minutos (até 12h). O valor em minutos fica no input escondido #<id>.
+  // DUR_MAX = 720 minutos = 12 horas (limite de duração de um serviço).
+  // campoDuracao('durServ') devolve o HTML (texto) de 3 campos: horas, minutos
+  // (de 5 em 5) e um campo escondido com o total em minutos. A tela coloca
+  // esse HTML dentro de um formulário e depois chama ligarDuracao para dar vida.
   const DUR_MAX = 720;
   const campoDuracao = (id) => `<div class="dur-hm">
       <input class="form-control" id="${id}H" type="number" min="0" max="12" step="1" inputmode="numeric" placeholder="0" aria-label="Horas"><span>h</span>
       <select class="form-select" id="${id}M" aria-label="Minutos">${Array.from({ length: 12 }, (_, i) => i * 5).map(m => `<option value="${m}">${String(m).padStart(2, '0')}</option>`).join('')}</select><span>min</span>
       <input type="hidden" id="${id}"></div>`;
   // liga os campos: devolve set(minutos) / get(); aoMudar(minutos) roda quando ela mexe
+  // Ex.: const dur = DB.ligarDuracao('durServ'); dur.set(90) mostra "1 h 30 min";
+  // dur.get() devolve 90 na hora de salvar o serviço.
+  // set arredonda para múltiplos de 5 e respeita o máximo de 12h.
   function ligarDuracao(id, aoMudar) {
     const h = $('#' + id + 'H'), m = $('#' + id + 'M'), x = $('#' + id);
     const get = () => Number(x.value || 0);
@@ -224,6 +377,11 @@
   }
 
   // modelos de mensagem (iguais aos do banco); o studio pode editar em WhatsApp → Modelos
+  // As palavras entre chaves {nome}, {servico}, {hora}... são "lacunas":
+  // antes de enviar, o sistema troca cada uma pelo dado real da cliente.
+  // \n = quebra de linha; *texto* = negrito no WhatsApp; _texto_ = itálico.
+  // Por que repetir aqui o que está no banco? Para o app ter um texto padrão
+  // mesmo que o studio nunca tenha personalizado os modelos.
   const MODELOS = {
     confirmacao: 'Oi, {nome}! ✨ Seu horário está confirmado:\n\n💅 *{servico}*\n📅 {dia}, às {hora}\n\nQualquer imprevisto, me avise por aqui. Até lá! 💖\n_{studio}_',
     lembrete: 'Oi, {nome}! Passando para lembrar do seu horário de *{servico}* amanhã ({data}) às {hora}. Posso confirmar? É só me responder aqui 😊',
@@ -232,14 +390,27 @@
     aniversario: 'Feliz aniversário, {nome}! 🎉🎂 Que seu novo ciclo seja lindo e cheio de coisas boas. Obrigada por fazer parte do {studio} 💖{vale}',
     retorno: 'Oi, {nome}! Já está na hora de renovar seu *{servico}* ✨ Quer que eu reserve um horário? Agende aqui: {link}',
   };
+  // textoVale(vale): se a cliente ganhou um vale-presente de aniversário,
+  // devolve o pedacinho de texto com título, validade (DD/MM) e código, que
+  // entra no lugar de {vale} na mensagem. Sem vale, devolve ''.
+  // idade('1990-05-20') -> idade em anos completos.
+  // aniversarioHoje / aniversarioMes: true/false, usados na lista de
+  // aniversariantes para o studio mandar parabéns.
   const textoVale = (v) => v ? `\n\n🎁 Seu presente: *${v.titulo}*${v.validade ? ` (válido até ${v.validade.split('-').reverse().slice(0, 2).join('/')})` : ''}\nCódigo: *${v.codigo}* — é só mostrar no atendimento 💕` : '';
   const idade = (nasc) => { if (!nasc) return null; const n = new Date(nasc + 'T12:00:00'), h = new Date();
     let i = h.getFullYear() - n.getFullYear(); if (h.getMonth() < n.getMonth() || (h.getMonth() === n.getMonth() && h.getDate() < n.getDate())) i--; return i; };
   const aniversarioHoje = (nasc) => { if (!nasc) return false; const h = new Date(); return +nasc.slice(5, 7) === h.getMonth() + 1 && +nasc.slice(8, 10) === h.getDate(); };
   const aniversarioMes = (nasc) => !!nasc && +nasc.slice(5, 7) === new Date().getMonth() + 1;
 
+  // VERSAO do app mostrada na tela e usada para avisar "Novidades". Deve
+  // andar junto com a VERSAO do sw.js ('beauty-v1.40'): quando publicar uma
+  // atualização, suba os dois números.
   const VERSAO = '1.40';
 
+  // window.DB: "publica" a caixa de ferramentas para os outros arquivos.
+  // Tudo que estiver nesta lista pode ser usado lá fora como DB.toast(...),
+  // DB.moeda(...), DB.sb... Uma função criada aqui dentro, mas que não fosse
+  // colocada nesta lista, continuaria "trancada" dentro da IIFE.
   window.DB = { campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };

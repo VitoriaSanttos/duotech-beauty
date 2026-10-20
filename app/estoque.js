@@ -1,6 +1,56 @@
 // =====================================================================
 //  Estoque — produtos, entradas, vendas, baixa automática por serviço   (Lote 5)
 // =====================================================================
+/*
+ * =====================================================================
+ *  PARA QUE SERVE ESTE ARQUIVO
+ * =====================================================================
+ *  Desenha a tela "Estoque" do painel. Nela a dona do studio:
+ *    - cadastra produtos (henna, cera, máscara, luvas, cosméticos...);
+ *    - registra compras, vendas, perdas e contagens;
+ *    - diz quanto cada SERVIÇO gasta de cada produto (ex.: "Hidratação"
+ *      gasta 5 g da máscara), para o estoque baixar sozinho;
+ *    - recebe aviso quando um produto chega no MÍNIMO ("Hora de repor!").
+ *
+ *  TABELAS DO BANCO QUE ELE USA:
+ *    - produtos         -> cadastro e SALDO atual de cada produto
+ *    - estoque_mov      -> cada movimento (entrada, venda, saída, ajuste,
+ *                          consumo). É o "extrato" do produto.
+ *    - servico_produtos -> quanto cada serviço gasta de cada produto
+ *    - servicos         -> lista de serviços (para escolher no cadastro)
+ *
+ *  QUEM FAZ AS CONTAS É O BANCO (gatilhos / triggers):
+ *    - Ao gravar uma linha em estoque_mov, um gatilho do banco atualiza
+ *      o saldo do produto e, se for compra ou venda, lança no Financeiro.
+ *    - Ao CONCLUIR um atendimento na Agenda, outro gatilho baixa do
+ *      estoque o que aquele serviço gasta (tipo "consumo").
+ *    Este arquivo NÃO soma nem subtrai o saldo: ele só grava o movimento.
+ *    Por quê? Porque assim a conta fica certa num lugar só, mesmo que
+ *    duas pessoas mexam ao mesmo tempo em celulares diferentes.
+ *
+ *  ESTOQUE POR EMBALAGEM (g / ml):
+ *    Você COMPRA em potes, mas GASTA em gramas. Por isso o produto tem:
+ *      unidade  = medida do gasto ('g', 'ml', 'un'...)
+ *      embalagem = quanto vem em cada pote (ex.: 1000 g)
+ *    O saldo é sempre guardado na medida (g/ml). A tela converte para
+ *    potes só para mostrar: 2500 g = "2,5 potes".
+ *
+ *  COMO SE REGISTRA:
+ *    - window.PAGINAS_APP.estoque -> a tela do menu.
+ *    - window.ESTOQUE.avisarBaixo -> usado pela Agenda depois de concluir
+ *      um atendimento, para avisar se algum produto ficou baixo.
+ *
+ *  MAPA DAS SEÇÕES:
+ *    1. Ajudantes de formatação (num, emb, embNome, qtdTxt, gastoPadrao...)
+ *    2. avisarBaixo()  -> aviso de estoque mínimo após atendimento
+ *    3. modal()        -> cria janelas do Bootstrap
+ *    4. linha()        -> HTML de um produto na lista
+ *    5. pagina()       -> tela principal (cartões, filtros, busca, grupos)
+ *    6. editar()       -> cadastro/edição de produto e baixa automática
+ *    7. movimentar()   -> entrada, vários atendimentos, venda, saída, contagem
+ *    8. historico()    -> extrato do produto, com "Desfazer"
+ * =====================================================================
+ */
 (function () {
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR } = D;
@@ -8,6 +58,17 @@
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.estoque = { titulo: 'Estoque', fn: pagina };
 
+  // filtro = 'todos' | 'baixo' | 'inativos'; busca = texto digitado;
+  // SP = lista "serviço gasta X do produto" (servico_produtos), guardada
+  // aqui para os ajudantes abaixo consultarem.
+  // Os pequenos ajudantes a seguir são "funções-flecha" (=>): funções
+  // curtinhas escritas numa linha só. Exemplos do que devolvem:
+  //   num(2.5)               -> "2,5"
+  //   emb(pote de 1000 g)    -> 1000      (0 se não tem embalagem)
+  //   embNome(p, 2)          -> "potes"   (plural quando é mais de 1)
+  //   emEmb(p, 2500)         -> "2,5 potes"
+  //   qtdTxt(p, 2500)        -> "2.500 g (2,5 potes)"
+  //   custoUnit(p)           -> custo do pote ÷ tamanho = custo por grama
   let APP, filtro = 'todos', busca = '', SP = [];
   const num = (v) => Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
   const UNIDADES = [['g', 'grama (g)'], ['ml', 'ml'], ['un', 'unidade'], ['cx', 'caixa'], ['pct', 'pacote'], ['fr', 'frasco']];
@@ -22,12 +83,29 @@
   const qtdTxt = (p, q) => `${num(q)} ${esc(un(p))}${emb(p) ? ` <span class="muted">(${emEmb(p, q)})</span>` : ''}`;
   // "Coloração · Igora · 7.0"
   // gasto mais comum do produto nos serviços (ex.: 5 g de máscara por atendimento)
+  // gastoPadrao(p) acha o gasto que MAIS se repete entre os serviços que
+  // usam o produto (a "moda"). Ex.: serviços gastam 5, 5 e 8 g -> devolve 5.
+  // Serve para já preencher o campo "Gasto em cada um" no lançamento.
+  // nomeCompleto junta nome · marca · variação; chaveGrupo junta nome|marca
+  // para agrupar as variações (tons/cores) do mesmo produto.
   const gastoPadrao = (p) => { const l = (SP || []).filter(x => x.produto_id === p.id).map(x => Number(x.qtd)).filter(Boolean); return l.length ? l.sort((a, b) => l.filter(v => v === b).length - l.filter(v => v === a).length)[0] : 0; };
   const nomeCompleto = (p) => [p.nome, p.marca, p.variacao].filter(Boolean).join(' · ');
   const chaveGrupo = (p) => `${String(p.nome || '').trim().toLowerCase()}|${String(p.marca || '').trim().toLowerCase()}`;
   const custoUnit = (p) => (emb(p) ? Number(p.custo || 0) / emb(p) : Number(p.custo || 0));
 
   // depois de concluir um atendimento: avisa se algum produto usado chegou no mínimo
+  /*
+   * avisarBaixo(empresaId, servicoIds)
+   *   Recebe: o id do studio e a lista de serviços do atendimento concluído.
+   *   Devolve: nada; só mostra um aviso se algum produto ficou no mínimo.
+   *   Exemplo de aviso: "Estoque acabando: Máscara · Wella (restam 80 g).
+   *   Hora de repor!"
+   * Passo a passo: serviços -> produtos que eles usam -> quais estão com
+   * saldo <= mínimo. new Set(...) remove repetidos da lista.
+   * .in('coluna', lista) é o filtro "está dentro desta lista".
+   * Está dentro de try/catch: se algo der errado, o aviso simplesmente não
+   * aparece, sem atrapalhar a conclusão do atendimento.
+   */
   async function avisarBaixo(empresaId, servicoIds) {
     try {
       const ids = [...new Set((servicoIds || []).filter(Boolean))]; if (!ids.length) return;
@@ -38,11 +116,20 @@
       if (baixos.length) toast(`Estoque acabando: ${baixos.map(p => `${nomeCompleto(p)} (restam ${num(p.saldo)} ${un(p)})`).join(', ')}. Hora de repor!`, 'info');
     } catch (e) { /* aviso é só um extra */ }
   }
+  // Deixa avisarBaixo disponível para outros arquivos (a Agenda chama).
   window.ESTOQUE = { avisarBaixo };
+  // TIPOS: para cada tipo de movimento -> [nome, ícone, cor] usados na tela.
   const TIPOS = { entrada: ['Entrada (compra)', 'bi-box-arrow-in-down', 'var(--ok)'], venda: ['Venda', 'bi-bag-check', 'var(--gold)'],
     saida: ['Saída / perda', 'bi-box-arrow-up', 'var(--bad)'], consumo: ['Usado em atendimento', 'bi-magic', 'var(--rose)'], ajuste: ['Contagem (ajuste)', 'bi-arrow-repeat', '#7E8A97'],
     uso: ['Atendimentos', 'bi-scissors', 'var(--rose)'] };   // "uso": lança N atendimentos × gasto (grava como saída)
 
+  /*
+   * modal(id, titulo, corpo, rodape) — cria e ABRE uma janela do Bootstrap.
+   *   Recebe: um id, o título, o HTML do meio e o HTML dos botões de baixo.
+   *   Devolve: o "controle" do modal (m.hide() fecha).
+   * Se já existia uma janela com esse id, ela é apagada antes, para não
+   * ficarem duas iguais escondidas na página.
+   */
   function modal(id, titulo, corpo, rodape) {
     let el = document.getElementById(id);
     if (el) { bootstrap.Modal.getInstance(el)?.dispose(); el.remove(); }
@@ -56,6 +143,13 @@
     return m;
   }
 
+  /*
+   * linha(p, emGrupo) — devolve o HTML de UM produto na lista.
+   *   p = o produto; emGrupo = true quando aparece dentro de um grupo de
+   *   variações (aí só mostra a variação, ex.: "7.0", e não o nome todo).
+   * Se saldo <= mínimo, o número fica vermelho com o selo "repor".
+   * Produtos com embalagem ganham uma barrinha mostrando quanto resta do pote.
+   */
   function linha(p, emGrupo) {
     const baixo = Number(p.saldo) <= Number(p.minimo); const usos = SP.filter(x => x.produto_id === p.id);
           return `<div class="item">
@@ -72,6 +166,13 @@
           </div>`;
   }
 
+  /*
+   * pagina(box, app) — tela principal do Estoque.
+   * Busca no banco, ao mesmo tempo (Promise.all): produtos, serviços
+   * ativos e a tabela de gasto por serviço. Depois calcula os cartões:
+   *   - Produtos ativos;  - Para repor (saldo <= mínimo);
+   *   - Valor em estoque = soma de (saldo × custo por grama/unidade).
+   */
   async function pagina(box, app) {
     APP = app;
     const [rp, rs, rsp] = await Promise.all([
@@ -84,12 +185,17 @@
     const ativos = prods.filter(p => p.ativo);
     const baixos = ativos.filter(p => Number(p.saldo) <= Number(p.minimo));
     const valor = ativos.reduce((s, p) => s + Math.max(0, Number(p.saldo)) * custoUnit(p), 0);
+    // Aplica o filtro escolhido E a busca por texto (procura em nome,
+    // marca, variação, código e categoria, sem diferenciar maiúsculas).
     const lista = prods.filter(p => (filtro === 'todos' ? p.ativo : filtro === 'baixo' ? p.ativo && Number(p.saldo) <= Number(p.minimo) : !p.ativo)
       && (!busca || [p.nome, p.marca, p.variacao, p.codigo, p.categoria].filter(Boolean).join(' ').toLowerCase().includes(busca.toLowerCase())));
     // variações do mesmo produto (mesmo nome + marca) ficam juntas
     const grupos = [];
     lista.forEach(p => { const k = chaveGrupo(p); let g = grupos.find(x => x.k === k); if (!g) grupos.push(g = { k, itens: [] }); g.itens.push(p); });
     grupos.forEach(g => g.itens.sort((a, b) => String(a.variacao || '').localeCompare(String(b.variacao || ''), 'pt-BR', { numeric: true })));
+    // Desenha a tela: cartões, filtros, busca e a lista. Grupo com um só
+    // produto vira uma linha simples; com vários, ganha um cabeçalho com o
+    // total e o botão "+ Variação".
     box.innerHTML = `
       <div class="row g-3 mb-1">
         <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-box-seam"></i></div><div class="valor">${ativos.length}</div><div class="rotulo">Produtos</div></div></div>
@@ -117,6 +223,9 @@
         Compras e vendas lançadas aqui entram no <b>Financeiro</b>.</p>`;
     $$('#esFiltro button').forEach(b => b.classList.toggle('ativo', b.dataset.f === filtro));
     $('#esFiltro').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { filtro = b.dataset.f; APP.recarregarPagina(); } };
+    // Busca com "espera" (debounce): só pesquisa 350 milésimos de segundo
+    // depois que a pessoa PARA de digitar, em vez de a cada letra.
+    // Depois de redesenhar, devolve o cursor para o fim do campo de busca.
     let t; $('#esBusca').oninput = (ev) => { clearTimeout(t); t = setTimeout(() => { busca = ev.target.value; APP.recarregarPagina(); setTimeout(() => { const i = $('#esBusca'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }, 50); }, 350); };
     $('#esNovo').onclick = () => editar(null, servs, sp);
     $$('[data-var]').forEach(b => b.onclick = () => editar(null, servs, sp, prods.find(p => p.id === b.dataset.var)));
@@ -125,11 +234,26 @@
     $$('[data-hist]').forEach(b => b.onclick = () => historico(prods.find(p => p.id === b.dataset.hist)));
   }
 
+  /*
+   * editar(p, servs, sp, base) — janela de cadastro/edição de produto.
+   *   p     = produto a editar (ou null para novo)
+   *   servs = lista de serviços; sp = gastos por serviço
+   *   base  = quando é "nova variação", o produto que serve de modelo
+   *   Exemplo: editar(null, servs, sp, coloracao70) abre "Nova variação"
+   *   já com nome "Coloração", marca "Igora", pote etc., faltando só o tom.
+   * usos = lista de { servico_id, qtd } -> "este serviço gasta qtd".
+   */
   function editar(p, servs, sp, base) {
     let usos = sp.filter(x => p && x.produto_id === p.id).map(x => ({ servico_id: x.servico_id, qtd: Number(x.qtd) }));
     // nova variação: já vem com nome, marca, medida, embalagem, aviso e preços da outra
     const f = p || (base ? { nome: base.nome, marca: base.marca, categoria: base.categoria, unidade: base.unidade, embalagem: base.embalagem,
       embalagem_nome: base.embalagem_nome, minimo: base.minimo, custo: base.custo, preco_venda: base.preco_venda } : null);
+    // Formulário do produto. Destaques:
+    //   - "Como você compra": pote/frasco DE 1000 g (embalagem + medida);
+    //   - "Quanto você tem hoje" (só no cadastro novo), em potes ou em g;
+    //   - "Avisar quando chegar em": o estoque mínimo, com atalhos
+    //     (10%, ¼, metade, 1 pote) para não precisar fazer conta;
+    //   - "Baixa automática": quais serviços usam o produto e quanto.
     const m = modal('mProd', p ? 'Editar produto' : base ? 'Nova variação' : 'Novo produto', `
       <div class="row g-2">
         <div class="col-12"><label class="form-label" for="pNome">Nome *</label><input class="form-control" id="pNome" maxlength="80" value="${esc(f?.nome || '')}" placeholder="Ex.: Coloração, Shampoo, Henna"></div>
@@ -167,6 +291,8 @@
       ${p ? `<div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pAtivo" ${p.ativo ? 'checked' : ''}><label class="form-check-label" for="pAtivo">Produto ativo</label></div>
         <button type="button" class="btn btn-link btn-sm px-0 mt-2 text-decoration-none" id="pOutraVar"><i class="bi bi-plus-circle me-1"></i>Cadastrar outra variação deste produto (outro tom, cor…)</button>` : ''}`,
       '<button class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-rose" id="pSalvar">Salvar</button>');
+    // desenhar() redesenha as linhas "serviço + quanto gasta" e liga os
+    // campos à lista usos (mudou na tela -> muda na lista; "x" remove).
     const desenhar = () => {
       $('#pUsos').innerHTML = usos.map((u, k) => `<div class="d-flex gap-2 mb-2 align-items-center">
         <select class="form-select" data-s="${k}">${servs.map(s => `<option value="${s.id}" ${s.id === u.servico_id ? 'selected' : ''}>${esc(s.nome)}</option>`).join('')}</select>
@@ -201,6 +327,10 @@
       const mn = Number($('#pMin').value || 0);
       $('#pMinDica').textContent = e && mn ? `O aviso aparece quando restar ${num(mn)} ${u} (${emEmb(ff, mn)}).` : '';
     }
+    // Atalhos: clicar em "metade" com pote de 1000 g põe 500 no mínimo;
+    // clicar em "1 kg = 1000 g" preenche tamanho e medida de uma vez.
+    // Se a pessoa digita um tamanho de pote, a medida vira 'g' sozinha,
+    // porque pote "de 1000 unidades" não faz sentido para gastar 5 g.
     $('#pMinRap').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $('#pMin').value = Math.round(Number($('#pEmb').value) * Number(b.dataset.f) * 100) / 100; atualizar(); };
     $('#pEmbRap').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; $('#pEmb').value = b.dataset.v; $('#pUn').value = b.dataset.u; atualizar(); };
         ['pUn', 'pEmbNome'].forEach(id => $('#' + id).onchange = atualizar);
@@ -210,6 +340,19 @@
     if (base) setTimeout(() => $('#pVar') && $('#pVar').focus(), 400);
     if ($('#pOutraVar')) $('#pOutraVar').onclick = () => { m.hide(); setTimeout(() => editar(null, servs, sp, p), 350); };
     $('#pUsoMais').onclick = () => { if (!servs.length) return toast('Cadastre serviços primeiro.', 'info'); usos.push({ servico_id: servs[0].id, qtd: ['g', 'ml'].includes($('#pUn').value) ? 5 : 1 }); desenhar(); };
+    /*
+     * Salvar o produto, em 3 passos:
+     *   1) grava o produto (.update se editando; .insert se novo).
+     *      .insert(...).select('id').single() pede ao banco para devolver
+     *      o id da linha recém-criada (precisamos dele nos passos seguintes).
+     *   2) se é novo e já tem quantidade, grava um movimento "ajuste" com a
+     *      quantidade inicial (convertendo potes em g: 2 potes de 1000 = 2000).
+     *      O saldo NÃO é gravado direto: o gatilho do banco calcula a partir
+     *      do movimento, para o extrato sempre bater com o saldo.
+     *   3) apaga os gastos antigos do produto e grava os novos (o "vistos"
+     *      impede o mesmo serviço duas vezes).
+     * try/catch: se qualquer passo falhar, cai no catch e mostra o erro.
+     */
     $('#pSalvar').onclick = async () => {
       const nome = $('#pNome').value.trim(); if (!nome) return toast('Informe o nome.', 'erro');
       const b = $('#pSalvar'); carregando(b, true, 'Salvando...');
@@ -238,6 +381,19 @@
     };
   }
 
+  /*
+   * movimentar(p) — janela para registrar um movimento do produto p.
+   * Tipos de movimento e POR QUE existem:
+   *   entrada -> comprou: soma no estoque e lança DESPESA no Financeiro.
+   *   uso     -> "Atendimentos": para atendimentos que NÃO passaram pela
+   *              Agenda. Ex.: 5 atendimentos × 5 g = tira 25 g de uma vez.
+   *              É gravado como 'saida' (os da Agenda já baixam sozinhos).
+   *   venda   -> vendeu para cliente: tira do estoque e lança ENTRADA.
+   *   saida   -> perdeu, quebrou, venceu: só tira do estoque.
+   *   ajuste  -> contou a prateleira: informa o número real e o saldo é
+   *              corrigido para ele (não soma nem subtrai).
+   * Os lançamentos no Financeiro são feitos pelo gatilho do banco.
+   */
   function movimentar(p) {
     let tipo = 'entrada';
     const m = modal('mMov', esc(nomeCompleto(p)), `
@@ -260,6 +416,8 @@
       </div>
       <div class="muted small mt-2" id="mvDica"></div>`,
       '<button class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-rose" id="mvSalvar">Salvar</button>');
+    // marcar() mostra/esconde campos conforme o tipo escolhido (ex.: o valor
+    // em R$ só aparece em compra e venda) e troca o texto de dica.
     const marcar = () => {
       $$('#mvTipos button').forEach(b => b.classList.toggle('ativo', b.dataset.t === tipo));
       $('#mvValorBox').classList.toggle('d-none', !['entrada', 'venda'].includes(tipo));
@@ -277,6 +435,10 @@
     // quantidade sempre gravada na medida (g, ml, un)
     const qtdMedida = () => tipo === 'uso' ? Number($('#mvUsoN').value || 0) * Number($('#mvUsoG').value || 0)
       : Number($('#mvQtd').value) * ($('#mvEm') && $('#mvEm').value === 'emb' ? emb(p) : 1);
+    // qtdMedida() acima converte o que foi digitado para g/ml/un:
+    //   uso: atendimentos × gasto  (5 × 5 g = 25 g)
+    //   outros: quantidade × tamanho do pote se escolheu "potes" (2 × 1000 = 2000 g)
+    // totalUso() mostra a conta ao vivo e avisa se vai chegar no mínimo.
     const totalUso = () => {
       const n = Number($('#mvUsoN').value || 0), g = Number($('#mvUsoG').value || 0), t = n * g, resta = Number(p.saldo) - t;
       $('#mvUsoTotal').innerHTML = n && g ? `${num(n)} × ${num(g)} ${esc(un(p))} = <b>${num(t)} ${esc(un(p))}</b> · fica com ${qtdTxt(p, Math.max(0, resta))}`
@@ -288,6 +450,12 @@
     $('#mvTipos').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { tipo = b.dataset.t; marcar(); } };
     $('#mvQtd').oninput = () => { if (tipo === 'venda' && p.preco_venda && !$('#mvValor').dataset.mexeu) $('#mvValor').value = ((qtdMedida() || 0) / (emb(p) || 1) * Number(p.preco_venda)).toFixed(2); };
     $('#mvValor').oninput = () => { $('#mvValor').dataset.mexeu = '1'; };
+    // Ao digitar a quantidade numa venda, sugere o valor (qtd × preço),
+    // a não ser que a pessoa já tenha mexido no valor à mão ("mexeu").
+    //
+    // Salvar: arredonda para 2 casas, confere se faz sentido (tirar mais
+    // do que tem pede confirmação), grava UMA linha em estoque_mov e
+    // calcula quanto vai restar só para decidir qual aviso mostrar.
     $('#mvSalvar').onclick = async () => {
       const qtd = Math.round(qtdMedida() * 100) / 100;
       if (!(qtd > 0) && !(tipo === 'ajuste' && qtd === 0 && $('#mvQtd').value !== '')) return toast('Informe a quantidade.', 'erro');
@@ -305,6 +473,15 @@
     };
   }
 
+  /*
+   * historico(p) — mostra os últimos 40 movimentos do produto (o "extrato").
+   *   Sinal: + entrada, = ajuste (contagem), − os demais.
+   *   .limit(40) pede só 40 linhas ao banco, para abrir rápido.
+   * "Desfazer" apaga o movimento; o gatilho do banco então devolve o saldo
+   * e remove o lançamento do financeiro ligado a ele. Movimentos de
+   * "consumo" (vindos de atendimento) não têm Desfazer aqui: para mexer
+   * neles, edita-se o atendimento na Agenda.
+   */
   async function historico(p) {
     const { data, error } = await sb.from('estoque_mov').select('*').eq('produto_id', p.id).order('criado_em', { ascending: false }).limit(40);
     if (error) return toast(erroPt(error), 'erro');

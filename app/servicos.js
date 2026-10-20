@@ -1,16 +1,72 @@
+/*
+ * =====================================================================
+ *  PARA QUE SERVE ESTE ARQUIVO (servicos.js)
+ * =====================================================================
+ *  Este arquivo desenha a tela "Serviços e horários" do painel
+ *  (menu Serviços). Ela tem várias ABAS (botões no topo):
+ *    - Serviços ........ o cardápio do studio (nome, preço, duração, foto,
+ *                        sinal, promoção, retorno pós-química, cuidados lash)
+ *    - Horários ........ dias/horas em que você atende + regras do link
+ *    - Folgas e bloqueios  dias ou horários fechados na agenda
+ *    - Sinal e Pix ..... se a cliente paga um "sinal" pelo Pix ao agendar
+ *    - Pacotes ......... quem desenha é o arquivo pacmodelos.js (PAC_MODELOS)
+ *    - Cupons .......... quem desenha é outro arquivo (CUPONS)
+ *
+ *  TABELAS DO BANCO (Supabase) que ele usa:
+ *    - servicos      -> cada serviço do cardápio
+ *    - bloqueios     -> folgas e horários bloqueados
+ *    - agendamentos  -> só para CONSULTAR (ex.: avisar se tem cliente marcada)
+ *    - empresas      -> horários, sinal e Pix são gravados na empresa,
+ *                       através de APP.salvarEmpresa(...)
+ *
+ *  COMO ELE SE REGISTRA:
+ *    Ele coloca a função "pagina" dentro de window.PAGINAS_APP.servicos.
+ *    O arquivo principal do painel (app.js) olha essa lista e, quando você
+ *    clica em "Serviços" no menu, chama pagina(box, app).
+ *    "box" é a caixa da tela onde o conteúdo vai ser desenhado e
+ *    "app" (guardado aqui como APP) é o objeto com dados da empresa logada
+ *    e funções úteis (salvarEmpresa, enviarImagem, temRecurso, temArea...).
+ *
+ *  MAPA DAS SEÇÕES:
+ *    1. Textos prontos de cuidados (pós-química e pós-cílios)
+ *    2. Registro da página + troca de abas (pagina, abrirAba)
+ *    3. SERVIÇOS: lista em cartões, filtro por categoria, modal de cadastro
+ *    4. HORÁRIOS DE TRABALHO (abaHorarios)
+ *    5. SINAL E PIX (abaSinal)
+ *    6. FOLGAS E BLOQUEIOS (abaFolgas, textoBloqueio)
+ * =====================================================================
+ */
 // =====================================================================
 //  Serviços · Horários de trabalho · Folgas e bloqueios · Sinal e Pix
 // =====================================================================
+// O arquivo inteiro fica dentro de "(function () { ... })();".
+// Isso se chama IIFE: uma função que é criada e executada na hora.
+// Serve para que as variáveis daqui de dentro não "vazem" e não se
+// misturem com as variáveis de outros arquivos do sistema.
 (function () {
+  // window.DB é uma "caixa de ferramentas" compartilhada (criada em outro
+  // arquivo). Na linha de baixo pegamos só as ferramentas que vamos usar:
+  //  sb = conexão com o banco Supabase; $ = acha UM elemento na tela;
+  //  $$ = acha VÁRIOS; esc = limpa texto antes de pôr no HTML (segurança);
+  //  moeda = formata R$; toast = mensagenzinha no canto da tela;
+  //  erroPt = traduz erro para português; carregando = põe o botão em
+  //  "Salvando..."; CATEGORIAS = lista de categorias (cílios, cabelo...).
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR, horaBR, CATEGORIAS, duracaoTxt } = D;
 
+  // CUIDADOS_PADRAO é uma função "seta" (=>): recebe h (horas) e devolve
+  // um texto. O texto está entre crases `...` (template literal), que
+  // permite pular linha e encaixar valores com ${...}.
+  // Exemplo: CUIDADOS_PADRAO(48) -> "• Não lave o cabelo nas próximas 48 horas ..."
+  // Se h vier vazio, "h || 72" usa 72 horas como padrão.
   // texto sugerido de cuidados pós-química (a profissional pode mudar)
   const CUIDADOS_PADRAO = (h) => `• Não lave o cabelo nas próximas ${h || 72} horas
 • Não prenda: nada de elástico, piranha, grampo ou boné
 • Não coloque o cabelo atrás da orelha
 • Evite suor, chuva, piscina e mar nesse período
 • Se puder, durma com fronha de cetim`;
+  // Colocamos a função em "window" para que OUTROS arquivos também possam
+  // usar o mesmo texto sugerido (ex.: a tela de Cabelo).
   window.CUIDADOS_PADRAO = CUIDADOS_PADRAO;
   // cuidados depois da extensão de cílios (a profissional pode mudar)
   const CUIDADOS_LASH = `• Não molhe os cílios nas primeiras 24 horas
@@ -21,17 +77,38 @@
 • Se puder, durma de barriga para cima
 • Manutenção a cada 15 a 21 dias`;
 
+  // DIAS é um ARRAY (lista entre colchetes [ ]). Cada item é outro array
+  // com [número do dia, nome]. No JavaScript domingo é 0, segunda é 1...
+  // Colocamos domingo por último para a tela começar na segunda.
   const DIAS = [[1, 'Segunda'], [2, 'Terça'], [3, 'Quarta'], [4, 'Quinta'], [5, 'Sexta'], [6, 'Sábado'], [0, 'Domingo']];
 
+  // REGISTRO DA PÁGINA: PAGINAS_APP é um OBJETO (chaves { }), tipo uma
+  // agenda de "nome -> informação". "window.PAGINAS_APP || {}" quer dizer:
+  // use a lista que já existe; se ainda não existir, crie uma vazia.
+  // Depois guardamos a página "servicos" com seu título e a função que a desenha.
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.servicos = { titulo: 'Serviços e horários', fn: pagina };
 
+  // Variáveis que "lembram" o estado da tela enquanto ela está aberta:
+  //  APP = o app recebido; aba = qual aba está aberta;
+  //  filtroCat = categoria escolhida no filtro; servicos = lista vinda do banco.
   let APP, aba = 'servicos', filtroCat = 'todas', servicos = [];
 
+  /*
+   * pagina(box, app) — PORTA DE ENTRADA desta tela.
+   * Recebe: box (a caixa da tela onde desenhar) e app (dados/funções do painel).
+   * Faz: desenha os botões das abas e abre a aba certa.
+   * "async" significa que dentro dela usamos "await" para ESPERAR
+   * respostas demoradas (como o banco de dados) sem travar a tela.
+   * Exemplo: o endereço "#servicos?aba=horarios" já abre direto em Horários,
+   * porque lemos o "?aba=..." do endereço com URLSearchParams.
+   */
   async function pagina(box, app) {
     APP = app;
     const q = new URLSearchParams((location.hash.split('?')[1]) || '');
     aba = q.get('aba') || aba;
+    // innerHTML troca o conteúdo da caixa por um HTML montado em texto.
+    // O texto entre crases é um template literal (pode ter várias linhas).
     box.innerHTML = `
       <div class="filtros mb-3" id="abasServ">
         <button data-aba="servicos"><i class="bi bi-magic me-1"></i>Serviços</button>
@@ -42,6 +119,10 @@
         <button data-aba="cupons"><i class="bi bi-ticket-perforated me-1"></i>Cupons</button>
       </div>
       <div id="conteudoAba"></div>`;
+    // Um único "ouvinte" de clique para todas as abas: descobrimos qual botão
+    // foi clicado com closest('button') e lemos o data-aba dele.
+    // history.replaceState muda o endereço (#servicos?aba=...) sem recarregar,
+    // assim, se você atualizar a página, volta na mesma aba.
     $('#abasServ').onclick = (ev) => {
       const b = ev.target.closest('button'); if (!b) return;
       aba = b.dataset.aba; history.replaceState(null, '', '#servicos?aba=' + aba); abrirAba();
@@ -49,6 +130,16 @@
     await abrirAba();
   }
 
+  /*
+   * abrirAba() — mostra o conteúdo da aba escolhida.
+   * Primeiro marca o botão ativo e põe um "esqueleto" (bloco cinza de
+   * carregando). Depois decide qual função chamar.
+   * APP.temRecurso('sinal') verifica se o PLANO da cliente inclui aquele
+   * recurso; se não incluir, mostra a tela "travado" (convite para assinar).
+   * Pacotes e Cupons são desenhados por outros arquivos (PAC_MODELOS, CUPONS).
+   * O try/catch: se algo der errado (ex.: sem internet), em vez de quebrar
+   * a tela, mostramos a mensagem de erro em português.
+   */
   async function abrirAba() {
     $$('#abasServ button').forEach(b => b.classList.toggle('ativo', b.dataset.aba === aba));
     const c = $('#conteudoAba');
@@ -66,11 +157,30 @@
   // =================================================================
   //  SERVIÇOS
   // =================================================================
+  /*
+   * abaServicos(c) — busca os serviços no banco e desenha o topo da aba
+   * (filtro de categorias + botões "Calcular pacotes" e "Novo serviço").
+   * Recebe: c = a caixa onde desenhar.
+   *
+   * COMO LER DO BANCO (Supabase), a frase abaixo em português:
+   *   sb.from('servicos')            -> "na tabela servicos..."
+   *     .select('*')                 -> "...traga todas as colunas..."
+   *     .eq('empresa_id', X)         -> "...só onde empresa_id é igual a X..."
+   *     .order('ordem').order('nome')-> "...ordenado pela ordem e depois pelo nome".
+   * A resposta vem como { data, error }: data = a lista, error = o problema
+   * (se houver). Isso é "desestruturação": pegar pedaços de um objeto
+   * direto em variáveis.
+   * O filtro por empresa_id garante que cada studio veja só os seus serviços.
+   */
   async function abaServicos(c) {
     const { data, error } = await sb.from('servicos').select('*').eq('empresa_id', APP.empresa.id)
       .order('ordem').order('nome');
     if (error) throw error;
     servicos = data || [];
+    // map: transforma cada item da lista em outra coisa (aqui, cada serviço
+    // vira só o nome da sua categoria). new Set(...) tira as repetidas e
+    // [... ] transforma de volta em array. Resultado: ['cilios','cabelo',...]
+    // Assim o filtro só mostra categorias que você realmente usa.
     const cats = [...new Set(servicos.map(s => s.categoria))];
 
     c.innerHTML = `
@@ -84,6 +194,9 @@
       </div>
       <div class="row g-3" id="gradeServ"></div>`;
 
+    // Se a categoria filtrada sumiu (ex.: você apagou o último serviço dela),
+    // voltamos para "Todas". Depois ligamos os cliques dos botões.
+    // CALC_PACOTES vem do arquivo calcpacotes.js.
     if (!cats.includes(filtroCat)) filtroCat = 'todas';
     $('#filtroCat').onclick = (ev) => { const b = ev.target.closest('button'); if (!b) return; filtroCat = b.dataset.c; desenharServicos(); };
     $('#btnNovoServ').onclick = () => abrirServico(null);
@@ -91,6 +204,16 @@
     desenharServicos();
   }
 
+  /*
+   * desenharServicos() — desenha os CARTÕES de serviço na grade.
+   * filter: fica só com os itens que passam no teste (aqui: todos, ou só
+   * os da categoria escolhida).
+   * Cada cartão mostra: foto (ou um degradê com a cor da categoria),
+   * nome, duração, "volta em X dias", retorno pós-química, preço e selos
+   * (Inativo / Só no balcão / Promoção até dd/mm).
+   * A promoção só aparece se promo_ate for hoje ou depois — por isso ela
+   * "sai do destaque sozinha" quando a data passa.
+   */
   function desenharServicos() {
     $$('#filtroCat button').forEach(b => b.classList.toggle('ativo', b.dataset.c === filtroCat));
     const lista = servicos.filter(s => filtroCat === 'todas' || s.categoria === filtroCat);
@@ -101,6 +224,8 @@
       $('#btnPrimeiroServ').onclick = () => $('#btnNovoServ').click();
       return;
     }
+    // lista.map(...) gera um pedaço de HTML para cada serviço e .join('')
+    // junta tudo num texto só, que vai para a grade.
     g.innerHTML = lista.map(s => {
       const cat = CATEGORIAS[s.categoria] || CATEGORIAS.outros;
       const capa = s.foto_url
@@ -124,9 +249,24 @@
         </button>
       </div>`;
     }).join('');
+    // Cada cartão guarda o id do serviço em data-serv. Ao clicar, find()
+    // procura na lista o serviço com aquele id e abre o modal de edição.
     $$('[data-serv]').forEach(b => b.onclick = () => abrirServico(servicos.find(s => s.id === b.dataset.serv)));
   }
 
+  /*
+   * modalServico() — cria (uma vez só) a janela de cadastro de serviço.
+   * MODAL DO BOOTSTRAP: é aquela janela que abre por cima da tela, com
+   * fundo escurecido. O Bootstrap (biblioteca de visual) cuida de abrir e
+   * fechar; nós só escrevemos o HTML com as classes "modal", "modal-dialog"...
+   * Se o modal já existe ($('#mServ') encontrou), não cria de novo.
+   * insertAdjacentHTML('beforeend', ...) cola o HTML no fim da página.
+   *
+   * O formulário tem: foto, nome, categoria, preço, duração (atalhos de
+   * 30min até 12h), descrição, "lembrar de voltar em X dias", sinal,
+   * retorno pós-química (cabelo), cuidados pós-aplicação (cílios),
+   * promoção em destaque, "aparece no link" e "serviço ativo".
+   */
   function modalServico() {
     if ($('#mServ')) return;
     document.body.insertAdjacentHTML('beforeend', `
@@ -203,12 +343,25 @@
         </form>
       </div>
     </div>`);
+    // ligarDuracao liga o campo de duração (horas + minutos) e devolve um
+    // objeto com .get() (ler minutos) e .set(minutos) (preencher).
+    // Os botões rápidos (30min, 1h... 12h) só preenchem esse campo.
     durServ = D.ligarDuracao('sDur', marcarDur);
     $('#sDurRap').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { durServ.set(b.dataset.m); marcarDur(); } };
   }
+  // marcarDur deixa "aceso" o botão rápido que bate com a duração digitada.
   let durServ = null;
   const marcarDur = () => $$('#sDurRap button').forEach(b => b.classList.toggle('ativo', b.dataset.m === String($('#sDur').value)));
 
+  /*
+   * abrirServico(s) — abre o modal para CRIAR ou EDITAR um serviço.
+   * Recebe: s = o serviço (objeto vindo do banco) ou null para um novo.
+   * Faz: preenche os campos, liga os botões e, ao salvar, grava no banco.
+   * O "?." (ex.: s?.nome) significa: "se s existir, pegue nome; se não,
+   * não dê erro". E "|| ''" usa texto vazio quando não há valor.
+   * Exemplo: abrirServico(null) abre "Novo serviço" com 1h de duração,
+   * aparecendo no link e ativo.
+   */
   function abrirServico(s) {
     modalServico();
     const novo = !s;
@@ -221,6 +374,11 @@
     $('#sDesc').value = s?.descricao || '';
     $('#sRetorno').value = s?.dias_retorno || '';
     // retorno pós-química (área cabelo) e cuidados pós-aplicação (área cílios, serviço de cílios)
+    // POR QUE: retorno pós-química só faz sentido para quem trabalha com
+    // cabelo (ex.: lavar 72h depois da progressiva), e os cuidados lash só
+    // para serviços de cílios. Então só mostramos o bloco que combina com
+    // a ÁREA do studio (APP.temArea) e com a categoria escolhida.
+    // Se a categoria mudar no formulário, verBlocos roda de novo.
     let cabelo = false, lash = false;
     const verBlocos = () => {
       const cat = $('#sCat').value;
@@ -232,6 +390,10 @@
     $('#sCat').onchange = verBlocos; verBlocos();
     $('#sCuidLash').value = s?.categoria === 'cilios' ? (s?.cuidados || '') : '';
     $('#sCuidLashPadrao').onclick = () => { $('#sCuidLash').value = CUIDADOS_LASH; };
+    // RETORNO PÓS-QUÍMICA: se o serviço tem retorno_horas, a chave vem ligada.
+    // "!!" transforma qualquer valor em verdadeiro/falso.
+    // Ao ligar a chave com o texto vazio, já sugerimos os cuidados padrão,
+    // usando as horas escolhidas (24h, 48h, 72h, 96h).
     $('#sRetQ').checked = !!s?.retorno_horas;
     $('#sRetH').value = s?.retorno_horas || 72; $('#sRetMin').value = s?.retorno_min || 30;
     $('#sRetNome').value = s?.retorno_nome || ''; $('#sCuidados').value = s?.cuidados || '';
@@ -242,6 +404,12 @@
     $('#sRetHRap').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { $('#sRetH').value = b.dataset.h; marcarH(); } };
     $('#sCuidPadrao').onclick = () => { $('#sCuidados').value = CUIDADOS_PADRAO($('#sRetH').value); };
     marcarH(); verRetQ();
+    // SINAL POR SERVIÇO — três jeitos de guardar em sinal_valor:
+    //   null  -> "Padrão do studio" (usa a % configurada na aba Sinal e Pix)
+    //   0     -> "Sem sinal" para este serviço
+    //   > 0   -> "Valor fixo" em reais
+    // POR QUE: um serviço barato pode não precisar de sinal, e um serviço
+    // longo e caro (ex.: mega hair) pode pedir um valor fixo maior.
     const e0 = APP.empresa;
     $('#sSinalTipo').options[0].textContent = e0.sinal_modo === 'desligado' ? 'Padrão do studio (desligado)' : `Padrão do studio (${e0.sinal_percentual}%)`;
     $('#sSinalTipo').value = s?.sinal_valor == null ? 'padrao' : Number(s.sinal_valor) > 0 ? 'valor' : 'nao';
@@ -249,6 +417,9 @@
     const verSinal = () => $('#sSinal').classList.toggle('d-none', $('#sSinalTipo').value !== 'valor');
     $('#sSinalTipo').onchange = verSinal; verSinal();
     // promoção em destaque
+    // Para um serviço sem promoção, a data sugerida é o último dia do mês
+    // (new Date(ano, mês + 1, 0) = "dia 0 do mês seguinte" = último dia deste).
+    // A promoção fica ligada quando o serviço já tem promo_ate gravado.
     const fimMes = (() => { const d = new Date(); return D.isoLocal(new Date(d.getFullYear(), d.getMonth() + 1, 0)); })();
     const promoOn = !!(s && s.promo_ate);
     $('#sPromo').checked = promoOn;
@@ -260,6 +431,10 @@
     $('#sLink').checked = s ? s.aparece_no_link : true;
     $('#sAtivo').checked = s ? s.ativo : true;
     $('#sExcluir').classList.toggle('d-none', novo);
+    // FOTO DO SERVIÇO: fotoUrl = foto já salva; fotoNova = foto escolhida
+    // agora, que ainda não foi enviada. prev() mostra a miniatura.
+    // URL.createObjectURL cria um endereço temporário para ver o arquivo
+    // do celular/computador antes de enviar.
     const prev = () => {
       const url = fotoNova ? URL.createObjectURL(fotoNova) : fotoUrl;
       $('#sFotoPrev').style.backgroundImage = url ? `${D.cssUrl(url)}` : '';
@@ -267,24 +442,47 @@
       $('#sTirarFoto').classList.toggle('d-none', !url);
       $('#sAjustarFoto').classList.toggle('d-none', !url);
     };
+    // enquadrar abre a ferramenta de recorte (RECORTE, de outro arquivo).
+    // Ela devolve a imagem recortada, que viramos um arquivo .webp
+    // (formato leve, carrega rápido no link da cliente).
     const enquadrar = async (fonte) => {
       const b = await window.RECORTE.abrir(fonte, { titulo: 'Enquadrar a foto do serviço' });
       if (b) { fotoNova = new File([b], 'servico.webp', { type: 'image/webp' }); prev(); }
     };
     prev();
+    // Quando a pessoa escolhe um arquivo no campo de foto, pegamos o
+    // primeiro (files[0]) e mandamos para o recorte. Limpar o value permite
+    // escolher a mesma foto de novo, se quiser.
     $('#sFoto').value = '';
     $('#sFoto').onchange = (ev) => { const f = ev.target.files[0]; ev.target.value = ''; if (f) enquadrar(f); };
     $('#sAjustarFoto').onclick = () => enquadrar(fotoNova || fotoUrl);
     $('#sTirarFoto').onclick = () => { fotoNova = null; fotoUrl = null; prev(); };
 
+    // Pegamos o "controle remoto" do modal do Bootstrap: m.show() abre, m.hide() fecha.
     const m = bootstrap.Modal.getOrCreateInstance('#mServ');
+    // SALVAR: onsubmit roda quando o formulário é enviado (botão Salvar).
+    // ev.preventDefault() impede o navegador de recarregar a página,
+    // que é o comportamento normal de um formulário.
     $('#fServ').onsubmit = async (ev) => {
       ev.preventDefault();
+      // REGRA DA DURAÇÃO: de 5 minutos até D.DUR_MAX (12 horas).
+      // POR QUE 12h: há serviços longos de verdade (mega hair, tranças,
+      // progressiva + corte), mas mais que isso provavelmente é erro de
+      // digitação e bagunçaria a agenda do dia.
       const dur = durServ.get();
       if (dur < 5 || dur > D.DUR_MAX) return toast('Coloque a duração: de 5 minutos até 12 horas.', 'erro');
       const btn = $('#sSalvar'); carregando(btn, true, 'Salvando...');
       try {
+        // UPLOAD DE IMAGEM: se há foto nova, primeiro enviamos o arquivo para
+        // o armazenamento (APP.enviarImagem) e recebemos de volta o ENDEREÇO
+        // (URL) dela. No banco guardamos só esse endereço, não a imagem.
         if (fotoNova) fotoUrl = await APP.enviarImagem(fotoNova, 'servico');
+        // "dados" é um objeto: cada chave é o nome de uma COLUNA da tabela
+        // servicos, e o valor é o que foi digitado. Number(...) converte o
+        // texto do campo em número; .trim() tira espaços sobrando.
+        // PROMOÇÃO: se a chave estiver ligada, grava promo_ate (até quando),
+        // promo_titulo e promo_preco_de (o preço "riscado"). Se estiver
+        // desligada, grava null nos três — e a promoção some do link.
         const dados = {
           empresa_id: APP.empresa.id,
           nome: $('#sNome').value.trim(),
@@ -301,6 +499,10 @@
           promo_titulo: $('#sPromo').checked ? ($('#sPromoTit').value.trim() || null) : null,
           promo_preco_de: $('#sPromo').checked && $('#sPromoDe').value !== '' ? Number($('#sPromoDe').value) : null,
         };
+        // "throw new Error" interrompe o salvamento e pula para o catch,
+        // que mostra a mensagem. Promoção sem data nunca sairia do destaque.
+        // Os cuidados só são gravados para o tipo de serviço que mostra o bloco
+        // (lash ou cabelo). Object.assign "soma" campos novos ao objeto dados.
         if ($('#sPromo').checked && !dados.promo_ate) throw new Error('Escolha até quando vale a promoção.');
         if (lash) dados.cuidados = $('#sCuidLash').value.trim() || null;
         if (cabelo) Object.assign(dados, {
@@ -309,6 +511,11 @@
           retorno_nome: $('#sRetQ').checked ? ($('#sRetNome').value.trim() || null) : null,
           cuidados: $('#sRetQ').checked ? ($('#sCuidados').value.trim() || null) : null,
         });
+        // Serviço novo vai para o fim da lista (ordem = quantidade atual).
+        // GRAVAR NO BANCO:
+        //   .insert(dados)                 -> cria uma linha nova
+        //   .update(dados).eq('id', s.id)  -> altera SÓ a linha com esse id
+        // (o "? :" é um "se/senão" curto: se novo, insert; senão, update).
         if (novo) dados.ordem = servicos.length;
         const r = novo ? await sb.from('servicos').insert(dados) : await sb.from('servicos').update(dados).eq('id', s.id);
         if (r.error) throw r.error;
@@ -317,6 +524,11 @@
       } catch (e) { toast(erroPt(e), 'erro'); }
       carregando(btn, false);
     };
+    // EXCLUIR: antes, contamos quantos agendamentos usaram este serviço
+    // ({ count: 'exact', head: true } = "só me diga quantos, sem trazer as linhas").
+    // POR QUE avisar: o histórico continua, mas talvez seja melhor só
+    // desligar "Serviço ativo" em vez de apagar.
+    // .delete().eq('id', s.id) apaga só a linha deste serviço.
     $('#sExcluir').onclick = async () => {
       const { count } = await sb.from('agendamentos').select('id', { count: 'exact', head: true }).eq('servico_id', s.id);
       const msg = count
@@ -333,9 +545,22 @@
   // =================================================================
   //  HORÁRIOS DE TRABALHO
   // =================================================================
+  /*
+   * abaHorarios(c) — tela de dias e horários de atendimento + regras do link.
+   * Os horários ficam guardados na empresa, na coluna "horarios", assim:
+   *   { "1": [["09:00","12:00"], ["13:00","18:00"]], "2": [["09:00","18:00"]] }
+   * Ou seja: para cada dia da semana (1 = segunda), uma lista de TURNOS
+   * [início, fim]. Dois turnos = tem pausa para almoço. Dia que não aparece
+   * = fechado.
+   * Também configura: de quantos em quantos minutos oferecer horários,
+   * antecedência mínima, tolerância de atraso, até quantos dias à frente
+   * aceitar e se o link está ligado.
+   */
   function abaHorarios(c) {
     const e = APP.empresa;
     const h = e.horarios || {};
+    // "linha" monta o HTML de UM dia. Recebe [número, nome] e usa os turnos
+    // salvos (ou 09:00–18:00 como sugestão quando o dia está fechado).
     const linha = ([d, nome]) => {
       const t = h[d] || [];
       const aberto = t.length > 0;
@@ -387,6 +612,8 @@
         </div>
       </div>`;
 
+    // Para cada linha de dia: a chave liga/desliga o dia, e o botão de
+    // pausa divide o dia em dois turnos (manhã até 12:00, tarde a partir das 13:00).
     $$('.dia-linha').forEach(l => {
       $('input[type=checkbox]', l).onchange = (ev) => l.classList.toggle('fechado', !ev.target.checked);
       $('.btnPausa', l).onclick = () => {
@@ -400,6 +627,9 @@
       };
     });
 
+    // "Copiar segunda para todos": repete os horários da segunda de terça a
+    // sábado. Domingo fica de fora de propósito (a maioria não abre).
+    // Só muda a tela; para valer precisa clicar em Salvar.
     $('#btnCopiarSeg').onclick = () => {
       const seg = $('.dia-linha[data-dia="1"]');
       const temPausa = !$('.turno2', seg).classList.contains('d-none');
@@ -414,6 +644,13 @@
       toast('Copiado para terça a sábado. Confira e salve.', 'info');
     };
 
+    // SALVAR HORÁRIOS: percorre os dias abertos, monta o objeto "novo" no
+    // formato explicado acima e confere as regras:
+    //  - início antes do fim em cada turno;
+    //  - a volta da pausa depois do início da pausa;
+    //  - pelo menos um dia aberto (senão ninguém conseguiria agendar).
+    // Comparar "09:00" < "18:00" como texto funciona porque têm o mesmo formato.
+    // No fim, APP.salvarEmpresa grava tudo na tabela da empresa.
     $('#btnSalvarHor').onclick = async () => {
       const novo = {};
       for (const l of $$('.dia-linha')) {
@@ -439,8 +676,20 @@
   // =================================================================
   //  SINAL E PIX
   // =================================================================
+  /*
+   * abaSinal(c) — configura o SINAL cobrado no link de agendamento e o Pix.
+   * POR QUE existe o sinal: quem paga um pedacinho antes quase sempre
+   * aparece, então as faltas diminuem. O dinheiro vai direto para a conta
+   * da profissional (o sistema só gera o QR do Pix com a chave dela).
+   * Três modos:
+   *   desligado   -> não cobra nada antes;
+   *   opcional    -> a cliente escolhe se paga o sinal agora;
+   *   obrigatorio -> precisa pagar dentro do prazo, senão o horário é liberado.
+   * Valor: uma % do preço do serviço (ou o valor fixo do próprio serviço).
+   */
   function abaSinal(c) {
     const e = APP.empresa;
+    // Cada modo: [código, ícone, título, explicação] — usados para montar os botões.
     const MODOS = [
       ['desligado', 'bi-x-circle', 'Sem sinal', 'A cliente agenda e paga tudo no dia.'],
       ['opcional', 'bi-hand-thumbs-up', 'Sinal opcional', 'A cliente escolhe: pagar o sinal agora pelo Pix ou tudo no dia.'],
@@ -488,6 +737,8 @@
           <button class="btn btn-rose w-100 mt-3 py-3" id="sgSalvar"><i class="bi bi-check2 me-1"></i> Salvar sinal e Pix</button>
         </div>
       </div>`;
+    // marcar(): acende o modo escolhido, esconde as regras quando o sinal
+    // está desligado e só mostra o "prazo para pagar" no modo obrigatório.
     const marcar = () => {
       $$('#modosSinal button').forEach(b => b.classList.toggle('ativo', b.dataset.m === modo));
       $('#regrasSinal').classList.toggle('d-none', modo === 'desligado');
@@ -496,6 +747,11 @@
     marcar();
     $('#modosSinal').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { modo = b.dataset.m; marcar(); } };
     const dadosPix = () => ({ tipo: $('#sgTipo').value, chave: $('#sgChave').value.trim(), nome: $('#sgNome').value.trim(), cidade: $('#sgCidade').value.trim() });
+    // QR DE TESTE: gera um Pix de R$ 1,00 com os dados digitados.
+    // POR QUE: se você pagar e aparecer o SEU nome e cair na SUA conta,
+    // tem certeza de que a chave está certa antes de cobrar as clientes.
+    // window.PIX.payload monta o "código copia e cola"; qrSvg desenha o QR.
+    // "...p" (três pontinhos) copia todas as informações de p para o novo objeto.
     $('#sgTeste').onclick = () => {
       const p = dadosPix();
       if (!p.chave || !p.nome || !p.cidade) return toast('Preencha chave, nome e cidade.', 'erro');
@@ -503,6 +759,8 @@
       const cod = window.PIX.payload({ ...p, valor: 1, txid: 'TESTE', descricao: 'Teste DuoTech' });
       $('#sgQr').innerHTML = `<div class="pix-qr">${window.PIX.qrSvg(cod)}</div><div class="muted small">Pague com o app do seu banco: se aparecer o seu nome e cair na sua conta, está certo.</div>`;
     };
+    // SALVAR: se o sinal estiver ligado, exige chave, nome e cidade do Pix
+    // (sem isso não dá para gerar o QR) e uma porcentagem entre 1% e 100%.
     $('#sgSalvar').onclick = async () => {
       const p = dadosPix();
       if (modo !== 'desligado' && (!p.chave || !p.nome || !p.cidade)) return toast('Para cobrar sinal, preencha sua chave Pix, nome e cidade.', 'erro');
@@ -521,6 +779,14 @@
   // =================================================================
   //  FOLGAS E BLOQUEIOS
   // =================================================================
+  /*
+   * abaFolgas(c) — cadastra e lista folgas/bloqueios (tabela "bloqueios").
+   * Cada bloqueio tem inicio, fim e motivo. Enquanto existir, o link de
+   * agendamento não oferece horários nesse período.
+   * A busca usa .gte('fim', agora) = "fim maior ou igual a agora", ou seja,
+   * só bloqueios que ainda não acabaram (os antigos não aparecem).
+   * toISOString() escreve a data no formato padrão que o banco entende.
+   */
   async function abaFolgas(c) {
     const agora = new Date().toISOString();
     const { data, error } = await sb.from('bloqueios').select('*').eq('empresa_id', APP.empresa.id)
@@ -562,6 +828,9 @@
         </div>
       </div>`;
 
+    // Dois tipos de bloqueio: "dia" (um ou vários dias inteiros) ou
+    // "periodo" (só um horário de um dia, ex.: 12:00 às 13:00).
+    // Trocar o tipo mostra/esconde os campos certos.
     let tipo = 'dia';
     $('#fTipo').onclick = (ev) => {
       const b = ev.target.closest('button'); if (!b) return; tipo = b.dataset.t;
@@ -575,6 +844,9 @@
 
     $('#fFolga').onsubmit = async (ev) => {
       ev.preventDefault();
+      // Dia inteiro: começa à meia-noite do primeiro dia e termina à
+      // meia-noite do dia SEGUINTE ao último (por isso o +1).
+      // Exemplo: folga de 10 a 11 -> de 10 00:00 até 12 00:00.
       let ini, fim;
       if (tipo === 'dia') {
         ini = new Date($('#fData1').value + 'T00:00');
@@ -585,6 +857,10 @@
       }
       if (!(fim > ini)) return toast('O fim precisa ser depois do início.', 'erro');
 
+      // Procuramos agendamentos "agendado" ou "confirmado" que se cruzam com
+      // o bloqueio: começam antes do fim (.lt) e terminam depois do início (.gt).
+      // .in('status', [...]) = "status é um destes". O bloqueio não apaga
+      // esses atendimentos; só avisa para você remarcar ou falar com a cliente.
       // tem cliente marcada nesse período?
       const { data: conf } = await sb.from('agendamentos').select('inicio, servico_nome, clientes(nome)')
         .eq('empresa_id', APP.empresa.id).in('status', ['agendado', 'confirmado'])
@@ -602,6 +878,8 @@
       toast('Bloqueado na agenda!', 'ok'); abrirAba();
     };
 
+    // Lixeira de cada bloqueio: confirm() mostra a pergunta "OK/Cancelar"
+    // do navegador; se confirmar, apaga a linha da tabela bloqueios.
     $$('[data-del]').forEach(b => b.onclick = async () => {
       if (!confirm('Remover este bloqueio? Os horários voltam a ficar livres.')) return;
       const { error } = await sb.from('bloqueios').delete().eq('id', b.dataset.del);
@@ -610,6 +888,14 @@
     });
   }
 
+  /*
+   * textoBloqueio(b) — transforma um bloqueio num texto curto para a lista.
+   * Recebe: b = { inicio, fim, motivo }. Devolve: texto.
+   * Se começa e termina à meia-noite, é de dia(s) inteiro(s):
+   *   1 dia -> "Dia inteiro"; 3 dias -> "3 dias · até 12/10/2026".
+   * Senão é um horário: "12:00 às 13:00".
+   * 86400000 = quantidade de milissegundos em um dia (24*60*60*1000).
+   */
   function textoBloqueio(b) {
     const i = new Date(b.inicio), f = new Date(b.fim);
     const diaInteiro = i.getHours() === 0 && i.getMinutes() === 0 && f.getHours() === 0 && f.getMinutes() === 0;
