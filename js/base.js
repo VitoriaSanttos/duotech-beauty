@@ -85,7 +85,7 @@
   // moeda(45.5) -> "R$ 45,50". toLocaleString formata no padrão brasileiro.
   const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
-  // soNumeros('(17) 99143-0029') -> '17991430029'. \D = "tudo que não é dígito".
+  // soNumeros('(16) 99290-8583') -> '16992908583'. \D = "tudo que não é dígito".
   const soNumeros = (s) => String(s || '').replace(/\D/g, '');
 
   // WhatsApp brasileiro: garante 55 na frente
@@ -97,7 +97,7 @@
   };
 
   // foneBonito: mostra o telefone formatado na tela.
-  // '17991430029' -> '(17) 99143-0029' (celular, 11 dígitos);
+  // '16992908583' -> '(16) 99290-8583' (celular, 11 dígitos);
   // com 10 dígitos (fixo) -> '(17) 3333-4444'.
   const foneBonito = (s) => {
     let n = soNumeros(s);
@@ -121,7 +121,7 @@
   const foneLimpo = (s) => { let n = soNumeros(s); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); return n; };
 
   // linkWa: monta o link que abre o WhatsApp já com a mensagem escrita.
-  // Ex.: linkWa('17991430029', 'Oi!') -> 'https://wa.me/5517991430029?text=Oi!'
+  // Ex.: linkWa('16992908583', 'Oi!') -> 'https://wa.me/5516992908583?text=Oi!'
   // encodeURIComponent troca espaços e acentos por códigos aceitos em links.
   const linkWa = (fone, texto) =>
     `https://wa.me/${foneWa(fone)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;

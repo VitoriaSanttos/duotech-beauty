@@ -177,7 +177,7 @@
     $$(sel + ' button').forEach(x => x.classList.toggle('on', x === b));
     escolha[sel] = b.dataset.v;
   }));
-  // Máscara do WhatsApp: enquanto ela digita, formata como (17) 99143-0029.
+  // Máscara do WhatsApp: enquanto ela digita, formata como (16) 99290-8583.
   $('#lWa').addEventListener('input', (ev) => {
     const n = soNum(ev.target.value).slice(0, 11);
     ev.target.value = n.length > 6 ? `(${n.slice(0, 2)}) ${n.slice(2, n.length - 4)}-${n.slice(-4)}` : n.length > 2 ? `(${n.slice(0, 2)}) ${n.slice(2)}` : n;
