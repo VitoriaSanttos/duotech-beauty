@@ -56,7 +56,7 @@
   // Recebe o tipo ('cpf', 'cnpj', 'telefone', 'email' ou 'aleatoria') e a chave
   // como a pessoa digitou. Devolve a chave "limpa". Exemplos:
   //   CPF '123.456.789-00' -> '12345678900'
-  //   telefone '(17) 99143-0029' -> '+5517991430029' (o Pix exige +55)
+  //   telefone '(16) 99290-8583' -> '+5516992908583' (o Pix exige +55)
   function chaveFormatada(tipo, chave) {
     const c = String(chave || '').trim();
     if (tipo === 'cpf' || tipo === 'cnpj') return c.replace(/\D/g, '');

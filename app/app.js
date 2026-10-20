@@ -1,17 +1,76 @@
+/*
+ * PARA QUE SERVE ESTE ARQUIVO
+ * ---------------------------
+ * É o "MAESTRO" do painel da profissional (endereço /app/). Ele:
+ *   1. confere se a pessoa está logada (senão, manda para /entrar);
+ *   2. descobre QUAL studio abrir e carrega os dados dele (tabela empresas);
+ *   3. decide o que cada PLANO libera (cadeados nos recursos do plano Pro/Diamante);
+ *   4. monta o objeto APP, que entrega tudo isso para as outras telas;
+ *   5. faz o ROTEAMENTO: olha o endereço depois do # e mostra a tela certa;
+ *   6. desenha as telas que moram aqui: Início, Mais, Configurações e Minha conta;
+ *   7. fica "escutando" o banco em TEMPO REAL e toca um sininho quando uma
+ *      cliente agenda, remarca ou cancela pelo link.
+ *
+ * Ordem de carregamento (app/index.html): js/config.js → js/base.js → as
+ * telas (agenda.js, clientes.js, avisos.js, assinatura.js...) → ESTE arquivo
+ * por último. Por quê por último? Porque cada tela primeiro se inscreve em
+ * window.PAGINAS_APP, e só depois o maestro lê essa lista.
+ *
+ * Tabelas usadas aqui: empresas (+ planos), agendamentos, clientes, servicos,
+ * produtos, presentes, clube_assinaturas, ia_pausas; Storage "fotos".
+ * RPCs (funções SQL do banco): resumo_inicio, expirar_sinais, clientes_sumidas,
+ * gerar_token_agenda. Canal em tempo real: "agenda-<id do studio>".
+ *
+ * MAPA DAS SEÇÕES (procure pelos títulos com "-----" ou "====="):
+ *   qual studio abrir · o que cada plano libera · APP · bloqueio por pagamento
+ *   · roteador · menu recolhível · INÍCIO (cartões, novidades, meta, primeiros
+ *   passos, gráfico) · MAIS · Google Agenda · CONFIGURAÇÕES (+ baixar CSV)
+ *   · salvar e enviar imagem · MINHA CONTA · TEMPO REAL · início (arranque).
+ *
+ * CONCEITOS NOVOS (explicados de novo no lugar onde aparecem):
+ * - Login: o arquivo começa com D.exigirLogin (veja js/base.js), que usa
+ *   sb.auth para ver se há uma sessão (o "crachá" de login) guardada.
+ *   A tela de login em si é o entrar/entrar.js, que usa sb.auth.signInWithPassword
+ *   e sb.auth.onAuthStateChange ("me avise quando o login mudar").
+ *   Aqui usamos sb.auth.getUser (quem está logado) e sb.auth.updateUser (trocar senha).
+ * - Roteamento por hash: o pedaço depois do # no endereço (/app/#agenda).
+ *   Mudar o hash NÃO recarrega a página; o navegador só dispara o evento
+ *   "hashchange", e nós trocamos o conteúdo da caixa #pagina.
+ * - PAGINAS_APP: a "lista de telas" onde cada arquivo se inscreve.
+ * - Objeto APP: a "mochila" que o maestro entrega para cada tela.
+ * - temRecurso: o plano libera tal recurso? temArea: o studio é daquela área
+ *   (cabelo, cílios, unhas...)?
+ * - NOVIDADES: a lista do cartão "Novidades no sistema", atualizada a cada versão.
+ * - Primeiros passos: checklist para a profissional nova deixar o studio pronto.
+ * - Exportar CSV: gerar uma planilha no próprio navegador e baixar.
+ * - "get" num objeto: um campo que é calculado na hora em que é lido.
+ */
 // =====================================================================
 //  Painel do studio — estrutura, Início, Configurações, Assinatura, Conta
 //  Agenda → agenda.js · Serviços/Horários/Folgas → servicos.js
 //  (Clientes, Financeiro e Relatórios chegam nos próximos lotes)
 // =====================================================================
+// Tudo fica dentro de uma IIFE async (veja js/base.js): roda sozinha e pode usar await.
 (async function () {
+  // D = a caixa de ferramentas do js/base.js. A linha seguinte tira de dentro
+  // dela só as ferramentas usadas aqui (desestruturação).
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR, horaBR, diasAte,
     linkWa, foneBonito, soNumeros, hojeISO, C } = D;
 
+  // LOGIN: exigirLogin (js/base.js) confere se há sessão e se o tipo de usuário
+  // pode entrar aqui ('admin' = dona do studio; 'super' = DuoTech). Se não
+  // puder, ele mesmo manda para /entrar e devolve null; aí paramos (return).
+  // "eu" = o perfil de quem está logado (tipo, nome, empresa_id...).
   const eu = await D.exigirLogin(['admin', 'super']);
   if (!eu) return;
 
   // ---------- qual studio abrir ----------
+  // A profissional sempre abre o próprio studio (eu.empresa_id).
+  // Você (super) não tem studio próprio: escolhe qual abrir no /super. O id
+  // vem no endereço (?empresa=...) ou da última escolha guardada no
+  // localStorage. Sem nenhum dos dois, volta para o /super.
+  // O try/catch no localStorage existe porque, em modo anônimo, ele pode dar erro.
   let empresaId = eu.empresa_id;
   if (eu.tipo === 'super') {
     const q = new URLSearchParams(location.search).get('empresa');
@@ -20,19 +79,30 @@
     if (!empresaId) { location.href = '/super/'; return; }
   }
 
+  // Variáveis "globais" deste arquivo: o studio aberto, o plano dele e o
+  // gráfico do Início (guardado para poder apagar ao trocar de tela).
   let empresa = null, plano = null;
   let grafico = null;
 
+  // carregarEmpresa(): busca o studio no banco e "veste" o painel com ele.
+  // - select('*, planos(*)'): traz o studio E, junto, o plano ligado a ele
+  //   (o Supabase segue a ligação plano_id → tabela planos);
+  // - maybeSingle(): espera 1 resultado (ou nenhum, sem dar erro);
+  // Devolve true se deu certo e false se o studio não existe.
   async function carregarEmpresa() {
     const { data, error } = await sb.from('empresas').select('*, planos(*)').eq('id', empresaId).maybeSingle();
     if (error || !data) { toast('Studio não encontrado.', 'erro'); if (eu.tipo === 'super') location.href = '/super/'; return false; }
     empresa = data; plano = data.planos;
+    // Aplica as cores do studio, a cor da barra do celular (theme-color),
+    // o nome e a logo na lateral e no topo.
     D.aplicarCores(empresa.cor_principal, empresa.cor_destaque);
     document.querySelector('meta[name=theme-color]').content = empresa.cor_principal;
     $('#nomeLateral').textContent = empresa.nome;
     $('#topoSub').textContent = empresa.nome;
     $('#logoLateral').src = empresa.logo_url || empresa.foto_url || '/icons/icon-192.png';
     $('#logoLateral').classList.toggle('redondo', !empresa.logo_url && !!empresa.foto_url);
+    // Avatar (bolinha no canto): a primeira letra do nome ou a foto da profissional.
+    // Quando é você entrando pelo /super, aparece "DuoTech" e a faixa roxa de aviso.
     const nome = eu.tipo === 'super' ? 'DuoTech' : (empresa.profissional || eu.nome || '');
     $('#avatar').textContent = (nome || '?')[0].toUpperCase();
     if (empresa.foto_url && eu.tipo !== 'super') { $('#avatar').style.backgroundImage = `${D.cssUrl(empresa.foto_url)}`; $('#avatar').textContent = ''; }
@@ -41,12 +111,19 @@
     return true;
   }
 
+  // linkAgendamento(): o link que vai na bio. Ex.: https://beauty.duotechsistem.com.br/kellystudio
   const linkAgendamento = () => `${location.origin}/${empresa.slug}`;
 
+  // POR QUE travar por plano? O preço de cada plano depende do que ele libera.
+  // O plano mais simples tem a agenda e o link; os extras (financeiro,
+  // estoque, sinal no Pix...) são do Pro; os automáticos são do Diamante.
+  // IMPORTANTE: o cadeado aqui é só "visual". A segurança de verdade fica no banco.
+  // PAG_RECURSO: tela (#hash) → nome do recurso que ela exige.
   // ---------- o que cada plano libera ----------
   // telas inteiras que pedem um recurso do plano (o banco diz quais recursos cada plano tem)
   const PAG_RECURSO = { financeiro: 'financeiro', relatorios: 'relatorios', estoque: 'estoque', fidelidade: 'fidelidade',
     vitrine: 'vitrine', vendas: 'vendas', aparencia: 'aparencia', cabelo: 'cabelo' };
+  // VENDE: título e frase de venda que aparecem no cartão de cadeado de cada recurso.
   const VENDE = {
     financeiro: ['Financeiro', 'Entradas, despesas, contas a pagar e o lucro do mês, tudo calculado sozinho.'],
     relatorios: ['Relatórios', 'Faturamento, serviços que mais vendem e melhores clientes por dia, semana e mês.'],
@@ -66,8 +143,16 @@
     ia: ['Assistente IA', 'Resumo do mês, legendas para posts e respostas prontas para as clientes.'],
     whatsapp_auto: ['WhatsApp automático', 'Confirmação, lembretes e parabéns saem sozinhos do seu WhatsApp.'],
   };
+  // PLANO_DO_RECURSO(k): qual plano mostrar no cadeado (WhatsApp automático e IA
+  // são do Diamante; o resto, do Pro).
+  // temRecurso(k): o plano do studio libera o recurso k? Lê plano.recursos,
+  // um objeto vindo do banco, ex.: { financeiro: true, estoque: true }.
+  // O "!!" transforma qualquer coisa em true/false. Ex.: temRecurso('estoque').
   const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : 'Pro';
   const temRecurso = (k) => !!(plano && plano.recursos && plano.recursos[k]);
+  // travado(k, compacto): devolve o HTML do cartão "🔒 Recurso · plano Pro",
+  // com a frase de venda e um botão para #assinatura.
+  // compacto = true tira a moldura do cartão (para usar dentro de outro cartão).
   function travado(k, compacto) {
     const [titulo, txt] = VENDE[k] || ['Recurso', ''];
     const pl = PLANO_DO_RECURSO(k);
@@ -78,6 +163,9 @@
       <a href="#assinatura" class="btn btn-rose btn-sm"><i class="bi bi-gem me-1"></i>Conhecer o ${pl}</a></div>`;
   }
   // cadeado nos atalhos para telas que o plano não libera
+  // marcarTravados(): percorre todos os links que começam com "#" e, se a tela
+  // de destino exige um recurso que o plano não tem, coloca o cadeado 🔒
+  // (e tira o cadeado quando o plano passa a ter). Roda a cada troca de tela.
   function marcarTravados(raiz = document) {
     $$('a[href^="#"]', raiz).forEach(a => {
       const k = PAG_RECURSO[a.getAttribute('href').slice(1)];
@@ -90,11 +178,20 @@
   }
 
   // contexto para as páginas dos outros arquivos
+  // O objeto APP é a "mochila" entregue a cada tela (as telas recebem como
+  // segundo parâmetro: fn(box, APP)). Assim, agenda.js, clientes.js etc. não
+  // precisam buscar o studio de novo: usam APP.empresa, APP.temRecurso('x'),
+  // APP.salvarEmpresa({...}), APP.recarregarPagina()...
+  // "get empresa()" é um GETTER: toda vez que alguém lê APP.empresa, ele
+  // devolve o valor ATUAL (que muda depois de salvar). Se fosse empresa: empresa,
+  // ficaria preso ao valor do momento em que o APP foi criado.
   const APP = {
     eu,
     get empresa() { return empresa; },
     get plano() { return plano; },
     temRecurso,
+    // temArea(k): o studio trabalha com a área k? Ex.: APP.temArea('cabelo').
+    // O "?." (encadeamento opcional) evita erro se empresa ainda for null.
     temArea: (k) => (empresa?.areas || []).includes(k),   // área de atuação definida pela DuoTech no /super
     travado,
     linkAgendamento: () => linkAgendamento(),
@@ -104,12 +201,24 @@
     recarregarPagina: () => ir(),
     situacaoAcesso: () => situacaoAcesso(),
   };
+  // window.APP: deixa o APP acessível também para quem não recebeu como parâmetro.
   window.APP = APP;
 
   // mesma regra do banco (empresa_liberada)
+  // situacaoAcesso(): o studio pode usar o sistema hoje? Devolve um objeto:
+  // { liberada, dias (até vencer), analise (pagamento em conferência),
+  //   tolerancia (dias que faltam para pausar) }.
+  // Regras (as mesmas do banco, para a tela e o banco concordarem):
+  // - bloqueada/cancelada pela DuoTech: sem acesso;
+  // - pagamento em análise: liberado até a data analise_ate (não é justo bloquear
+  //   quem já pagou só porque a DuoTech ainda não conferiu);
+  // - em teste grátis: liberado até teste_ate;
+  // - assinante: liberado até 5 dias DEPOIS do vencimento (carência para um
+  //   atraso pequeno não travar a agenda dela no meio do dia).
   function situacaoAcesso() {
     const hoje = hojeISO();
     const tol = 5;
+    // Exemplo: venceu há 2 dias → d = -2 → liberada (≥ -5) e tolerancia = 3 dias.
     if (['bloqueada', 'cancelada'].includes(empresa.situacao)) return { liberada: false };
     if (empresa.analise_ate && empresa.analise_ate >= hoje) return { liberada: true, analise: true, dias: diasAte(empresa.analise_ate) };
     if (empresa.situacao === 'teste') return { liberada: empresa.teste_ate >= hoje, dias: diasAte(empresa.teste_ate) };
@@ -118,6 +227,10 @@
     return { liberada: d >= -5, dias: d, tolerancia: d < 0 ? 5 + d : null };
   }
 
+  // checarBloqueio(pag): se o acesso não está liberado, cobre a tela com o
+  // aviso de bloqueio. Exceções: você (super) nunca é bloqueada, e as telas
+  // "assinatura" e "perfil" sempre abrem, para ela conseguir pagar e trocar senha.
+  // Os dados NÃO são apagados: o texto deixa isso claro para tranquilizar.
   function checarBloqueio(pag) {
     const s = situacaoAcesso();
     const bloquear = !s.liberada && eu.tipo !== 'super' && !['assinatura', 'perfil'].includes(pag);
@@ -131,6 +244,8 @@
   }
 
   // ---------- roteador ----------
+  // ROTEAMENTO: PAGINAS liga cada nome de tela (o que vem depois do #) a um
+  // título e à função que desenha a tela. Ex.: #perfil → pagPerfil.
   const PAGINAS = {
     inicio:     { titulo: 'Início', fn: pagInicio },
     config:     { titulo: 'Configurações', fn: pagConfig },
@@ -139,32 +254,53 @@
   };
 
   // páginas que vêm de outros arquivos (servicos.js, agenda.js, ...)
+  // Object.assign junta, nesta lista, as telas que os outros arquivos
+  // inscreveram em window.PAGINAS_APP (ex.: avisos.js fez PAGINAS_APP.avisos = ...).
   Object.assign(PAGINAS, window.PAGINAS_APP || {});
 
   let limparPagina = null;   // função que a página anterior deixou para "desmontar" (ex.: calendário)
 
+  // ir(): mostra a tela que o endereço pede. É chamada na abertura, a cada
+  // "hashchange" e sempre que uma tela pede APP.recarregarPagina().
+  // Passo a passo:
+  // 1. Se a tela anterior deixou uma função de "limpeza", roda (ex.: desligar um calendário).
+  // 2. Lê o hash: "#vendas?aba=clube" → "vendas" (tira o # e o que vem depois do ?).
+  //    Sem hash, ou hash desconhecido, vai para o Início.
   async function ir() {
     if (limparPagina) { try { limparPagina(); } catch (e) {} limparPagina = null; }
     const pag = (location.hash || '#inicio').slice(1).split('?')[0];
     const p = PAGINAS[pag] || PAGINAS.inicio;
     const nomePag = PAGINAS[pag] ? pag : 'inicio';
+    // 3. Atualiza o título do topo e da aba do navegador.
+    // 4. Acende no menu o item da tela atual (várias telas acendem o botão "Mais" do celular).
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
       (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo'].includes(nomePag))));
+    // 5. Apaga o gráfico antigo, confere bloqueio e cadeados, e mostra itens de cabelo (se for o caso).
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
     marcarTravados();
     if (window.CABELO) CABELO.revelar(APP).catch(() => {});
     const box = $('#pagina');
+    // 6. Truque para reiniciar a animação de entrada da página: tira, força o
+    // navegador a recalcular (offsetHeight) e devolve.
     box.style.animation = 'none'; box.offsetHeight; box.style.animation = '';
+    // 7. Se a tela exige um recurso que o plano não tem, mostra o cadeado e para.
     const req = PAG_RECURSO[nomePag];
     if (req && !temRecurso(req)) { box.innerHTML = travado(req); window.scrollTo(0, 0); return; }
+    // 8. Chama a função da tela: p.fn(box, APP). Se ela devolver uma função, essa
+    // será a "limpeza" da próxima troca. Se der erro (ex.: sem internet), mostra
+    // o erro traduzido no lugar da tela, em vez de deixar a tela em branco.
     try { const r = await p.fn(box, APP); if (typeof r === 'function') limparPagina = r; } catch (e) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(e))}</div>`; }
     marcarTravados(box);
     window.scrollTo(0, 0);
   }
 
+  // Um único "escutador" de cliques na página inteira (delegação de eventos):
+  // qualquer botão com data-sair, data-copiar-link ou data-embreve funciona,
+  // mesmo que tenha sido desenhado depois. closest() sobe do elemento tocado
+  // até achar um que tenha aquele atributo.
   document.addEventListener('click', (ev) => {
     const s = ev.target.closest('[data-sair]');
     if (s) { ev.preventDefault(); D.sair(); }
@@ -176,11 +312,16 @@
   $('#btnCopiarLinkTopo').onclick = copiarLink;
 
   // ---------- menu lateral recolhível (computador) ----------
+  // No computador o menu da esquerda pode ficar recolhido (só ícones).
+  // O title mostra o nome ao passar o mouse; a escolha fica guardada no localStorage ('duo_menu').
   $$('.menu a').forEach(a => { if (!a.title) a.title = a.textContent.trim(); });
   const recolher = (sim) => { document.body.classList.toggle('menu-recolhido', sim); try { localStorage.setItem('duo_menu', sim ? '1' : '0'); } catch (e) {} };
   try { recolher(localStorage.getItem('duo_menu') === '1'); } catch (e) {}
   $('#btnMenu').onclick = () => recolher(!document.body.classList.contains('menu-recolhido'));
 
+  // copiarLink(): no celular abre o "Compartilhar" do aparelho (navigator.share);
+  // no computador copia para a área de transferência. Se nada funcionar,
+  // mostra o link num aviso para ela copiar à mão.
   async function copiarLink() {
     const url = linkAgendamento();
     if (navigator.share && /Mobi|Android|iPhone/i.test(navigator.userAgent)) {
@@ -190,6 +331,7 @@
     catch (e) { toast(url, 'info'); }
   }
 
+  // emBreve(...): cartão "Em construção" para telas que ainda não existem.
   function emBreve(icone, titulo, texto) {
     $('#pagina').innerHTML = `
       <div class="card-db em-breve">
@@ -203,22 +345,34 @@
   // =================================================================
   //  INÍCIO
   // =================================================================
+  // pagInicio(box): a tela inicial. Primeiro roda expirar_sinais (o banco solta
+  // os horários cujo sinal do Pix venceu sem pagamento; o erro é ignorado para
+  // não travar o Início). Depois faz 8 buscas AO MESMO TEMPO (Promise.all):
   async function pagInicio(box) {
     await Promise.resolve(sb.rpc('expirar_sinais', { eid: empresa.id })).catch(() => {});
     const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
     const [{ data: r, error }, { data: sinais }, { data: prods }, { data: pres }, { data: clubes }, { data: chamados }, { count: feitosMes }, { data: voltar }] = await Promise.all([
+      // resumo_inicio: números do dia/mês, próximos atendimentos, aniversariantes, gráfico da semana
       sb.rpc('resumo_inicio', { eid: empresa.id }),
+      // sinais do Pix ainda não confirmados (de ontem para frente), até 10
       sb.from('agendamentos').select('id, inicio, servico_nome, sinal_valor, sinal_ate, sinal_informado_em, clientes(nome, whatsapp)')
         .eq('empresa_id', empresa.id).in('status', ['agendado', 'confirmado']).gt('sinal_valor', 0).eq('sinal_pago', false)
         .gte('inicio', new Date(Date.now() - 86400000).toISOString()).order('sinal_informado_em', { ascending: true, nullsFirst: false }).order('inicio').limit(10),
+      // produtos ativos (para achar os que estão abaixo do mínimo)
       sb.from('produtos').select('id, nome, saldo, minimo, unidade').eq('empresa_id', empresa.id).eq('ativo', true),
+      // vales-presente que a cliente disse que pagou; mensalidades do clube a conferir;
+      // clientes que pediram para falar com uma pessoa (a IA pausou a conversa)
       sb.from('presentes').select('id').eq('empresa_id', empresa.id).eq('status', 'informado'),
       sb.from('clube_assinaturas').select('id').eq('empresa_id', empresa.id).neq('status', 'cancelada').not('informado_em', 'is', null),
       sb.from('ia_pausas').select('telefone, motivo').eq('empresa_id', empresa.id).not('motivo', 'is', null).gt('ate', new Date().toISOString()),
+      // quantos atendimentos concluídos no mês (count + head: só conta, não traz as linhas)
       sb.from('agendamentos').select('id', { count: 'exact', head: true }).eq('empresa_id', empresa.id).eq('status', 'concluido')
         .gte('inicio', inicioMes.toISOString()),
+      // clientes sumidas (passaram do tempo de voltar): só busca se o plano tem o recurso retorno
       temRecurso('retorno') ? sb.rpc('clientes_sumidas', { p_empresa: empresa.id }) : Promise.resolve({ data: [] }),
     ]);
+    // "Precisa da sua atenção": cada item só aparece se tiver algo (senão vira '').
+    // join('') junta tudo num texto só de HTML.
     const repor = (prods || []).filter(p => Number(p.saldo) <= Number(p.minimo));
     const conferir = [
       (pres || []).length ? `<a class="item text-decoration-none" href="#vendas?aba=presentes"><div class="hora" style="color:var(--gold)"><i class="bi bi-gift"></i></div>
@@ -231,6 +385,9 @@
         <div class="corpo"><div class="t">${repor.length} produto(s) para repor</div><div class="s">${repor.slice(0, 3).map(p => esc(p.nome)).join(', ')}${repor.length > 3 ? '...' : ''}</div></div><i class="bi bi-chevron-right muted"></i></a>` : '',
     ].join('');
     if (error) throw error;
+    // sinaisHtml: uma linha para cada sinal pendente, com o botão "Recebi" e, se a
+    // cliente ainda não pagou, um botão de WhatsApp com a cobrança gentil pronta.
+    // pnome = só o primeiro nome (mais carinhoso na mensagem).
     const sinaisHtml = (sinais || []).map(a => {
       const cli = a.clientes || {}; const pnome = (cli.nome || 'Cliente').split(' ')[0];
       return `<div class="item">
@@ -241,11 +398,16 @@
         <button class="btn btn-rose btn-sm" data-sinal-ok="${a.id}" data-nome="${esc(pnome)}" data-valor="${a.sinal_valor}">Recebi</button>
       </div>`; }).join('');
 
+    // Saudação pela hora do dia (antes das 12h, Bom dia; antes das 18h, Boa tarde)
+    // e a data por extenso em português ("segunda-feira, 20 de outubro").
     const h = new Date().getHours();
     const saud = h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     const nome = (empresa.profissional || eu.nome || '').split(' ')[0];
     const hojeTxt = new Date().toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
 
+    // Faixa de aviso no topo do Início, conforme a situação do acesso:
+    // em análise (tranquiliza) · teste grátis (quantos dias faltam) ·
+    // mensalidade vencida mas ainda na carência (quantos dias até pausar).
     const s = situacaoAcesso();
     let faixa = '';
     if (s.analise) {
@@ -262,6 +424,8 @@
         <a href="#assinatura" class="btn btn-rose btn-sm">Pagar com Pix</a></div>`;
     }
 
+    // Próximos atendimentos: hora, cliente, serviço, valor, situação e o botão de
+    // WhatsApp com a mensagem de confirmação pronta.
     const proximos = (r.proximos || []).map(a => `
       <div class="item">
         <div class="hora">${horaBR(a.inicio)}<div class="muted" style="font-size:.66rem;font-weight:500">${dataCurta(a.inicio)}</div></div>
@@ -273,6 +437,7 @@
         ${a.whatsapp ? `<a class="btn btn-wa btn-icon" href="${linkWa(a.whatsapp, `Oi, ${(a.cliente || '').split(' ')[0]}! Passando para confirmar seu horário de ${a.servico} ${dataCurta(a.inicio)} às ${horaBR(a.inicio)}. 💖`)}" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i></a>` : ''}
       </div>`).join('');
 
+    // Aniversariantes do dia, com o botão "Parabéns + vale" (data-aniv = posição na lista).
     const aniv = (r.aniversariantes || []).map((c, i) => `
       <div class="item">
         <div class="hora" style="color:var(--gold)"><i class="bi bi-cake2"></i></div>
@@ -280,8 +445,14 @@
         ${c.whatsapp ? `<button class="btn btn-gold btn-sm" data-aniv="${i}"><i class="bi bi-gift me-1"></i>Parabéns + vale</button>` : ''}
       </div>`).join('');
 
+    // Lucro do mês = faturamento − despesas (números vindos do resumo_inicio).
     const lucro = Number(r.faturamento_mes) - Number(r.despesas_mes);
 
+    // Monta a tela do Início: faixa, saudação, 4 números (KPIs), primeiros passos,
+    // novidades, meta do mês, próximos atendimentos, "precisa da sua atenção",
+    // sinais, aniversariantes, gráfico de 7 dias e o link de agendamento.
+    // cartaoMeta recebe também quantas clientes sumidas não foram chamadas nos
+    // últimos 15 dias (15 * 864e5 = 15 dias em milissegundos).
     box.innerHTML = `
       ${faixa}
       <div class="ola">
@@ -332,12 +503,17 @@
         </div>
       </div>`;
 
+    // Depois de colocar o HTML na tela, desenha o gráfico e liga os botões.
     desenharGrafico(r.semana || []);
     $$('[data-meta]').forEach(b => b.onclick = editarMeta);
     // parabéns personalizado com vale (tela de Clientes)
+    // Busca a ficha completa das aniversariantes (pelo WhatsApp), para o
+    // "Parabéns + vale" do clientes.js ter todos os dados.
     const { data: anivCli } = (r.aniversariantes || []).length
       ? await sb.from('clientes').select('*').eq('empresa_id', empresa.id).in('whatsapp', r.aniversariantes.map(c => c.whatsapp).filter(Boolean))
       : { data: [] };
+    // Botão "Recebi" do sinal: marca o sinal como pago e o horário como confirmado,
+    // depois redesenha o Início (ir()).
     $$('[data-sinal-ok]').forEach(b => b.onclick = async () => {
       if (!confirm(`Confirma que o sinal de ${moeda(b.dataset.valor)} da ${b.dataset.nome} caiu na sua conta?`)) return;
       carregando(b, true, '...');
@@ -346,6 +522,7 @@
       if (er) { carregando(b, false); return toast(erroPt(er), 'erro'); }
       toast('Sinal recebido! Horário confirmado ✨', 'ok'); ir();
     });
+    // Botão "Parabéns + vale": abre a janela de parabéns do clientes.js (window.CLIENTES).
     $$('[data-aniv]').forEach(b => b.onclick = () => {
       const a = r.aniversariantes[b.dataset.aniv];
       const c = (anivCli || []).find(x => x.whatsapp === a.whatsapp);
@@ -359,6 +536,8 @@
   // A CADA VERSÃO: coloque os itens novos no TOPO da lista, com a versão. O card volta a aparecer
   // para todas (mesmo quem tocou em "Já vi") e mostra as novidades das 2 últimas versões.
   // area: só aparece para studios daquela área (definida no /super); sem area = para todas.
+  // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
+  // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
     { v: '1.34', ic: 'bi-stars', cor: '#B76E79', t: 'Promoção em destaque no link', s: 'Serviços → abra o serviço → "Promoção em destaque": nome (ex.: Outubro Rosa), preço "de" e até quando. Aparece no topo do seu link', href: '#servicos' },
     { v: '1.33', ic: 'bi-lightning-charge', cor: '#C9A45C', t: 'Avisar que vagou horário', s: 'Horário relâmpago agora pode ser "Sem desconto": só avisa que abriu vaga. Ou escolha um desconto, se quiser', href: '#vitrine?aba=relampago' },
@@ -379,11 +558,18 @@
     { v: '1.17', ic: 'bi-scissors', cor: '#9C6B53', area: 'cabelo', t: 'Painel da cabeleireira', s: 'Lavagem de 72h depois da química e cuidados no WhatsApp', href: '#cabelo' },
     { v: '1.16', ic: 'bi-box2-heart', cor: '#B76E79', t: 'Pacotes com valor por tipo/tamanho', s: 'Recebendo no início, no fim ou a cada sessão', href: '#servicos?aba=pacotes' },
   ];
+  // novidadesVisiveis(): filtra pela área do studio, pega as 2 versões mais
+  // novas (new Set tira repetidas; a lista está da mais nova para a mais velha)
+  // e cria um id, ex.: 'novidades-1.34'. Esse id é a "marca" no localStorage
+  // de que ela tocou em "Já vi". Como o id muda a cada versão nova, o cartão
+  // volta a aparecer sozinho.
   const novidadesVisiveis = () => {
     const minhas = NOVIDADES.filter(n => !n.area || (empresa.areas || []).includes(n.area));
     const versoes = [...new Set(minhas.map(n => n.v))].slice(0, 2);
     return { itens: minhas.filter(n => versoes.includes(n.v)), id: 'novidades-' + (versoes[0] || '') };
   };
+  // cartaoNovidades(): devolve o HTML do cartão, ou '' (nada) se não houver
+  // novidades ou se ela já tocou em "Já vi" nesta versão.
   function cartaoNovidades() {
     const { itens, id } = novidadesVisiveis();
     if (!itens.length) return '';
@@ -395,12 +581,18 @@
         <span class="flex-grow-1"><b>${esc(n.t)}</b><small>${esc(n.s)}</small></span><i class="bi bi-chevron-right"></i></a>`).join('')}
     </div>`;
   }
+  // "Já vi": guarda a marca no localStorage e tira o cartão da tela.
   document.addEventListener('click', (ev) => {
     if (!ev.target.closest('[data-fechar-novidades]')) return;
     try { localStorage.setItem(novidadesVisiveis().id, '1'); } catch (e) {}
     const c = document.getElementById('cardNovidades'); if (c) c.remove();
   });
 
+  // META DO MÊS. cartaoMeta(feito, atend, voltar) recebe o faturamento do mês,
+  // quantos atendimentos foram feitos e quantas clientes sumiram.
+  // Sem meta definida: convite para definir. Com meta: barra de progresso e
+  // "quanto falta". Exemplo: meta R$ 5.000, feito R$ 3.000, 20 atendimentos →
+  // ticket médio R$ 150 → faltam R$ 2.000, uns 14 atendimentos.
   function cartaoMeta(feito, atend, voltar) {
     const meta = Number(empresa.meta_mensal) || 0;
     const dicaVoltar = voltar ? `<a href="#clientes?f=voltar" class="meta-dica"><i class="bi bi-arrow-repeat me-1"></i>${voltar} cliente(s) passaram do tempo de voltar. Chamar agora →</a>` : '';
@@ -408,6 +600,9 @@
         <div class="meta-ic"><i class="bi bi-bullseye"></i></div>
         <div class="flex-grow-1"><b style="color:var(--plum)">Qual é a sua meta do mês?</b><div class="muted small">Defina quanto quer faturar e acompanhe aqui todo dia.</div></div>
         <button class="btn btn-rose btn-sm" data-meta>Definir meta</button></div>${dicaVoltar}</div>`;
+    // pct nunca passa de 100%; falta nunca fica negativa.
+    // new Date(ano, mês + 1, 0) = o último dia do mês atual (o "dia 0" do próximo mês).
+    // restam = dias que faltam no mês, contando hoje. ticket = valor médio por atendimento.
     const pct = Math.min(100, Math.round(feito / meta * 100)), falta = Math.max(0, meta - feito);
     const hoje = new Date(), ultimo = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 0).getDate(), restam = ultimo - hoje.getDate() + 1;
     const ticket = atend ? feito / atend : 0;
@@ -421,6 +616,9 @@
       <div class="meta-barra"><span style="width:${pct}%"></span></div>
       <div class="small mt-2">${txt}</div>${dicaVoltar}</div>`;
   }
+  // editarMeta(): pergunta o valor (prompt), aceita "5.000,00" ou "5000"
+  // (tira pontos de milhar e troca vírgula por ponto) e salva em empresas.meta_mensal.
+  // Deixar vazio remove a meta.
   async function editarMeta() {
     const atual = Number(empresa.meta_mensal) || '';
     const v = prompt('Quanto você quer faturar este mês? (R$)', atual ? String(atual).replace('.', ',') : '');
@@ -434,12 +632,21 @@
   }
 
   // ---------- primeiros passos guiados (some quando tudo estiver feito) ----------
+  // PRIMEIROS PASSOS: um checklist para a profissional nova. POR QUÊ? Quem
+  // não configura o básico nos primeiros dias desiste do sistema; a lista
+  // mostra exatamente o que falta. Cada studio tem sua marca "Esconder" no
+  // localStorage ('passos-ocultos-<id>').
+  // passosIniciais() devolve um esqueleto (cartão "carregando") e agenda o
+  // preenchimento para logo depois (setTimeout 0 = "assim que o HTML estiver na tela").
   const PASSOS_OCULTO = () => 'passos-ocultos-' + empresa.id;
   function passosIniciais() {
     try { if (localStorage.getItem(PASSOS_OCULTO())) return ''; } catch (e) {}
     setTimeout(preencherPassos, 0);
     return '<div class="card-db" id="cardPassos"><div class="esqueleto" style="height:180px"></div></div>';
   }
+  // preencherPassos(): conta serviços ativos, clientes e agendamentos que vieram
+  // pelo link (count exato, sem trazer as linhas) e testa se os avisos estão
+  // ligados neste aparelho (mesma lógica do avisos.js).
   async function preencherPassos() {
     const box = $('#cardPassos'); if (!box) return;
     const [rs, rc, rl] = await Promise.all([
@@ -450,6 +657,9 @@
     let avisos = false;
     try { const reg = await navigator.serviceWorker.getRegistration('/'); avisos = !!(reg && await reg.pushManager.getSubscription()) && Notification.permission === 'granted'; } catch (e) {}
     const h = empresa.horarios || {};
+    // Cada passo: ok (já feito?), txt, dica e href (para onde levar).
+    // Regras: horários = algum dia com faixa de horário; clientes = pelo menos 5;
+    // link = já recebeu 1 agendamento pelo link.
     const passos = [
       { ok: (rs.count || 0) > 0, txt: 'Cadastrar seus serviços e preços', dica: 'Nome, preço e quanto tempo leva', href: '#servicos' },
       { ok: Object.values(h).some(t => (t || []).length), txt: 'Colocar seus dias e horários de trabalho', dica: 'O link só mostra horários livres dentro deles', href: '#servicos?aba=horarios' },
@@ -459,6 +669,8 @@
       { ok: avisos, txt: 'Ligar os avisos neste celular', dica: 'Ele toca a cada agendamento novo', href: '#avisos' },
       { ok: !!(empresa.logo_url || empresa.foto_url), txt: 'Colocar sua logo, foto e cores', dica: 'Seu link fica com a cara do seu studio', href: '#aparencia' },
     ];
+    // Tudo feito? O cartão some sozinho. Senão, desenha a barra e a lista
+    // (o feito aparece riscado; o que falta, com número e dica).
     const feitos = passos.filter(p => p.ok).length;
     if (feitos === passos.length) { box.remove(); return; }
     const pct = Math.round(feitos / passos.length * 100);
@@ -475,6 +687,10 @@
     $('#passosEsconder').onclick = () => { try { localStorage.setItem(PASSOS_OCULTO(), '1'); } catch (e) {} box.remove(); };
   }
 
+  // desenharGrafico(semana): gráfico de barras dos últimos 7 dias usando a
+  // biblioteca Chart.js (window.Chart). Recebe [{ dia: '2026-10-20', valor: 350 }, ...].
+  // A cor vem da cor principal do studio (variável CSS --rose).
+  // O "T12:00:00" (meio-dia) evita que o fuso horário faça a data voltar 1 dia.
   function desenharGrafico(semana) {
     const cv = $('#grafSemana'); if (!cv || !window.Chart) return;
     const cor = getComputedStyle(document.documentElement).getPropertyValue('--rose').trim() || '#B76E79';
@@ -495,6 +711,7 @@
     });
   }
 
+  // dataCurta(iso): "hoje", "amanhã" ou "20/10". nomeStatus: traduz a situação do agendamento.
   const dataCurta = (iso) => {
     const d = D.isoLocal(iso);
     const hoje = hojeISO();
@@ -508,6 +725,11 @@
   // =================================================================
   //  MAIS (celular)
   // =================================================================
+  // pagMais(box): a tela "Mais" do celular, com a lista de todas as outras telas.
+  // linha(...) é uma mini "fábrica" de HTML para cada item da lista
+  // (endereço, ícone, cor, texto, explicação e atributos extras).
+  // O item Cabelo nasce escondido (data-so-cabelo) e o cabelo.js mostra só
+  // para studios dessa área.
   function pagMais(box) {
     const linha = (href, ic, cor, txt, sub, extra = '') => `
       <a class="mais-linha" href="${href}" ${extra}>
@@ -558,6 +780,11 @@
   }
 
   // link secreto (.ics) que o Google Agenda assina
+  // desenharGoogleAgenda(): mostra o link secreto da agenda (formato .ics,
+  // que o Google Agenda e o iPhone sabem "assinar") ou o botão para gerá-lo.
+  // O token é uma senha no próprio link: quem tem o link vê a agenda, por isso
+  // dá para gerar um novo (rpc gerar_token_agenda) e o antigo para de funcionar.
+  // Quem monta o arquivo .ics é a Edge Function agenda-ics.
   function desenharGoogleAgenda() {
     const box = $('#gAgenda'); if (!box) return;
     const url = empresa.agenda_token ? `${C.SUPABASE_URL.replace(/\/+$/, '')}/functions/v1/agenda-ics?t=${empresa.agenda_token}` : null;
@@ -585,6 +812,11 @@
   //  CONFIGURAÇÕES
   // =================================================================
   // ---------- baixar meus dados (planilha CSV, de 1000 em 1000) ----------
+  // EXPORTAR CSV. POR QUÊ? "Os dados são seus": ela pode levar as clientes e o
+  // histórico para uma planilha quando quiser (e isso passa confiança).
+  // buscarTudo(fazer): o Supabase entrega no máximo 1000 linhas por vez, então
+  // busca de 1000 em 1000 (range(0, 999), range(1000, 1999)...) até acabar,
+  // com limite de segurança de 50.000. "fazer" é uma função que monta a consulta.
   async function buscarTudo(fazer) {
     const todos = [];
     for (let de = 0; ; de += 1000) {
@@ -595,11 +827,20 @@
     }
     return todos;
   }
+  // baixarCsv(nome, linhas): transforma uma lista de linhas numa planilha CSV e baixa.
+  // - cada valor vai entre aspas (aspas internas viram "") e separado por ";"
+  //   (o Excel brasileiro espera ";", porque a vírgula é usada nos números);
+  // - '\ufeff' no começo (BOM) faz o Excel entender os acentos;
+  // - Blob + createObjectURL criam um "arquivo" na memória; um link <a download>
+  //   invisível é clicado sozinho para baixar; depois a memória é liberada.
   function baixarCsv(nome, linhas) {
     const csv = '\ufeff' + linhas.map(c => c.map(v => `"${String(v ?? '').replace(/"/g, '""')}"`).join(';')).join('\r\n');
     const u = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
     const a = document.createElement('a'); a.href = u; a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(u), 2000);
   }
+  // exportar(tipo, btn): monta a planilha de "clientes" ou de "atendimentos".
+  // O nome do arquivo leva o slug e a data. Ex.: clientes-kellystudio-2026-10-20.csv
+  // A primeira linha são os títulos das colunas; as datas e telefones saem formatados.
   async function exportar(tipo, btn) {
     carregando(btn, true, 'Preparando...');
     try {
@@ -609,6 +850,7 @@
         baixarCsv(`clientes-${base}-${hoje}.csv`, [['Nome', 'WhatsApp', 'E-mail', 'Nascimento', 'Alergias', 'Observações', 'Cadastrada em']]
           .concat(l.map(c => [c.nome, c.whatsapp ? foneBonito(c.whatsapp) : '', c.email, c.nascimento ? D.dataBR(c.nascimento) : '', c.alergias, c.observacoes, c.criado_em ? D.dataBR(c.criado_em.slice(0, 10)) : ''])));
         toast(`${l.length} cliente(s) baixadas! 💖`, 'ok');
+      // Atendimentos: valor = preço − desconto, com vírgula (padrão brasileiro).
       } else {
         const l = await buscarTudo(() => sb.from('agendamentos').select('inicio, servico_nome, status, preco, desconto, forma_pagamento, pago, ficha_tecnica, clientes(nome, whatsapp)')
           .eq('empresa_id', empresa.id).order('inicio', { ascending: false }));
@@ -622,6 +864,8 @@
     carregando(btn, false);
   }
 
+  // pagConfig(box): tela Configurações (dados do studio, link, Google Agenda e
+  // baixar dados). Todo valor vindo do banco passa por esc() antes de entrar no HTML.
   function pagConfig(box) {
     const e = empresa;
     box.innerHTML = `
@@ -674,6 +918,9 @@
           </div>
         </div>
       </div>`;
+    // Liga as partes da tela: Google Agenda, botões de baixar e o formulário.
+    // Ao salvar: tira espaços (trim), guarda só os números do WhatsApp e tira o "@"
+    // do Instagram. "|| null" grava vazio como "sem valor" no banco.
     desenharGoogleAgenda();
 
     $$('[data-exportar]', box).forEach(b => b.onclick = () => exportar(b.dataset.exportar, b));
@@ -691,6 +938,9 @@
 
   }
 
+  // salvarEmpresa(campos): grava as mudanças do studio (só os campos enviados),
+  // avisa "Salvo!" e recarrega o studio para a tela ficar atualizada.
+  // Devolve true/false. As outras telas usam pelo APP.salvarEmpresa({...}).
   async function salvarEmpresa(campos) {
     const { error } = await sb.from('empresas').update(campos).eq('id', empresa.id);
     if (error) { toast(erroPt(error), 'erro'); return false; }
@@ -700,11 +950,18 @@
   }
 
   // reduz a imagem (máx. 800px; ou recorta quadrada no centro) e envia para o Storage (pasta do studio)
+  // POR QUE reduzir? Foto de celular pesa vários MB; reduzida em .webp fica
+  // leve, carrega rápido no link e gasta menos espaço.
+  // Recebe: arquivo (do <input type=file>), prefixo (ex.: 'logo') e opc
+  // ({ quadrado: 400 } ou { max: 1200 }). Devolve o endereço público da imagem.
+  // 1) Abre o arquivo como imagem (Promise: espera a imagem carregar).
   async function enviarImagem(arquivo, prefixo, opc = {}) {
     const img = await new Promise((ok, erro) => {
       const i = new Image(); i.onload = () => ok(i); i.onerror = () => erro(new Error('Imagem inválida.'));
       i.src = URL.createObjectURL(arquivo);
     });
+    // 2) Desenha a imagem num <canvas> (uma "tela de pintura" invisível) já no tamanho novo:
+    // quadrado = recorta o centro; senão = reduz mantendo a proporção.
     const cv = document.createElement('canvas');
     if (opc.quadrado) {
       const lado = Math.min(img.width, img.height), t = Math.min(opc.quadrado, lado);
@@ -715,6 +972,9 @@
       cv.width = Math.round(img.width * esc_); cv.height = Math.round(img.height * esc_);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
     }
+    // 3) Converte para .webp (qualidade 86%) e envia para o Storage do Supabase
+    // (o "HD" de arquivos), na pasta com o id do studio. Date.now() no nome evita
+    // que o navegador mostre a foto antiga guardada.
     const blob = await new Promise(ok => cv.toBlob(ok, 'image/webp', 0.86));
     const caminho = `${empresa.id}/${prefixo}-${Date.now()}.webp`;
     const { error } = await sb.storage.from('fotos').upload(caminho, blob, { contentType: 'image/webp', upsert: true });
@@ -725,6 +985,9 @@
   // =================================================================
   //  MINHA CONTA
   // =================================================================
+  // pagPerfil(box): tela Minha conta. sb.auth.getUser() diz quem está logado
+  // (o e-mail aparece só para leitura). Trocar a senha usa sb.auth.updateUser;
+  // antes, confere se as duas senhas digitadas são iguais.
   async function pagPerfil(box) {
     const { data: u } = await sb.auth.getUser();
     box.innerHTML = `
@@ -756,6 +1019,11 @@
   // =================================================================
   //  TEMPO REAL: chegou agendamento pelo link → aviso na tela + atualiza
   // =================================================================
+  // TEMPO REAL. O Supabase consegue "avisar" o navegador quando uma linha
+  // de uma tabela muda (Realtime). Assim o Início se atualiza sozinho e toca
+  // um sininho quando chega agendamento pelo link, sem recarregar a página.
+  // Os sons são "fabricados" na hora com a Web Audio API (não há arquivo de áudio):
+  // cada nota é [frequência em Hz, quando começa em segundos].
   function tempoReal() {
     // um "sininho" diferente para cada aviso: [nota, quando começa (s)]
     const SONS = {
@@ -763,6 +1031,7 @@
       remarcado: [[880, 0], [1175, 0.2], [880, 0.4], [1175, 0.6]],                 // vai e volta
       cancelado: [[988, 0], [784, 0.22], [587, 0.44]],                             // desce: atenção
     };
+    // contexto(): cria (uma vez só) o "aparelho de som" do navegador e o acorda se estiver pausado.
     let ctx = null;
     const contexto = () => {
       if (!ctx) ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -771,6 +1040,9 @@
     };
     // o navegador só libera som depois do primeiro toque na tela
     ['pointerdown', 'keydown'].forEach(ev => window.addEventListener(ev, () => { try { contexto(); } catch (e) {} }, { once: true }));
+    // tocar(tipo): toca a melodia do tipo ('novo', 'remarcado' ou 'cancelado').
+    // Para cada nota: um oscilador (gera o som) + um ganho (volume) que sobe
+    // rápido e some devagar, como um sino. try/catch: som nunca pode travar o app.
     const tocar = (tipo = 'novo') => {
       try {
         const c = contexto(), t0 = c.currentTime + 0.05;
@@ -788,12 +1060,20 @@
       } catch (e) {}
     };
     window.tocarSom = tocar;   // a página Avisos usa para testar
+    // sb.channel(...).on('postgres_changes', ...): "me avise de qualquer mudança
+    // (INSERT, UPDATE...) na tabela agendamentos DESTE studio".
+    // p.new = a linha como ficou; p.old = como era antes.
+    // - INSERT vindo do link → "Novo agendamento"; cliente cancelou → "cancelou";
+    //   aviso_pendente 'remarcado' → "remarcou".
     sb.channel('agenda-' + empresa.id)
       .on('postgres_changes', { event: '*', schema: 'public', table: 'agendamentos', filter: `empresa_id=eq.${empresa.id}` }, (p) => {
         const n = p.new || {}, v = p.old || {};
         if (p.eventType === 'INSERT' && n.origem === 'link') { toast('Novo agendamento pelo link! ✨', 'ok'); tocar('novo'); }
         else if (p.eventType === 'UPDATE' && n.status === 'cancelado' && n.cancelado_por === 'cliente' && v.status !== 'cancelado') { toast('Uma cliente cancelou pelo link.', 'info'); tocar('cancelado'); }
         else if (p.eventType === 'UPDATE' && n.aviso_pendente === 'remarcado') { toast('Uma cliente remarcou pelo link.', 'info'); tocar('remarcado'); }
+        // Avisa as outras telas (ex.: a Agenda) com um evento próprio 'agenda-mudou'.
+        // Se ela está no Início, redesenha. O setTimeout de 600 ms junta várias
+        // mudanças seguidas num redesenho só (para não piscar).
         window.dispatchEvent(new CustomEvent('agenda-mudou'));
         const pag = (location.hash || '#inicio').slice(1).split('?')[0];
         if (pag === 'inicio' || pag === '') { clearTimeout(tempoReal.t); tempoReal.t = setTimeout(ir, 600); }
@@ -802,6 +1082,9 @@
   }
 
   // ---------- início ----------
+  // ARRANQUE: o que roda ao abrir o painel, nesta ordem:
+  // mostra a versão e o link do suporte; carrega o studio (se falhar, para);
+  // passa a escutar a troca de hash; liga o tempo real; e mostra a primeira tela.
   $('#versao').textContent = D.VERSAO;
   $('#menuSuporte').href = linkWa(C.SUPORTE_WHATSAPP, 'Olá! Preciso de ajuda com o DuoTech Beauty.');
   if (!(await carregarEmpresa())) return;

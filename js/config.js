@@ -34,7 +34,7 @@ window.CONFIG = {
   EMPRESA_DONA: 'DuoTech Sistemas',
 
   // WhatsApp de suporte no formato internacional (55 + DDD + número).
-  SUPORTE_WHATSAPP: '5517991430029',
+  SUPORTE_WHATSAPP: '5516992908583',
 
   // Versão "de documentação". A versão que realmente avisa sobre
   // atualização é a DB.VERSAO (em js/base.js) e a VERSAO do sw.js.

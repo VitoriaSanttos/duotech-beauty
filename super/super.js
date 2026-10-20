@@ -1,30 +1,91 @@
 // =====================================================================
 //  Painel da plataforma (DuoTech) — studios, acessos, planos
 // =====================================================================
+//
+// ---------------------------------------------------------------------
+// PARA QUE SERVE ESTE ARQUIVO (explicado para quem está aprendendo)
+// ---------------------------------------------------------------------
+// Este é o "cérebro" do SEU painel, Vitória: a página /super/. Só quem tem
+// o perfil do tipo "super" (você, a dona da DuoTech) consegue usar. Daqui
+// você cuida da plataforma inteira, ou seja, de TODOS os studios:
+//   • Studios     → criar um studio novo com login e senha, editar plano,
+//                   situação, vencimento, trocar senha, excluir, "entrar" no
+//                   painel do studio para ajudar a profissional;
+//   • Saúde       → quem está usando bem e quem está em risco de cancelar;
+//   • Interessadas→ as pessoas (leads) que se cadastraram na página de vendas;
+//   • Pagamentos  → confirmar os Pix que as profissionais disseram ter pago;
+//   • Meu Pix e planos → sua chave Pix, preços, oferta Fundadora, Asaas,
+//                   "Indique e ganhe" e o botão que libera o Diamante.
+//
+// QUEM CHAMA: o arquivo super/index.html carrega este script (depois do
+// js/config.js e do js/base.js). Ele roda NO NAVEGADOR, no seu celular ou
+// computador.
+//
+// DADOS: lê e grava direto nas tabelas do Supabase (empresas, planos,
+// faturas, leads, plataforma_config, empresas_notas) e chama funções do
+// banco (rpc) como resumo_plataforma, saude_plataforma, confirmar_pagamento.
+//
+// "SOU_SUPER" (conceito novo): no banco existe a função sou_super(), que
+// responde "sim" só quando quem está logada é a super. As regras de
+// segurança (RLS, veja o GUIA-DO-CODIGO.md) usam essa função: por isso SÓ
+// você consegue ver a lista de todos os studios e mexer neles. Mesmo que
+// alguém copiasse este arquivo, o banco recusaria, porque a pessoa não é
+// super. A segurança de verdade está no banco, não aqui.
+//
+// SEGREDOS: este arquivo NÃO tem nenhuma chave secreta (ele roda no
+// navegador, onde tudo é visível). Coisas que precisam da chave-mestra, como
+// CRIAR o login de uma profissional, são pedidas à Edge Function
+// "plataforma" (supabase/functions/plataforma/index.ts), que roda no
+// servidor e confere se quem pediu é mesmo a super.
+// ---------------------------------------------------------------------
+//
+// "(async function () { ... })();" = uma função que é criada e já executada
+// na hora. "async" deixa usar "await" (esperar o banco responder) lá dentro.
 (async function () {
+  // Pega as ferramentas comuns do js/base.js (window.DB). Exemplos:
+  //   sb = conexão com o Supabase;  $('#id') = acha um elemento da página;
+  //   esc = deixa um texto seguro para pôr no HTML; moeda(49.9) = "R$ 49,90";
+  //   toast('Salvo!', 'ok') = aquele aviso que aparece e some;
+  //   funcao('plataforma', {...}) = chama uma Edge Function.
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR, diasAte, slugify, gerarSenha,
     linkWa, foneBonito, funcao, C } = D;
 
+  // O "porteiro": só deixa ficar quem é do tipo 'super'. Se não for, o
+  // exigirLogin manda para outra página e devolve null, e aqui paramos.
   const eu = await D.exigirLogin(['super']);
   if (!eu) return;
 
+  // Preenche o topo: número da versão, a letra do avatar e o começo do
+  // endereço dos links (ex.: "duotech.app/") no formulário de novo studio.
   $('#versao').textContent = D.VERSAO;
   $('#avatar').textContent = (eu.nome || 'D')[0].toUpperCase();
   $('#nBase').textContent = location.host + '/';
 
+  // As janelinhas (modais) do Bootstrap: Novo studio, Acessos e Editar.
   const mNovo = new bootstrap.Modal('#mNovo');
   const mAcessos = new bootstrap.Modal('#mAcessos');
   const mEditar = new bootstrap.Modal('#mEditar');
 
+  // Memória da tela:
+  //   studios  → a lista de todos os studios que veio do banco;
+  //   planos   → os planos por id (ex.: planos.pro.nome = "Pro");
+  //   filtro   → o botão de filtro escolhido (todos, teste, ativa...);
+  //   editando → o studio aberto na janela "Editar".
   let studios = [];
   let planos = {};
   let filtro = 'todos';
   let editando = null;
 
+  // Nome bonito de cada situação, para mostrar no selo do cartão.
   const NOME_SIT = { teste: 'Em teste', ativa: 'Pagando', atrasada: 'Atrasada', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
 
   // ---------- carregar ----------
+  // carregar: busca, AO MESMO TEMPO (Promise.all), os studios, os planos e o
+  // resumo da plataforma (rpc resumo_plataforma, que soma o MRR = quanto entra
+  // por mês com quem está pagando). Depois preenche os números do topo
+  // (pagando, em teste, atrasadas, MRR), desenha a lista e atualiza as
+  // bolinhas de contagem do menu (pagamentos pendentes, leads novas, risco).
   async function carregar() {
     const [r1, r2, r3] = await Promise.all([
       sb.from('empresas').select('*').order('criado_em', { ascending: false }),
@@ -43,6 +104,13 @@
     contarPendentes(); contarLeads(); contarRisco();
   }
 
+  // sit(e) = a situação REAL do studio, calculada na hora. Por quê? O banco
+  // guarda "ativa", mas se o pago_ate já passou, na prática ela está
+  // atrasada. Exemplos:
+  //   situacao 'ativa', pago_ate ontem   → 'atrasada';
+  //   situacao 'teste', teste acabou     → 'atrasada';
+  //   disse "Já paguei" (analise_ate no futuro) → continua liberada enquanto
+  //   você não confere o Pix ("Em análise").
   // situação de verdade (ativa com vencimento passado = atrasada; teste acabado = atrasada)
   function sit(e) {
     const hoje = D.hojeISO();
@@ -52,6 +120,8 @@
     return e.situacao;
   }
 
+  // vencimentoTexto: a frase de vencimento do cartão.
+  // Ex.: "Teste: faltam 4 dia(s)", "Venceu há 2 dia(s)", "Pago até 10/11/2026".
   function vencimentoTexto(e) {
     if (e.situacao === 'teste') {
       const d = diasAte(e.teste_ate);
@@ -64,6 +134,10 @@
     return 'Sem pagamento registrado';
   }
 
+  // render: desenha os cartões dos studios na tela "Studios". Primeiro filtra
+  // pelo botão escolhido e pelo que foi digitado na busca (procura no nome,
+  // profissional, cidade, e-mail e endereço do link). Ex.: buscar "bella"
+  // mostra o "Studio Bella".
   function render() {
     const q = $('#busca').value.trim().toLowerCase();
     const lista = studios.filter(e => {
@@ -73,6 +147,7 @@
       return [e.nome, e.profissional, e.cidade, e.email, e.slug].some(v => (v || '').toLowerCase().includes(q));
     });
 
+    // Lista vazia: mostra um aviso (e o botão "Novo studio" se não há nenhum).
     const box = $('#listaStudios');
     if (!lista.length) {
       box.innerHTML = `<div class="col-12"><div class="card-db vazio"><i class="bi bi-shop"></i>
@@ -82,6 +157,11 @@
       return;
     }
 
+    // Para cada studio, monta o HTML de um cartão: logo (ou a inicial com as
+    // cores do studio), nome, /endereço, selo da situação, plano, vencimento,
+    // áreas, cidade, WhatsApp e os botões Entrar / Editar / WhatsApp.
+    // Tudo que veio do banco passa pelo esc(...), para ninguém conseguir
+    // "injetar" código na sua página pelo nome de um studio.
     box.innerHTML = lista.map(e => {
       const ini = esc((e.nome || '?').trim()[0].toUpperCase());
       const img = e.logo_url || e.foto_url;
@@ -117,6 +197,9 @@
   }
 
   // ---------- ações da tela ----------
+  // Um único "ouvinte" de cliques para a página toda: vê qual botão foi
+  // tocado pelo atributo data-... e chama a função certa. Ex.: o botão
+  // <button data-editar="ID"> abre a janela de editar daquele studio.
   document.addEventListener('click', (ev) => {
     const t = ev.target.closest('[data-novo],[data-sair],[data-entrar],[data-editar],[data-embreve]');
     if (!t) return;
@@ -128,6 +211,7 @@
     else if (t.dataset.embreve) toast(t.dataset.embreve, 'info');
   });
 
+  // Busca: redesenha a cada letra. Filtros: marca o botão escolhido e redesenha.
   $('#busca').oninput = render;
   $('#filtros').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
@@ -135,22 +219,38 @@
     filtro = b.dataset.f; render();
   };
 
+  // "Entrar" no painel de um studio: guarda qual studio você escolheu e abre
+  // o /app/ como se fosse ele. Serve para ajudar a profissional a configurar.
+  // (O banco deixa porque você é super; uma profissional comum não conseguiria.)
   function entrarNoPainel(id) {
     try { localStorage.setItem('duo_empresa', id); } catch (e) {}
     location.href = '/app/?empresa=' + id;
   }
 
   // ---------- área de atuação (o que aparece no sistema de cada studio) ----------
+  // AREAS: as áreas de atuação possíveis (código e nome). A área muda o que
+  // aparece no sistema do studio (ex.: "cabelo" libera o menu Cabelo).
   const AREAS = [['cabelo', 'Cabelo'], ['sobrancelha', 'Sobrancelhas'], ['cilios', 'Cílios'], ['unhas', 'Unhas'],
     ['estetica', 'Estética'], ['laser', 'Laser'], ['maquiagem', 'Maquiagem'], ['outros', 'Outros']];
+  // caixasArea desenha as caixinhas de marcar; areasMarcadas devolve quais
+  // estão marcadas. Ex.: ['cabelo', 'unhas'].
   const caixasArea = (box, nome, marcadas) => {
     $(box).innerHTML = AREAS.map(([v, t]) => `<label class="form-check"><input class="form-check-input" type="checkbox" name="${nome}" value="${v}" ${(marcadas || []).includes(v) ? 'checked' : ''}> <span class="form-check-label">${t}</span></label>`).join('');
   };
   const areasMarcadas = (nome) => $$(`input[name=${nome}]:checked`).map(i => i.value);
 
   // ---------- novo studio ----------
+  // ---- Novo studio ----
+  // slugManual: vira true quando você mexe no endereço à mão (aí o nome para
+  // de mudar o endereço sozinho). leadDoNovo: se o studio está sendo criado a
+  // partir de uma interessada, guarda qual, para marcá-la como "em teste".
   let slugManual = false;
   let leadDoNovo = null;
+  // abrirNovo: limpa e abre o formulário. Já gera uma senha, põe 15 dias de
+  // teste e plano Pro. Se vier "pre" (uma interessada), preenche sozinho:
+  // ex.: lead "Maria Souza", Instagram "maria.lash" → nome "maria lash",
+  // endereço "maria-lash", profissional "Maria". O campo de indicação só
+  // aparece se o "Indique e ganhe" estiver ligado.
   function abrirNovo(pre) {
     $('#formNovo').reset();
     $('#nSenha').value = gerarSenha();
@@ -171,10 +271,19 @@
     }
     mNovo.show();
   }
+  // Enquanto digita o nome, o endereço (slug) acompanha: "Studio Bella" →
+  // "studio-bella". Se você editar o endereço, ele para de acompanhar.
   $('#nNome').oninput = () => { if (!slugManual) $('#nSlug').value = slugify($('#nNome').value); };
   $('#nSlug').oninput = () => { slugManual = true; $('#nSlug').value = slugify($('#nSlug').value).replace(/-$/, ''); };
   $('#nGerar').onclick = () => $('#nSenha').value = gerarSenha();
 
+  // CRIAR STUDIO PELA FUNÇÃO "plataforma" (conceito novo): criar um studio
+  // é mais do que gravar uma linha: precisa criar o LOGIN (e-mail e senha) da
+  // profissional no sistema de autenticação do Supabase. Isso exige a
+  // chave-mestra (service role), que NUNCA pode estar no navegador. Por isso
+  // este código só junta os dados do formulário e pede à Edge Function
+  // "plataforma" (acao 'criar_studio'); ela, no servidor, confere que você é
+  // super, cria o login, o studio e o perfil, e devolve o studio criado.
   $('#formNovo').onsubmit = async (ev) => {
     ev.preventDefault();
     const btn = $('#btnCriar'); carregando(btn, true, 'Criando...');
@@ -192,12 +301,17 @@
       senha: $('#nSenha').value,
       obs_duotech: $('#nObs').value.trim(),
     };
+    // Se a função der erro (ex.: e-mail já usado, endereço já existe), mostra
+    // a mensagem e para aqui; nada foi criado.
     let r;
     try { r = await funcao('plataforma', dados); }
     catch (e) { toast(erroPt(e), 'erro'); carregando(btn, false); return; }
     // o studio já existe: a mensagem com login e senha aparece mesmo se algum passo abaixo falhar
     mNovo.hide();
     toast('Studio criado! 🎉', 'ok');
+    // Passos extras depois de criar: salvar as áreas marcadas; registrar a
+    // indicação (rpc registrar_indicacao, com o código de quem indicou); e, se
+    // veio de uma interessada, marcar a lead como "teste" e ligá-la ao studio.
     try {
       if (r.empresa?.id && dados.areas.length) {
         const { error: ea } = await sb.from('empresas').update({ areas: dados.areas }).eq('id', r.empresa.id);
@@ -211,12 +325,16 @@
       }
       if (leadDoNovo) { await sb.from('leads').update({ status: 'teste', empresa_id: r.empresa?.id || null, atualizado_em: new Date().toISOString() }).eq('id', leadDoNovo); leadDoNovo = null; contarLeads(); }
     } catch (e) { toast('Studio criado, mas: ' + erroPt(e), 'erro'); }
+    // Por fim, abre a janela com a mensagem de boas-vindas (login e senha)
+    // e recarrega a lista.
     carregando(btn, false);
     mostrarAcessos({ ...dados, ...(r.empresa || {}) }, dados.email, dados.senha);
     carregar().catch(() => {});
   };
 
   // espera a janela anterior fechar antes de abrir a dos acessos (abrir duas ao mesmo tempo pode falhar)
+  // (esperarFechar devolve uma "promessa" que se cumpre quando a janela
+  // fecha, ou depois de 0,8 segundo, o que vier primeiro.)
   const esperarFechar = (sel) => new Promise(res => {
     const el = document.querySelector(sel);
     if (!el || !el.classList.contains('show')) return res();
@@ -224,6 +342,11 @@
     setTimeout(res, 800);
   });
 
+  // mostrarAcessos: monta a mensagem de boas-vindas pronta para mandar no
+  // WhatsApp da profissional, com o link de acesso, e-mail, senha, o link de
+  // agendamento e (se estiver em teste) até quando vai o teste grátis. A
+  // janela tem botões para copiar ou abrir direto no WhatsApp dela.
+  // O texto entre crases logo abaixo é a própria mensagem.
   async function mostrarAcessos(emp, email, senha) {
     await Promise.all([esperarFechar('#mNovo'), esperarFechar('#mEditar')]);
     const nome = emp.profissional || emp.nome;
@@ -239,6 +362,7 @@ ${location.origin}/${emp.slug}
 
 Dica: no celular, abra o link de acesso e toque em *"Adicionar à tela inicial"* para usar como aplicativo.
 ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_ate)}. Qualquer dúvida, é só me chamar! 💖` : '\nQualquer dúvida, é só me chamar! 💖'}`;
+    // Coloca o texto na janela e prepara os botões WhatsApp e Copiar.
     $('#txtAcessos').textContent = texto;
     $('#btnWaAcessos').href = linkWa(emp.whatsapp || '', texto);
     $('#btnCopiarAcessos').onclick = async () => {
@@ -248,6 +372,10 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   }
 
   // ---------- editar ----------
+  // ---- Editar ----
+  // abrirEditar: acha o studio pelo id e preenche a janela com os dados dele.
+  // As anotações da DuoTech (obs) vêm de outra tabela, empresas_notas, que
+  // só a super enxerga: a profissional nunca vê o que você anotou sobre ela.
   function abrirEditar(id) {
     const e = studios.find(x => x.id === id); if (!e) return;
     editando = e;
@@ -270,10 +398,16 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     mEditar.show();
   }
 
+  // somaDias('2026-10-20', 30) → '2026-11-19'. (O "T12:00:00" usa meio-dia
+  // para o fuso horário não empurrar a data para o dia anterior.)
   const somaDias = (iso, n) => {
     const d = new Date((iso || D.hojeISO()) + 'T12:00:00'); d.setDate(d.getDate() + n);
     return d.toISOString().slice(0, 10);
   };
+  // Botões "+30 dias", "+1 ano" etc. do vencimento: somam a partir do
+  // vencimento atual (se ainda não passou) ou de hoje, e marcam "ativa".
+  // Ex.: pago até 05/11 e hoje é 20/10 → +30 dias = 05/12.
+  // Os botões do teste fazem o mesmo com a data do teste.
   $$('[data-mais]').forEach(b => b.onclick = () => {
     const base = $('#ePago').value && $('#ePago').value > D.hojeISO() ? $('#ePago').value : D.hojeISO();
     $('#ePago').value = somaDias(base, Number(b.dataset.mais));
@@ -286,6 +420,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   });
   $('#eGerar').onclick = () => $('#eSenha').value = gerarSenha();
 
+  // Salvar a edição: grava direto na tabela empresas (o banco permite porque
+  // você é super). "|| null" = se o campo ficou vazio, grava "vazio" de
+  // verdade. Marcar "fundadora" grava também a data em que ela entrou na oferta.
   $('#formEditar').onsubmit = async (ev) => {
     ev.preventDefault();
     const btn = $('#btnSalvarEd'); carregando(btn, true, 'Salvando...');
@@ -313,6 +450,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     carregar();
   };
 
+  // Trocar a senha da profissional: também passa pela função "plataforma"
+  // (acao 'trocar_senha'), porque mexer em login exige a chave-mestra. Depois
+  // mostra a mensagem de acessos com a senha nova para você mandar a ela.
   $('#btnTrocarSenha').onclick = async () => {
     const senha = $('#eSenha').value.trim();
     if (senha.length < 8) return toast('Digite ou gere uma senha com pelo menos 8 caracteres.', 'erro');
@@ -325,6 +465,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     carregando(btn, false);
   };
 
+  // Excluir studio: apaga TUDO dele. Para não acontecer por engano, pede
+  // para digitar o endereço do studio (ex.: "studio-bella"); a função
+  // "plataforma" confere esse texto antes de apagar.
   $('#btnExcluir').onclick = async () => {
     const conf = window.prompt(`Isso apaga o studio "${editando.nome}" e TODOS os dados dele (agenda, clientes, financeiro).\n\nPara confirmar, digite: ${editando.slug}`);
     if (conf === null) return;
@@ -339,6 +482,10 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   //  NAVEGAÇÃO ENTRE TELAS
   // =================================================================
+  // VIEWS: as telas do seu painel e o título de cada uma. A tela muda pelo
+  // "hash" do endereço (ex.: /super/#pagamentos), como no app (veja o GUIA).
+  // trocarView mostra a tela certa, esconde as outras, marca o menu e
+  // carrega os dados daquela tela.
   const VIEWS = { studios: ['vStudios', 'Studios'], saude: ['vSaude', 'Saúde dos studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'] };
   function trocarView() {
     const v = VIEWS[(location.hash || '#studios').slice(1)] ? (location.hash || '#studios').slice(1) : 'studios';
@@ -353,6 +500,8 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   }
   window.addEventListener('hashchange', trocarView);
 
+  // Menu lateral que recolhe: lembra a sua escolha no localStorage
+  // (memória do navegador, só deste aparelho).
   // menu lateral recolhível
   $$('.menu a').forEach(a => { if (!a.title) a.title = a.textContent.trim(); });
   const recolher = (sim) => { document.body.classList.toggle('menu-recolhido', sim); try { localStorage.setItem('duo_menu', sim ? '1' : '0'); } catch (e) {} };
@@ -362,7 +511,21 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   //  SAÚDE DOS STUDIOS (1.15): quem está usando, quem pode cancelar
   // =================================================================
+  // SAÚDE / RISCO DE CANCELAR (conceito novo): uma profissional que não usa
+  // o sistema acaba cancelando. Esta tela olha sinais de uso e dá uma "nota":
+  //   risco   → grave: sem serviços, 7+ dias sem agendamento novo,
+  //             mensalidade vencida ou teste acabado;
+  //   atencao → teste acabando em até 5 dias, link nunca usado, sem Pix,
+  //             avisos do celular desligados;
+  //   ok      → saudável.
+  // Para cada problema já vem uma mensagem pronta (m) para mandar no WhatsApp.
+  // A ideia é você ajudar ANTES de ela desistir.
+  // diasDesde('2026-10-13...') hoje 20/10 → 7.
   const diasDesde = (iso) => iso ? Math.floor((Date.now() - new Date(iso)) / 864e5) : null;
+  // diagnostico(s): recebe os números de um studio (vindos da rpc
+  // saude_plataforma) e devolve { nivel, p }, onde p é a lista de problemas.
+  // Ex.: { nivel: 'risco', p: [{ n: 'risco', t: 'Nenhum agendamento novo há
+  // 9 dias', m: 'Oi, Ana! Tudo bem? ...' }] }. "pn" = primeiro nome.
   function diagnostico(s) {
     const p = [], pn = (s.profissional || s.nome || '').split(' ')[0];
     const idade = diasDesde(s.criado_em), semAg = diasDesde(s.ultimo_ag || s.criado_em);
@@ -379,9 +542,13 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     if (!s.tem_pix) p.push({ n: 'atencao', t: 'Sem chave Pix (o sinal não funciona)', m: `Oi, ${pn}! 💖 Faltou só colocar a sua chave Pix no DuoTech (Serviços → Sinal e Pix). Com ela, as clientes pagam o sinal e quase ninguém falta. Te ajudo?` });
     if (!s.avisos) p.push({ n: 'atencao', t: 'Avisos no celular desligados', m: `Oi, ${pn}! 💖 Ativa os avisos no celular (Mais → Avisos no celular)? Assim ele toca a cada agendamento novo.` });
     if (!s.tem_logo) p.push({ n: 'leve', t: 'Sem logo nem foto no link' });
+    // O nível final é o PIOR problema encontrado: se tem algum "risco", é
+    // risco; senão, se tem "atencao", é atenção; senão, ok.
     const nivel = p.some(x => x.n === 'risco') ? 'risco' : p.some(x => x.n === 'atencao') ? 'atencao' : 'ok';
     return { nivel, p };
   }
+  // contarRisco: conta quantos studios (sem contar cancelados e bloqueados)
+  // estão em risco e mostra o número na bolinha vermelha do menu "Saúde".
   let saude = [], filtroSaude = 'todos';
   async function contarRisco() {
     const { data } = await sb.rpc('saude_plataforma');
@@ -389,6 +556,11 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     const n = saude.filter(s => !['cancelada', 'bloqueada'].includes(s.situacao) && diagnostico(s).nivel === 'risco').length;
     const b = $('#bRisco'); if (b) { b.textContent = n || ''; b.classList.toggle('d-none', !n); }
   }
+  // viewSaude: desenha a tela Saúde: 4 números no topo, filtros, e um
+  // cartão por studio com os "primeiros passos" (barra de progresso: serviços,
+  // 5+ clientes, Pix, link usado, avisos, logo), números dos últimos dias,
+  // a lista de problemas e o botão "Ajudar", que abre o WhatsApp com a
+  // mensagem do primeiro problema. Os em risco aparecem primeiro (ordem).
   async function viewSaude() {
     const box = $('#vSaude');
     box.innerHTML = '<div class="esqueleto" style="height:240px"></div>';
@@ -436,11 +608,14 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
               ${s.whatsapp ? `<a class="btn btn-wa btn-sm flex-fill" target="_blank" rel="noopener" href="${linkWa(s.whatsapp, msg || `Oi, ${(s.profissional || '').split(' ')[0]}! 💖 Tudo certo com o DuoTech? Precisando, é só me chamar.`)}"><i class="bi bi-whatsapp me-1"></i>${msg ? 'Ajudar' : 'Falar'}</a>` : ''}
             </div></div></div>`;
         }).join('') || '<div class="col-12"><div class="card-db vazio"><i class="bi bi-emoji-smile"></i>Nenhum studio neste filtro.</div></div>'}</div>`;
+      // Trocar o filtro redesenha só esta tela, sem buscar de novo no banco.
       $('#fSaude').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { filtroSaude = b.dataset.f; desenhar(); } };
     };
     desenhar();
   }
 
+  // contarLeads: conta as interessadas com status "nova" para a bolinha do
+  // menu. "head: true" = só quero a contagem, não os dados (mais rápido).
   async function contarLeads() {
     const { count } = await sb.from('leads').select('id', { count: 'exact', head: true }).eq('status', 'nova');
     const b = $('#bLeads'); if (!b) return; b.textContent = count || ''; b.classList.toggle('d-none', !count);
@@ -449,11 +624,19 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   //  INTERESSADAS (quem preencheu a página de lançamento)
   // =================================================================
+  // ST_L: as etapas de cada interessada (como um funil de vendas):
+  //   nova → contatada → demonstração → em teste → assinou (ou perdida).
+  // Cada uma com nome, ícone e cor. AREA e COMO traduzem o que ela marcou
+  // no formulário da página de vendas.
   const ST_L = { nova: ['Nova', 'bi-star-fill', '#C2475A'], contatada: ['Contatada', 'bi-chat-dots', '#D9922E'], demonstracao: ['Demonstração', 'bi-camera-video', '#8E6C8A'],
     teste: ['Em teste', 'bi-hourglass-split', '#3E6E8E'], assinou: ['Assinou', 'bi-gem', '#3E9C74'], perdida: ['Perdida', 'bi-x-circle', '#8C7A7E'] };
   const AREA = { cabelo: 'Cabelo', sobrancelha: 'Sobrancelhas', unhas: 'Unhas', cilios: 'Cílios', laser: 'Laser', estetica: 'Estética', outro: 'Outra' };
   const COMO = { whatsapp: 'agenda pelo WhatsApp', caderno: 'usa caderno', outro_app: 'usa outro app', nao_agenda: 'ainda não atende' };
   let filtroLead = 'abertas';
+  // viewLeads: a tela "Interessadas". Busca as últimas 500 da tabela leads
+  // (preenchida pela página de vendas) e calcula: total, novas, em teste,
+  // assinaram e a CONVERSÃO (assinaram ÷ total). Ex.: 3 de 40 → 8%.
+  // msg(x) = a primeira mensagem pronta para chamar a interessada.
   async function viewLeads() {
     const box = $('#vLeads');
     box.innerHTML = '<div class="esqueleto" style="height:260px"></div>';
@@ -466,6 +649,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     const conv = l.length ? Math.round(cont('assinou') / l.length * 100) : 0;
     const site = location.origin + '/';
     const msg = (x) => `Oi, ${x.nome.split(' ')[0]}! Aqui é da DuoTech 💖 Vi que você se cadastrou para testar o DuoTech Beauty${x.area ? ` (${(AREA[x.area] || x.area).toLowerCase()})` : ''}. Posso te mostrar em 10 minutinhos como funciona e já deixar seu studio pronto para o teste de 15 dias grátis?`;
+    // Desenha os números, o seu link da página (com a dica do ?origem=...
+    // para saber de onde cada uma veio), os filtros e um cartão por lead com
+    // anotações, botão Chamar (WhatsApp), Criar studio e a etapa.
     box.innerHTML = `
       <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3"><div class="kpi"><div class="ic"><i class="bi bi-person-heart"></i></div><div class="valor">${l.length}</div><div class="rotulo">Cadastros na página</div></div></div>
@@ -503,6 +689,8 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
             <select class="form-select form-select-sm w-auto ms-auto" data-st="${x.id}">${Object.entries(ST_L).map(([k, [n]]) => `<option value="${k}" ${k === x.status ? 'selected' : ''}>${n}</option>`).join('')}</select>
           </div>
         </div></div>`; }).join('') || `<div class="col-12"><div class="card-db vazio"><i class="bi bi-person-heart"></i>${l.length ? 'Nada neste filtro.' : 'Ninguém se cadastrou ainda. Divulgue sua página na bio do Instagram!'}</div></div>`}</div>`;
+    // Liga os botões depois de desenhar: filtro, copiar link e o "salvar",
+    // que grava mudanças na lead (etapa ou anotação) com a data de agora.
     $$('#fLeads button').forEach(b => b.classList.toggle('ativo', b.dataset.f === filtroLead));
     $('#fLeads').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { filtroLead = b.dataset.f; viewLeads(); } };
     $('#copiarSite').onclick = async () => { try { await navigator.clipboard.writeText(site); toast('Link copiado!', 'ok'); } catch (e) { toast(site, 'info'); } };
@@ -510,23 +698,33 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       const { error: er } = await sb.from('leads').update({ ...campos, atualizado_em: new Date().toISOString() }).eq('id', id);
       if (er) toast(erroPt(er), 'erro'); else contarLeads();
     };
+    // Mudou a etapa → salva. Escreveu anotação → salva ao sair do campo.
+    // Tocou em "Chamar" numa lead "nova" → vira "contatada" sozinha.
+    // "Criar studio" → abre o formulário de novo studio já preenchido.
     $$('[data-st]', box).forEach(s => s.onchange = async () => { await salvar(s.dataset.st, { status: s.value }); toast('Atualizado!', 'ok'); viewLeads(); });
     $$('[data-obs]', box).forEach(t => t.onchange = () => salvar(t.dataset.obs, { obs: t.value.trim() || null }));
     $$('[data-chamar]', box).forEach(a => a.addEventListener('click', () => { const x = l.find(y => y.id === a.dataset.chamar); if (x.status === 'nova') salvar(x.id, { status: 'contatada' }).then(viewLeads); }));
     $$('[data-criar]', box).forEach(b => b.onclick = () => abrirNovo(l.find(y => y.id === b.dataset.criar)));
   }
 
+  // contarPendentes: quantas faturas estão "em_analise" (a profissional
+  // disse "Já paguei" e você ainda não conferiu). Vai na bolinha do menu.
   async function contarPendentes() {
     const { count } = await sb.from('faturas').select('id', { count: 'exact', head: true }).eq('status', 'em_analise');
     const b = $('#bPend'); b.textContent = count || ''; b.classList.toggle('d-none', !count);
   }
 
+  // Ajudantes: o nome de um studio pelo id, e o preço do plano dele.
   const nomeStudio = (id) => (studios.find(x => x.id === id) || {}).nome || 'Studio';
   const valorPlano = (e) => Number((planos[e.plano_id] || {}).preco || 0);
 
   // =================================================================
   //  PAGAMENTOS
   // =================================================================
+  // viewPagamentos: a tela Pagamentos. Busca as últimas 80 faturas e o
+  // resumo (recebido no mês, MRR) e separa: para confirmar (em_analise),
+  // pagas, e os studios vencendo (mensalidade em até 7 dias ou já vencida;
+  // teste acabando em até 3 dias), do mais urgente para o menos.
   async function viewPagamentos() {
     const box = $('#vPagamentos');
     box.innerHTML = '<div class="esqueleto" style="height:260px"></div>';
@@ -542,6 +740,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       .concat(studios.filter(e => e.situacao === 'teste' && diasAte(e.teste_ate) <= 3))
       .sort((a, b) => (a.pago_ate || a.teste_ate).localeCompare(b.pago_ate || b.teste_ate));
 
+    // Desenha os 4 números, a lista "Pagamentos para confirmar" (botões
+    // Recebi / Não caiu), os "Vencimentos próximos" (botão Cobrar com a
+    // mensagem pronta no WhatsApp) e a lista dos já recebidos.
     box.innerHTML = `
       <div class="row g-3 mb-3">
         <div class="col-6 col-lg-3"><div class="kpi ok"><div class="ic"><i class="bi bi-cash-stack"></i></div><div class="valor">${moeda(k.recebido_mes)}</div><div class="rotulo">Recebido este mês</div></div></div>
@@ -578,6 +779,19 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
         </div></div>
       </div>`;
 
+    // CONFIRMAR PAGAMENTO (conceito novo): quando a profissional paga o Pix
+    // "manual" e toca em "Já paguei", a fatura fica "em_analise" e o studio
+    // ganha uns dias de liberação provisória (analise_ate). Você confere no
+    // app do banco se o dinheiro caiu e toca:
+    //   "Recebi"   → rpc confirmar_pagamento(fatura, true): a fatura vira
+    //                paga e o vencimento (pago_ate) avança 1 mês ou 1 ano.
+    //                Se ela foi indicada por alguém, quem indicou ganha 1
+    //                mês grátis (aparece o aviso 🎁);
+    //   "Não caiu" → rpc confirmar_pagamento(fatura, false): a fatura é
+    //                recusada e a liberação provisória é cortada.
+    // A função do banco começa com "if not sou_super()": só você pode fazer isso.
+    // (Quem paga pelo Asaas não precisa disso: confirma sozinho, veja
+    // cobranca/index.ts.)
     const confirmar = async (id, ok) => {
       const { data: rc, error } = await sb.rpc('confirmar_pagamento', { p_fatura: id, p_recebido: ok });
       if (error) return toast(erroPt(error), 'erro');
@@ -592,11 +806,19 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // =================================================================
   //  MEU PIX E PLANOS
   // =================================================================
+  // viewPix: a tela "Meu Pix e planos". Lê a configuração geral da
+  // plataforma (tabela plataforma_config, sempre a linha id = 1) e os planos
+  // em ordem, e desenha o formulário.
   async function viewPix() {
     const box = $('#vPix');
     const { data: cfg } = await sb.from('plataforma_config').select('*').eq('id', 1).maybeSingle();
     const c = cfg || {};
     const lp = Object.values(planos).sort((a, b) => a.ordem - b.ordem);
+    // O formulário tem: sua chave Pix (onde caem as mensalidades), studio de
+    // exemplo, seu WhatsApp, dias de tolerância após o vencimento, os
+    // interruptores "Indique e ganhe" e "Cobrança automática (Asaas)", dias de
+    // liberação após "Já paguei"; ao lado, o QR de teste de R$ 1,00, os
+    // preços dos planos, a Oferta Fundadora e o "Diamante liberado".
     box.innerHTML = `
       <div class="row g-3">
         <div class="col-lg-7"><form class="card-db" id="fPix">
@@ -656,11 +878,17 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
           </div>
         </div>
       </div>`;
+    // previa: a cada letra digitada, refaz o QR Code de teste de R$ 1,00 com
+    // a sua chave (usando js/pix.js). Pague esse QR para conferir que cai na
+    // sua conta antes de as profissionais usarem.
     const previa = () => {
       if (!$('#pxChave').value) { $('#pxQr').innerHTML = '<div class="muted small pt-5">Preencha a chave</div>'; return; }
       $('#pxQr').innerHTML = window.PIX.qrSvg(window.PIX.payload({ tipo: $('#pxTipo').value, chave: $('#pxChave').value, nome: $('#pxNome').value, cidade: $('#pxCidade').value, valor: 1, txid: 'TESTE' }));
     };
     $('#fPix').oninput = previa; previa();
+    // Salvar o Pix e as configurações. Também grava o site_url (o endereço
+    // atual), que as Edge Functions usam para montar links dos studios.
+    // asaas_ativo: ligar só depois de pôr as chaves do Asaas nos Secrets.
     $('#fPix').onsubmit = async (ev) => {
       ev.preventDefault();
       const b = $('#pxSalvar'); carregando(b, true, 'Salvando...');
@@ -673,6 +901,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       if (error) return toast(erroPt(error), 'erro');
       toast('Pix salvo! Os studios já veem o QR com o valor. ✅', 'ok');
     };
+    // Salvar a Oferta Fundadora: preço, por quantos meses vale (0 = sempre),
+    // quantas vagas e o preço Fundadora do Diamante. Ex.: R$ 49,90, 0 meses,
+    // 10 vagas.
     $('#lcSalvar').onclick = async () => {
       const dados = { lanc_ativo: $('#lcAtivo').checked, lanc_preco: Number($('#lcPreco').value || 0), lanc_meses: Number($('#lcMeses').value || 0),
         lanc_vagas: Number($('#lcVagas').value || 0), lanc_preco_diamante: Number($('#lcPrecoD').value || 0) || null, atualizado_em: new Date().toISOString() };
@@ -681,11 +912,15 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       if (error) return toast(erroPt(error), 'erro');
       toast('Oferta de lançamento salva! 🚀', 'ok');
     };
+    // Interruptor "Diamante liberado": vale na hora. Se der erro ao salvar,
+    // volta o interruptor para como estava, para a tela não mentir.
     $('#pxProLib').onchange = async (ev) => {
       const { error } = await sb.from('plataforma_config').update({ pro_liberado: ev.target.checked, atualizado_em: new Date().toISOString() }).eq('id', 1);
       if (error) { ev.target.checked = !ev.target.checked; return toast(erroPt(error), 'erro'); }
       toast(ev.target.checked ? 'Diamante liberado para os studios 💎' : 'Diamante voltou para "Em breve".', 'ok');
     };
+    // Salvar preços: atualiza cada plano (mensal e anual). Vale para as
+    // próximas cobranças; quem já pagou não muda.
     $('#pxPlanos').onclick = async () => {
       for (const p of lp) {
         const { error } = await sb.from('planos').update({ preco: Number($(`[data-pm="${p.id}"]`).value), preco_anual: Number($(`[data-pa="${p.id}"]`).value) || null }).eq('id', p.id);
@@ -695,6 +930,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     };
   }
 
+  // Começo de tudo: carrega os dados e mostra a tela do endereço atual.
   await carregar();
   trocarView();
 })();

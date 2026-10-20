@@ -1,13 +1,57 @@
+/*
+ * PARA QUE SERVE ESTE ARQUIVO
+ * ---------------------------
+ * É a tela "Minha assinatura" do painel (endereço /app/#assinatura). É aqui
+ * que a profissional vê o plano dela, escolhe outro, entra na oferta de
+ * Fundadora, paga a DuoTech (Pix) e indica amigas.
+ * ATENÇÃO: aqui é a profissional pagando a DuoTech. (O sinal que a CLIENTE
+ * paga para a profissional é outra coisa, em outras telas.)
+ *
+ * Esta tela continua abrindo mesmo com o acesso bloqueado (veja checarBloqueio
+ * no app/app.js): sem isso, quem atrasou não teria como pagar.
+ *
+ * Tabelas lidas: planos (os planos à venda), plataforma_config (configuração
+ * geral da DuoTech: chave Pix, Asaas ligado?, indicação ligada?...) e
+ * faturas (cada cobrança/pagamento do studio).
+ * RPCs (funções SQL no banco): minha_assinatura (preço do mês, oferta de
+ * Fundadora, vagas), minhas_indicacoes, entrar_lancamento, escolher_plano,
+ * informar_pagamento.
+ * Edge Function "cobranca" (via D.funcao): gera e confere o Pix automático do Asaas.
+ * Usa também window.PIX (js/pix.js) para montar o QR Code do Pix manual.
+ *
+ * Mapa: 1) textos dos planos · 2) pagina(): busca dados, calcula preços e
+ * desenha · 3) botões (Fundadora, ciclo, mudar plano, Pix manual) ·
+ * 4) cobrança automática Asaas · 5) Indique e ganhe.
+ *
+ * Conceitos novos:
+ * - PLANOS: basico (Essencial), pro e diamante. Cada plano libera "recursos"
+ *   (veja temRecurso no app/app.js).
+ * - CICLO: mensal ou anual (o anual sai com "2 meses grátis").
+ * - PREÇO DE FUNDADORA (lançamento): as primeiras assinantes ganham um preço
+ *   menor, às vezes "travado para sempre", com número limitado de vagas.
+ *   É uma estratégia para conseguir as primeiras clientes e recompensar
+ *   quem acreditou no sistema no começo.
+ * - FATURA: o registro de cada cobrança. status: pendente, em_analise
+ *   (ela disse que pagou e a DuoTech vai conferir), paga, recusada, cancelada.
+ * - PIX MANUAL: a profissional paga pelo QR e toca "Já paguei"; a DuoTech confere
+ *   no banco e confirma no /super.
+ * - ASAAS: empresa de cobrança. Gera um Pix que avisa SOZINHO quando foi pago,
+ *   sem ninguém precisar conferir. Só aparece se cfg.asaas_ativo.
+ */
 // =====================================================================
 //  Minha assinatura — escolher plano, pagar com Pix, "Já paguei"
 // =====================================================================
 (function () {
+  // D = ferramentas do js/base.js; pegamos só as que esta tela usa.
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, dataBR, linkWa, C } = D;
 
+  // Inscreve esta tela na lista do roteador (veja app/app.js).
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.assinatura = { titulo: 'Minha assinatura', fn: pagina };
 
+  // 1) TEXTOS DOS PLANOS (só o que aparece no cartão; quem decide o que cada
+  // plano libera de verdade é o banco, na coluna "recursos" da tabela planos).
   // o que aparece em cada cartão de plano
   const ITENS = {
     basico: ['Agenda e link de agendamento 24h', 'Clientes com histórico', 'Lembrete no WhatsApp com 1 toque', 'Aviso no celular a cada agendamento'],
@@ -15,10 +59,20 @@
       'Pacotes de sessões e clube de assinatura', 'Ficha de anamnese com assinatura', 'Galeria, avaliações e relâmpago', 'Sua logo e suas cores'],
     diamante: ['<b>Tudo do Pro</b>'],
   };
+  // AUTOMACAO: os 2 itens exclusivos do Diamante. Enquanto não foram lançados
+  // (cfg.pro_liberado = false), ganham o selo "em breve".
+  // NOME_SIT: traduz a situação do studio (vinda do banco) para mostrar na tela.
   const AUTOMACAO = ['<b>WhatsApp automático</b>: confirmação, lembretes e parabéns saem sozinhos', '<b>Assistente IA</b> respondendo suas clientes 24h'];
   const NOME_SIT = { teste: 'Teste grátis', ativa: 'Ativa', atrasada: 'Atrasada', bloqueada: 'Bloqueada', cancelada: 'Cancelada' };
+  // ciclo fica FORA da função para lembrar a escolha (Mensal/Anual) quando a
+  // tela é redesenhada.
   let APP, ciclo = 'mensal';
 
+  // 2) pagina(box, app): monta a tela inteira.
+  // Promise.all faz as 5 buscas AO MESMO TEMPO (mais rápido do que uma por vez)
+  // e espera todas. Cada resposta vem como { data, error } (veja js/base.js):
+  // rp = planos, rc = config da plataforma, rf = últimas 12 faturas,
+  // rm = minha_assinatura (preços/oferta), rIndica = indicações.
   async function pagina(box, app) {
     APP = app;
     const e = APP.empresa;
@@ -29,22 +83,43 @@
       sb.rpc('minha_assinatura', { p_empresa: e.id }),   // studio aberto (vale também quando a DuoTech entra pelo /super)
       sb.rpc('minhas_indicacoes'),
     ]);
+    // "|| []" e "|| {}": se não veio nada, usa lista/objeto vazio para não dar erro.
     const indicacoes = rIndica.data || [];
     const planos = rp.data || [], cfg = rc.data || {};
     // cobranças automáticas que ficaram sem pagar não aparecem no histórico
     const faturas = (rf.data || []).filter(f => !(f.forma === 'asaas' && ['pendente', 'cancelada'].includes(f.status)));
+    // emBreve(p): o Diamante aparece como "em breve" enquanto não foi lançado,
+    // a não ser que o studio já esteja nele.
+    // itens(p): a lista de vantagens do cartão de cada plano.
     const emBreve = (p) => p.id === 'diamante' && !cfg.pro_liberado && p.id !== e.plano_id;   // Diamante ainda não lançado
     const itens = (p) => p.id === 'diamante' ? [...ITENS.diamante, ...AUTOMACAO.map(t => cfg.pro_liberado ? t : `${t} <span class="selo teste">em breve</span>`)] : (ITENS[p.id] || []);
+    // plano = o plano ATUAL do studio. alvo = o plano que vai ser cobrado.
+    // Regra de negócio: subir para um plano mais caro só vale DEPOIS do pagamento
+    // (senão a pessoa ganharia o plano melhor sem pagar). Enquanto isso, o
+    // pedido fica guardado em empresa.plano_desejado.
     const plano = planos.find(p => p.id === e.plano_id) || planos[0];
     // plano que vai ser cobrado (mudança para um plano mais caro só vale depois do pagamento confirmado)
     const alvo = (e.plano_desejado && planos.find(p => p.id === e.plano_desejado)) || plano;
+    // s = situação do acesso (liberado? quantos dias faltam?), calculada no app.js.
+    // emAnalise = existe um pagamento que ela informou e a DuoTech ainda vai conferir?
     const s = APP.situacaoAcesso();
     const emAnalise = faturas.find(f => f.status === 'em_analise');
     const ma = rm.data || { valor: alvo.preco };                     // preço do mês (com oferta de lançamento, se tiver)
+    // Cálculo do VALOR a pagar:
+    // - anual: preco_anual do plano (ou, se não tiver, 12 x o preço mensal);
+    // - mensal: o valor que o banco calculou (já com o preço de Fundadora, se tiver).
+    // Number(...) garante que é número (do banco pode vir como texto).
+    // paraSempre: oferta de Fundadora sem prazo (lanc_meses = 0).
     const lanc = ciclo === 'mensal' && ma.lancamento;
     const valor = ciclo === 'anual' ? Number(alvo.preco_anual || alvo.preco * 12) : Number(ma.valor || alvo.preco);
     const plural = (n) => n === 1 ? '1 mensalidade' : `${n} mensalidades`;
     const paraSempre = ma.lanc_meses === 0 || ma.para_sempre;
+    // Faixa da OFERTA DE FUNDADORA (o HTML fica na variável "oferta"):
+    // - ma.pode_entrar: ainda tem vaga e ela pode entrar -> cartão com o botão
+    //   "Garantir minha vaga" e quantas vagas restam (escassez real ajuda a decidir);
+    // - ma.lancamento: ela JÁ é Fundadora -> faixa lembrando o preço e o prazo;
+    // - ma.diamante_em_breve: está no Diamante, mas a parte automática ainda não
+    //   lançou, então paga o preço do Pro (justo: não cobrar pelo que não existe).
     let oferta = '';
     if (ma.pode_entrar) oferta = `
       <div class="card-db oferta-lanc mb-3">
@@ -65,10 +140,19 @@
       <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático e a IA estão chegando:
         até eles entrarem no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;
 
+    // linhaData: a frase de datas embaixo do nome do plano ("Teste grátis até..."
+    // ou "Pago até...").
     let linhaData = '';
     if (e.situacao === 'teste') linhaData = `Teste grátis até <b>${dataBR(e.teste_ate)}</b>${s.dias >= 0 ? ` · faltam ${s.dias} dia(s)` : ''}`;
     else if (e.pago_ate) linhaData = `Pago até <b>${dataBR(e.pago_ate)}</b>`;
 
+    // Agora o HTML da tela inteira, de cima para baixo: cartão do plano atual
+    // (+ aviso de pagamento em análise), aviso de mudança de plano pedida, faixa
+    // de oferta, botões Mensal/Anual, os cartões dos planos (com preço riscado
+    // quando há preço de Fundadora), a caixa de pagamento (Asaas e/ou Pix manual,
+    // ou WhatsApp se não houver chave Pix), o histórico de pagamentos e, se
+    // ligado, o "Indique e ganhe". Não dá para comentar dentro do texto entre
+    // crases (viraria parte da página), por isso a explicação fica aqui.
     box.innerHTML = `
       <div class="card-db mb-3">
         <div class="d-flex flex-wrap gap-3 align-items-center">
@@ -148,7 +232,11 @@ ${cfg.pix_chave ? `
       </div>
       ${cfg.indicacao_ativa ? indicaHtml(e, indicacoes) : ''}`;
 
+    // 3) LIGAR OS BOTÕES. Primeiro, marca qual ciclo (Mensal/Anual) está ativo.
     $$('#ciclo button').forEach(b => b.classList.toggle('ativo', b.dataset.c === ciclo));
+    // "Garantir minha vaga" (Fundadora): confirma com a pessoa, chama a rpc
+    // entrar_lancamento (é o banco que confere se ainda há vaga: a regra fica
+    // no servidor, onde ninguém consegue burlar), recarrega o studio e redesenha a tela.
     if ($('#btnLanc')) $('#btnLanc').onclick = async () => {
       if (!confirm(paraSempre ? `Garantir o Pro por ${moeda(ma.lanc_preco)}/mês travado para sempre (e o Diamante por ${moeda(ma.lanc_preco_diamante || 0)} quando lançar), como Fundadora?`
         : `Garantir o Pro por ${moeda(ma.lanc_preco)}/mês nos ${ma.lanc_meses} primeiros meses (depois ${moeda(ma.normal)})?`)) return;
@@ -158,7 +246,12 @@ ${cfg.pix_chave ? `
       await APP.recarregarEmpresa(); ciclo = 'mensal';
       toast('Vaga garantida! 💎 Agora você é Fundadora.', 'ok'); APP.recarregarPagina();
     };
+    // Troca Mensal/Anual: guarda a escolha em "ciclo" e redesenha (os preços mudam).
+    // closest('button') acha o botão mesmo se o toque foi no texto dentro dele.
     $('#ciclo').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { ciclo = b.dataset.c; APP.recarregarPagina(); } };
+    // "Mudar para o plano X": a rpc escolher_plano decide no banco. Se o plano é
+    // mais caro, volta pendente = true (só muda depois do pagamento); se é mais
+    // barato (ou se ela ainda está no teste grátis), muda na hora.
     $$('[data-escolher]').forEach(b => b.onclick = async () => {
       const p = planos.find(x => x.id === b.dataset.escolher);
       if (!confirm(`Mudar para o plano ${p.nome} (${moeda(p.preco)}/mês)?`)) return;
@@ -169,15 +262,24 @@ ${cfg.pix_chave ? `
       APP.recarregarPagina();
     });
 
+    // Liga os botões do "Indique e ganhe" e, se o Asaas estiver ativo, o Pix automático.
     if (cfg.indicacao_ativa) ligarIndica(e);
 
     if (cfg.asaas_ativo) ligarAutomatico(e, valor);
+    // PIX MANUAL: só se a DuoTech cadastrou a chave Pix e o js/pix.js carregou.
+    // window.PIX.payload monta o "código copia e cola" com chave, nome, cidade e
+    // valor; txid é uma identificação (BTY + slug do studio, máximo 25 letras)
+    // para a DuoTech reconhecer no extrato quem pagou. qrSvg desenha o QR Code.
     if (cfg.pix_chave && window.PIX) {
       const codigo = window.PIX.payload({ tipo: cfg.pix_tipo, chave: cfg.pix_chave, nome: cfg.pix_nome, cidade: cfg.pix_cidade, valor,
         txid: ('BTY' + e.slug.replace(/[^a-z0-9]/g, '')).toUpperCase().slice(0, 25), descricao: `${alvo.nome} ${e.nome}` });
       $('#pixQr').innerHTML = window.PIX.qrSvg(codigo);
       $('#pixCopia').textContent = codigo;
       $('#pixCopiar').onclick = async () => { try { await navigator.clipboard.writeText(codigo); toast('Código Pix copiado! Cole no app do banco.', 'ok'); } catch (err) { toast('Selecione e copie o código acima.', 'info'); } };
+      // "Já paguei": a rpc informar_pagamento cria uma fatura "em_analise".
+      // Regra de negócio: enquanto a DuoTech confere, o acesso continua liberado
+      // (analise_ate), para a profissional não ser bloqueada por demora nossa.
+      // Depois oferece mandar o comprovante no WhatsApp, que agiliza a conferência.
       $('#jaPaguei').onclick = async () => {
         if (!confirm(`Confirma que pagou ${moeda(valor)} pelo Pix?`)) return;
         const b = $('#jaPaguei'); carregando(b, true, 'Enviando...');
@@ -193,12 +295,22 @@ ${cfg.pix_chave ? `
     }
   }
 
+  // 4) COBRANÇA AUTOMÁTICA (ASAAS)
+  // A Edge Function "cobranca" fala com o Asaas (lá no servidor, porque precisa
+  // da chave secreta do Asaas, que nunca pode ir para o navegador).
+  // - acao 'pagar': gera a cobrança e devolve o Pix (imagem do QR + copia e cola)
+  //   e um link para cartão/boleto. O Asaas exige CPF ou CNPJ: se faltar, a
+  //   função responde precisa_documento e mostramos o campo.
+  // - acao 'status': diz se aquela fatura já foi paga.
+  // "vigia" guarda o relógio (setInterval) que fica conferindo o pagamento;
+  // clearInterval(vigia) desliga um relógio antigo antes de começar outro.
   // ---------- cobrança automática (Asaas): Pix que confirma sozinho ----------
   let vigia = null;
   function ligarAutomatico(e, valor) {
     const b = $('#btnGerarPix'); if (!b) return;
     clearInterval(vigia);
     b.onclick = async () => {
+      // replace(/\D/g, '') tira tudo que não é número (pontos, traço, barra).
       const doc = ($('#docNum').value || '').replace(/\D/g, '');
       carregando(b, true, 'Gerando...');
       let r;
@@ -208,6 +320,8 @@ ${cfg.pix_chave ? `
       if (r.precisa_documento) { $('#docBox').classList.remove('d-none'); $('#docNum').focus(); return toast('Coloque seu CPF ou CNPJ e toque de novo.', 'info'); }
       if (r.erro) return toast(r.erro, 'erro');
       $('#docBox').classList.add('d-none'); b.classList.add('d-none');
+      // Mostra o QR do Pix (a imagem vem pronta do Asaas, em base64), o código
+      // copia e cola, o link de cartão/boleto e a mensagem "Esperando o pagamento".
       $('#autoRes').innerHTML = `
         ${r.pix ? `<img class="pix-img" alt="QR Code Pix" src="data:image/png;base64,${r.pix.imagem}">
           <div class="muted small mb-2">Abra o app do banco → Pix → <b>Ler QR Code</b> ou <b>Pix copia e cola</b></div>
@@ -217,6 +331,10 @@ ${cfg.pix_chave ? `
         <div class="small mt-2" id="autoStatus"><span class="spinner-border spinner-border-sm me-1"></span>Esperando o pagamento… pode deixar esta tela aberta.</div>`;
       const c = $('#autoCopiar'); if (c) c.onclick = async () => { try { await navigator.clipboard.writeText(r.pix.copia_cola); toast('Código Pix copiado! Cole no app do banco.', 'ok'); } catch (err) { toast('Selecione e copie o código acima.', 'info'); } };
       // confere a cada 5 s se o Asaas já confirmou (até 15 min)
+      // setInterval roda a função a cada 5000 ms (5 s). 180 voltas x 5 s = 15 min.
+      // Para sozinho se ela saiu da tela (autoStatus sumiu) ou se passou do tempo.
+      // Quando o status vira 'paga': mostra "confirmado", recarrega os dados do
+      // studio (acesso liberado) e redesenha a tela depois de 1,5 s.
       let voltas = 0;
       vigia = setInterval(async () => {
         if (!document.getElementById('autoStatus') || ++voltas > 180) return clearInterval(vigia);
@@ -231,8 +349,14 @@ ${cfg.pix_chave ? `
     };
   }
 
+  // 5) INDIQUE E GANHE: cada studio tem um link (site + ?indica=slug).
+  // Quando a amiga indicada assina e paga a 1ª mensalidade, quem indicou ganha
+  // 1 mês grátis (essa conta é feita no banco). encodeURIComponent deixa o
+  // slug seguro para ir dentro de um endereço.
   // ---------- Indique e ganhe ----------
   const linkIndica = (e) => `${location.origin}/?indica=${encodeURIComponent(e.slug)}`;
+  // indicaHtml(e, lista): devolve o HTML do cartão (o link, os botões e a lista
+  // de amigas indicadas com "Testando" ou "+1 mês"). ganhos = quantas já deram prêmio.
   function indicaHtml(e, lista) {
     const ganhos = lista.filter(i => i.status === 'ganhou').length;
     return `
@@ -253,6 +377,9 @@ ${cfg.pix_chave ? `
           ${i.status === 'ganhou' ? '<span class="selo ativa"><i class="bi bi-gift"></i>+1 mês</span>' : '<span class="selo teste">Testando</span>'}</div>`).join('')}</div>` : ''}
       </div>`;
   }
+  // ligarIndica(e): liga o botão do WhatsApp (com texto pronto de indicação) e
+  // o botão de copiar o link. linkWa('', txt) abre o WhatsApp para ela
+  // escolher o contato.
   function ligarIndica(e) {
     const link = linkIndica(e);
     const txt = `Amiga, olha o sistema que eu uso no studio 💖 As clientes agendam sozinhas pelo link, pagam o sinal no Pix e eu mando o lembrete no WhatsApp com 1 toque. Testa grátis: ${link}`;
