@@ -1,6 +1,31 @@
 // =====================================================================
 //  Relatórios — dia, semana, mês (ou datas escolhidas), com comparação
 // =====================================================================
+/*
+ * =====================================================================
+ *  PARA QUE SERVE ESTE ARQUIVO
+ * =====================================================================
+ *  Desenha a tela "Relatórios" do painel: um resumo de como o studio
+ *  foi num período (hoje, semana, mês, mês passado ou datas escolhidas),
+ *  sempre COMPARANDO com o período anterior de mesmo tamanho. Assim a
+ *  dona vê na hora se o faturamento subiu (▲) ou caiu (▼).
+ *
+ *  DE ONDE VÊM OS NÚMEROS:
+ *    - rpc 'relatorio' -> "rpc" é uma função guardada DENTRO do banco
+ *      (Supabase). Em vez de baixar milhares de linhas e somar aqui no
+ *      celular, pedimos para o banco fazer as contas e devolver só os
+ *      totais prontos. É mais rápido e gasta menos internet.
+ *    - tabela financeiro -> só para gerar a planilha (CSV).
+ *
+ *  COMO SE REGISTRA: window.PAGINAS_APP.relatorios (catálogo de telas).
+ *
+ *  MAPA DAS SEÇÕES:
+ *    1. periodo()   -> calcula as datas de início/fim do período
+ *    2. pagina()    -> busca o relatório e desenha cartões e listas
+ *    3. Botões      -> Resumo no WhatsApp, Planilha (CSV) e PDF
+ *    4. Gráficos    -> barras por dia e "rosquinha" de formas de pagamento
+ * =====================================================================
+ */
 (function () {
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, dataBR } = D;
@@ -9,8 +34,20 @@
   window.PAGINAS_APP.relatorios = { titulo: 'Relatórios', fn: pagina };
 
   const FORMAS = { pix: 'Pix', dinheiro: 'Dinheiro', cartao_credito: 'Crédito', cartao_debito: 'Débito', pacote: 'Pacote', outro: 'Outros', boleto: 'Boleto', transferencia: 'Transferência' };
+  // per = período escolhido ('hoje', 'semana', 'mes', 'passado', 'datas').
+  // de/ate = datas digitadas quando per = 'datas'.
+  // graficos = gráficos desenhados (guardamos para poder apagá-los depois).
   let APP, per = 'mes', de = null, ate = null, graficos = [];
 
+  /*
+   * periodo() — descobre as datas do período escolhido.
+   *   Devolve: [dataInicial, dataFinal, nomeParaMostrar]
+   *   Exemplo (hoje = sábado 11/10/2026, per = 'semana'):
+   *     ['2026-10-06', '2026-10-11', 'Esta semana']  (de segunda até hoje)
+   * Conta da semana: getDay() dá 0 para domingo, 1 segunda... 6 sábado.
+   * (getDay() + 6) % 7 transforma isso em "quantos dias desde segunda".
+   * As datas usam D.isoLocal, ou seja, o fuso local (Brasil).
+   */
   function periodo() {
     const h = new Date(), iso = D.isoLocal;
     if (per === 'hoje') return [iso(h), iso(h), 'Hoje'];
@@ -20,25 +57,50 @@
     return [de || iso(h), ate || iso(h), 'Período escolhido'];
   }
 
+  /*
+   * pagina(box, app) — monta a tela de relatórios.
+   *   Recebe: box (onde desenhar) e app (studio logado).
+   *   Devolve: uma função de "faxina" que apaga os gráficos quando a
+   *   pessoa sai da tela (para não ficarem ocupando memória).
+   */
   async function pagina(box, app) {
     APP = app;
     const [d1, d2, nome] = periodo();
+    // sb.rpc('nome', {parâmetros}) chama a função 'relatorio' do banco.
+    // Ela devolve um objeto com: atual (totais do período), anterior
+    // (totais do período anterior), por_dia, por_forma, por_servico,
+    // por_despesa, top_clientes e a_receber.
     const { data: r, error } = await sb.rpc('relatorio', { eid: APP.empresa.id, p_de: d1, p_ate: d2 });
     if (error) throw error;
+    // a = período atual, b = período anterior (para comparar).
+    // Ticket médio = faturamento ÷ número de atendimentos.
+    // Ex.: R$ 3.000 em 30 atendimentos = ticket médio de R$ 100.
+    // O "a.atendimentos ? ... : 0" evita dividir por zero.
     const a = r.atual, b = r.anterior;
     const ticket = a.atendimentos ? a.faturamento / a.atendimentos : 0, ticketAnt = b.atendimentos ? b.faturamento / b.atendimentos : 0;
     const lucro = a.faturamento - a.despesas, lucroAnt = b.faturamento - b.despesas;
+    // vari(atual, anterior, inverso) devolve a setinha de variação em %.
+    // Ex.: vari(1200, 1000) -> "▲ 20%" em verde.
+    // "inverso" serve para números em que DIMINUIR é bom (como faltas):
+    // aí a queda fica verde e a subida, vermelha.
     const vari = (x, y, inverso) => {
       if (!y) return '';
       const p = Math.round((x - y) / Math.abs(y) * 100); if (!p) return '<span class="var">=</span>';
       const bom = inverso ? p < 0 : p > 0;
       return `<span class="var ${bom ? 'sobe' : 'desce'}">${p > 0 ? '▲' : '▼'} ${Math.abs(p)}%</span>`;
     };
+    // kpi(...) é uma "fabriquinha" de cartões: recebe cor, ícone, valor,
+    // rótulo e variação, e devolve o HTML de um cartão. Assim não
+    // repetimos o mesmo HTML seis vezes.
+    // maxServ/maxDesp = maior valor da lista, usado para calcular a largura
+    // das barrinhas (o maior fica com 100%, os outros proporcionais).
     const kpi = (cls, ic, val, rot, v) => `<div class="col-6 col-xl-4 col-xxl-2"><div class="kpi ${cls}"><div class="ic"><i class="bi ${ic}"></i></div>
       <div class="valor" style="font-size:1.25rem">${val}</div><div class="rotulo">${rot} ${v}</div></div></div>`;
     const maxServ = Math.max(1, ...r.por_servico.map(s => Number(s.valor)));
     const maxDesp = Math.max(1, ...r.por_despesa.map(s => Number(s.valor)));
 
+    // Desenha a tela (template literal entre crases). A classe "no-print"
+    // esconde botões e filtros quando a página é impressa/salva em PDF.
     box.innerHTML = `
       <div class="d-flex flex-wrap gap-2 align-items-center mb-3 no-print">
         <div class="filtros" id="rPer">
@@ -97,10 +159,16 @@
         </div></div>
       </div>`;
 
+    // Botões de período: ao clicar, guardamos a escolha e recarregamos.
+    // "Datas" só abre os campos de data; o relatório vem ao clicar em "Ver".
+    // O PDF usa a impressão do próprio navegador (window.print()).
     $$('#rPer button').forEach(x => x.classList.toggle('ativo', x.dataset.p === per));
     $('#rPer').onclick = (e) => { const x = e.target.closest('button'); if (!x) return; per = x.dataset.p; if (per === 'datas') { $('#rDatas').classList.remove('d-none'); $$('#rPer button').forEach(y => y.classList.toggle('ativo', y === x)); } else APP.recarregarPagina(); };
     $('#rAplicar').onclick = () => { de = $('#rDe').value; ate = $('#rAte').value; if (de > ate) return toast('A data inicial precisa ser antes da final.', 'erro'); APP.recarregarPagina(); };
     $('#rPdf').onclick = () => window.print();
+    // Botão "Resumo": monta um texto com emojis e abre o WhatsApp com ele
+    // já escrito (link wa.me/?text=...). *texto* fica em negrito no WhatsApp.
+    // encodeURIComponent "traduz" acentos e espaços para caberem no link.
     $('#rWa').onclick = () => {
       const txt = `📊 *${APP.empresa.nome}* — ${nome} (${dataBR(d1)}${d1 !== d2 ? ' a ' + dataBR(d2) : ''})\n\n` +
         `💰 Faturamento: *${moeda(a.faturamento)}*\n📉 Despesas: ${moeda(a.despesas)}\n✨ Lucro: *${moeda(lucro)}*\n` +
@@ -108,6 +176,13 @@
         (r.por_servico[0] ? `🏆 Mais vendido: ${r.por_servico[0].servico} (${r.por_servico[0].qtd}x)` : '');
       window.open('https://wa.me/?text=' + encodeURIComponent(txt), '_blank');
     };
+    // Botão "Planilha": baixa os lançamentos do período em formato CSV,
+    // que abre no Excel/Google Planilhas. Detalhes do porquê:
+    //   - separador ";" e vírgula decimal -> padrão do Excel em português;
+    //   - o caractere invisível no início (BOM) faz o Excel ler os acentos;
+    //   - aspas duplas dentro do texto viram "" (regra do formato CSV);
+    //   - Blob + link <a> "clicado" pelo código = forma de baixar um
+    //     arquivo criado no próprio navegador, sem servidor.
     $('#rCsv').onclick = async () => {
       const { data: l } = await sb.from('financeiro').select('data, tipo, categoria, descricao, forma, valor, pago').eq('empresa_id', APP.empresa.id)
         .gte('data', d1).lte('data', d2).order('data');
@@ -119,10 +194,21 @@
     };
 
     // gráficos
+    // Os gráficos são feitos com a biblioteca Chart.js (window.Chart).
+    // Funciona assim: new Chart(elementoCanvas, { type, data, options })
+    //   type    -> 'bar' (barras) ou 'doughnut' (rosquinha)
+    //   data    -> labels (nomes no eixo) e datasets (os números)
+    //   options -> aparência: legenda, tooltip (balãozinho), eixos...
+    // Antes de desenhar, destruímos os gráficos antigos; senão o Chart.js
+    // empilha um gráfico em cima do outro no mesmo lugar.
+    // As cores vêm das variáveis CSS do tema (--rose, --gold), então o
+    // gráfico acompanha as cores escolhidas pelo studio.
     graficos.forEach(g => g.destroy()); graficos = [];
     if (window.Chart) {
       const cor = getComputedStyle(document.documentElement).getPropertyValue('--rose').trim();
       const ouro = getComputedStyle(document.documentElement).getPropertyValue('--gold').trim();
+      // Se o período tem até 14 dias, o rótulo da barra mostra o dia da
+      // semana ("sáb 11"); se tem mais, só o número do dia ("11"), para caber.
       const poucos = r.por_dia.length <= 14;
       graficos.push(new Chart($('#gDia'), {
         type: 'bar',
@@ -140,6 +226,7 @@
           tooltip: { callbacks: { label: (c) => `${c.label}: ${moeda(c.parsed)}` } } } },
       }));
     }
+    // Função de "faxina" devolvida ao painel: roda quando sai da tela.
     return () => { graficos.forEach(g => g.destroy()); graficos = []; };
   }
 })();

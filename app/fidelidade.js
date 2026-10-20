@@ -1,6 +1,33 @@
 // =====================================================================
 //  Clube fidelidade — ranking (top 5), prêmios e regras de pontos
 // =====================================================================
+/*
+ * =====================================================================
+ *  PARA QUE SERVE ESTE ARQUIVO
+ * =====================================================================
+ *  Desenha a tela "Clube fidelidade" do painel, com 3 abas:
+ *    - Ranking: as clientes mais fiéis, as que mais investiram e as que
+ *      têm mais pontos (top 5), com botão para mandar um carinho no WhatsApp.
+ *    - Prêmios: o "cardápio" de prêmios que a cliente troca por pontos.
+ *    - Regras: quantos pontos vale cada R$ 1,00 e o vale de aniversário.
+ *
+ *  POR QUE UM CLUBE DE PONTOS? Cliente que acumula pontos tem um motivo
+ *  a mais para voltar ao MESMO studio em vez de experimentar outro.
+ *
+ *  QUEM DÁ OS PONTOS É O BANCO (gatilho trg_agendamento_pontos):
+ *    quando um atendimento fica CONCLUÍDO e PAGO (e não é cortesia), o
+ *    banco calcula (preço - desconto) × pontos_por_real, arredonda para
+ *    baixo e grava na tabela pontos_mov. Se a conclusão for desfeita, os
+ *    pontos saem sozinhos. Este arquivo só configura as regras.
+ *
+ *  BANCO: rpc 'ranking_clientes', tabela 'recompensas' (prêmios) e os
+ *  campos da empresa pontos_ativo, pontos_por_real e vale_aniversario.
+ *
+ *  COMO SE REGISTRA: window.PAGINAS_APP.fidelidade
+ *
+ *  MAPA: pagina() -> abrir() -> ranking() | premios() + editarPremio() | regras()
+ * =====================================================================
+ */
 (function () {
   const D = window.DB;
   const { sb, $, $$, esc, moeda, toast, erroPt, carregando, linkWa } = D;
@@ -9,8 +36,11 @@
   window.PAGINAS_APP.fidelidade = { titulo: 'Clube fidelidade', fn: pagina };
 
   let APP, aba = 'ranking', periodo = 'mes';
+  // pn = "primeiro nome". Ex.: pn('Ana Paula Souza') -> 'Ana'.
+  // Usado nas mensagens, que ficam mais carinhosas só com o primeiro nome.
   const pn = (n) => (n || '').split(' ')[0];
 
+  // pagina() desenha só os botões das abas e chama abrir() para o conteúdo.
   async function pagina(box, app) {
     APP = app;
     box.innerHTML = `
@@ -24,6 +54,10 @@
     await abrir();
   }
 
+  // abrir() mostra um "esqueleto" cinza (carregando...) e depois chama a
+  // função da aba atual. O truque { ranking, premios, regras }[aba] escolhe
+  // a função pelo nome guardado em "aba". Se der erro (ex.: sem internet),
+  // mostra a mensagem dentro da aba em vez de travar a tela.
   async function abrir() {
     $$('#fdAbas button').forEach(b => b.classList.toggle('ativo', b.dataset.a === aba));
     const c = $('#fdConteudo');
@@ -35,6 +69,12 @@
   // =================================================================
   //  RANKING
   // =================================================================
+  /*
+   * ranking(c) — desenha os três pódios dentro de c.
+   * O período define a data inicial (de): 1º dia do mês, 1º de janeiro
+   * ou null (= desde sempre). A conta pesada é feita no banco pela rpc
+   * 'ranking_clientes', que devolve { fieis, gastos, pontos }.
+   */
   async function ranking(c) {
     const hoje = new Date();
     const de = periodo === 'mes' ? D.isoLocal(new Date(hoje.getFullYear(), hoje.getMonth(), 1))
@@ -42,6 +82,10 @@
     const { data: r, error } = await sb.rpc('ranking_clientes', { eid: APP.empresa.id, p_de: de, p_ate: null });
     if (error) throw error;
 
+    // bloco(...) monta um cartão de pódio. Recebe duas FUNÇÕES como
+    // parâmetro: fmt (como escrever o valor, ex.: "3 visitas" ou "R$ 450,00")
+    // e msg (o texto do WhatsApp para cada cliente). linkWa(numero, texto)
+    // cria o link que abre a conversa já com a mensagem escrita.
     const bloco = (titulo, ic, cor, itens, fmt, vazio, msg) => `
       <div class="col-lg-4"><div class="card-db h-100">
         <div class="card-titulo"><h3><i class="bi ${ic} me-1" style="color:${cor}"></i> ${titulo}</h3></div>
@@ -55,6 +99,9 @@
           </div>`).join('') || `<div class="vazio py-3">${vazio}</div>`}</div>
       </div></div>`;
 
+    // Desenha os 3 pódios lado a lado. Ex. de mensagem gerada:
+    // "Oi, Ana! 💖 Você é a 1ª cliente mais fiel do Studio Bela deste mês!"
+    // Clicar no nome abre a ficha da cliente (função do arquivo de clientes).
     const nomeP = { mes: 'deste mês', ano: 'deste ano', sempre: 'de todos os tempos' }[periodo];
     c.innerHTML = `
       <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -80,8 +127,15 @@
   // =================================================================
   //  PRÊMIOS
   // =================================================================
+  // Prêmios prontos para a dona adicionar com um clique: [nome, pontos].
   const SUGESTOES = [['Design de sobrancelha grátis', 300], ['Esmaltação em gel grátis', 400], ['Hidratação de cílios', 150], ['R$ 20 de desconto', 200], ['Brinde surpresa 🎁', 100]];
 
+  /*
+   * premios(c) — lista os prêmios (tabela recompensas) e as sugestões.
+   * ppr = pontos por real. Serve para mostrar quanto um prêmio "custa" em
+   * dinheiro gasto. Ex.: 300 pontos com 1 ponto/real ≈ R$ 300 em serviços.
+   * Isso ajuda a dona a não dar prêmio caro demais nem barato demais.
+   */
   async function premios(c) {
     const { data, error } = await sb.from('recompensas').select('*').eq('empresa_id', APP.empresa.id).order('pontos');
     if (error) throw error;
@@ -115,6 +169,12 @@
     });
   }
 
+  /*
+   * editarPremio(r) — modal (janela do Bootstrap) para criar/editar prêmio.
+   *   r = prêmio existente, ou null para novo.
+   * Ao salvar, escolhe .update() (editar) ou .insert() (novo) conforme r.
+   * Excluir um prêmio não apaga vales que clientes já resgataram.
+   */
   function editarPremio(r) {
     if (!$('#mPremio')) document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="mPremio" tabindex="-1"><div class="modal-dialog"></div></div>');
     $('#mPremio .modal-dialog').innerHTML = `
@@ -149,6 +209,15 @@
   // =================================================================
   //  REGRAS
   // =================================================================
+  /*
+   * regras(c) — formulário das regras do clube.
+   * Os valores ficam na própria linha da EMPRESA (studio):
+   *   pontos_ativo      -> clube ligado/desligado
+   *   pontos_por_real   -> ex.: 1 = cada R$ 1,00 vale 1 ponto
+   *   vale_aniversario  -> objeto com { ativo, titulo, tipo, valor, validade }
+   *     ex.: { titulo: '10% de desconto', tipo: 'percentual', valor: 10, validade: 30 }
+   *     usado quando a dona manda os parabéns + vale para a aniversariante.
+   */
   async function regras(c) {
     const e = APP.empresa;
     const va = e.vale_aniversario || {};
@@ -182,6 +251,9 @@
         </div></div>
       </div>
       <button class="btn btn-rose w-100 mt-3 py-3" id="rgSalvar"><i class="bi bi-check2 me-1"></i>Salvar regras</button>`;
+    // ex() mostra um exemplo ao vivo enquanto a pessoa digita.
+    // Math.floor arredonda para baixo (igual o banco faz): 1,5 × 150 = 225.
+    // Salvar usa APP.salvarEmpresa, que grava os campos na tabela empresas.
     const ex = () => { const v = Number($('#rgPpr').value || 0); $('#rgEx').textContent = `Exemplo: um serviço de R$ 150,00 dá ${Math.floor(150 * v)} pontos.`; };
     $('#rgPpr').oninput = ex; ex();
     $('#rgSalvar').onclick = async () => {

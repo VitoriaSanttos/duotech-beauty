@@ -13,8 +13,41 @@
 //
 //  Segredos: EVOLUTION_URL (sem barra no final), EVOLUTION_APIKEY, CRON_TOKEN, IA_TOKEN (assistente IA)
 // =====================================================================
+//
+// ---------------------------------------------------------------------
+// PARA QUE SERVE ESTE ARQUIVO (explicado para quem está aprendendo)
+// ---------------------------------------------------------------------
+// Edge Function = programa que roda no SERVIDOR do Supabase. Esta cuida do
+// WhatsApp automático (plano Pro): conectar o número do studio lendo um QR
+// Code, mandar lembretes, aniversários e mensagens de retorno sozinho.
+// Quem fala de fato com o WhatsApp é a Evolution API, um programa instalado
+// no nosso servidor (duotech-server). Esta função é a "ponte" até ela.
+//
+// QUEM CHAMA (duas portas diferentes):
+//   1) O painel do studio, com login (status, conectar, desconectar, teste,
+//      ia_webhook). Ex.: a Ana toca em "Conectar WhatsApp" → recebe um QR
+//      Code → lê com o celular → pronto.
+//   2) Um AGENDAMENTO AUTOMÁTICO (pg_cron, um "despertador" dentro do banco)
+//      a cada 15 minutos manda { acao: 'rodar' } com o cabeçalho secreto
+//      x-cron-token. Ex.: às 9h15 ele envia "Oi Júlia, lembrando do seu
+//      horário amanhã às 14h 💕" para as clientes da fila.
+//
+// "Verify JWT: DESLIGADO" porque o despertador do banco não tem login de
+// pessoa. Em troca, conferimos à mão: o CRON_TOKEN no "rodar" e o login
+// (Bearer token) nas ações do painel.
+//
+// SEGREDOS: EVOLUTION_URL, EVOLUTION_APIKEY (a chave que manda na Evolution
+// e, portanto, em TODOS os WhatsApps conectados), CRON_TOKEN, IA_TOKEN, e a
+// SUPABASE_SERVICE_ROLE_KEY. Ficam só no servidor: no navegador qualquer um
+// veria e poderia mandar mensagens pelo WhatsApp dos studios ou ler o banco.
+// Num chat, ficariam gravadas no histórico. Se uma vazar, troque nos Secrets.
+// ---------------------------------------------------------------------
+
+// Biblioteca do Supabase (banco de dados).
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+// CORS: deixa o navegador chamar esta função a partir do app. Antes do POST,
+// o navegador manda um OPTIONS ("posso?"), que respondemos com "ok".
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-token',
@@ -23,6 +56,9 @@ const cors = {
 const resp = (obj: unknown, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+// Lemos os Secrets e criamos o cliente "admin" do banco com a SERVICE ROLE
+// (chave de serviço, que passa por cima das regras de segurança; diferente
+// da "anon key" do app, que só vê o que a pessoa logada pode ver).
 const EVO = (Deno.env.get('EVOLUTION_URL') || '').replace(/\/+$/, '');
 const KEY = Deno.env.get('EVOLUTION_APIKEY') || '';
 const CRON = Deno.env.get('CRON_TOKEN') || '';
@@ -38,9 +74,18 @@ const LIMITE_DIA = Number(Deno.env.get('WA_LIMITE_DIA') || 80);         // por s
 const PAUSA_MIN = Number(Deno.env.get('WA_PAUSA_MIN') || 8);            // segundos entre mensagens
 const PAUSA_MAX = Number(Deno.env.get('WA_PAUSA_MAX') || 20);
 const TEMPO_RODADA = 120_000;                                          // a função tem ~150 s para terminar
+// Por que esses limites? O WhatsApp bloqueia números que mandam muitas
+// mensagens iguais, rápido demais. Então mandamos poucas por vez, com
+// pausas sorteadas entre 8 e 20 segundos, parecendo uma pessoa digitando.
+// espera(ms): "dorme" por alguns milissegundos. Ex.: espera(10000) = 10 s.
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // ---------- segurança: comparação em tempo constante e assinatura por studio ----------
+// iguais(): compara dois textos SEMPRE olhando todas as letras, para que o
+// tempo da resposta não dê pistas a quem tenta adivinhar o token.
+// assinar(): cria uma "assinatura" (HMAC) a partir do IA_TOKEN + nome do
+// studio. Ex.: assinar(IA_TOKEN, 'beauty-studio-bella-k7m2') → 'a3f9...'.
+// Assim cada studio ganha uma chave própria, derivada da principal.
 const iguais = (a: string, b: string) => {
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let d = x.length ^ y.length;
@@ -53,6 +98,11 @@ async function assinar(segredo: string, texto: string) {
   return [...s].map(v => v.toString(16).padStart(2, '0')).join('');
 }
 
+// evo(): "telefone" para a Evolution API usando fetch (chamada pela internet
+// a outro sistema). A chave vai no cabeçalho "apikey".
+// Ex.: evo('/instance/connectionState/beauty-studio-bella') →
+//   { ok: true, status: 200, j: { instance: { state: 'open' } } }
+// Se a resposta não for JSON, guardamos o texto cru em { raw: ... }.
 async function evo(caminho: string, metodo = 'GET', corpo?: unknown) {
   if (!EVO || !KEY) throw new Error('Faltam os segredos EVOLUTION_URL e EVOLUTION_APIKEY na função whatsapp.');
   const r = await fetch(EVO + caminho, {
@@ -65,12 +115,19 @@ async function evo(caminho: string, metodo = 'GET', corpo?: unknown) {
   return { ok: r.ok, status: r.status, j };
 }
 
+// estado(): o WhatsApp do studio está ligado? Respostas possíveis:
+//   'open' = conectado · 'close' = desconectado · 'nao_criada' = nunca conectou.
+// ("instância" = uma conexão de WhatsApp dentro da Evolution, uma por studio.)
 async function estado(inst: string) {
   const r = await evo(`/instance/connectionState/${encodeURIComponent(inst)}`);
   if (r.status === 404) return 'nao_criada';
   return r.j?.instance?.state || r.j?.state || 'close';
 }
 
+// numero(): deixa só os dígitos e coloca o 55 do Brasil se faltar.
+// Ex.: '(11) 98765-4321' → '5511987654321'.
+// enviarTexto(): manda uma mensagem. Se o número não tiver WhatsApp, avisa
+// com o erro 'número sem WhatsApp' (tratado de forma especial lá embaixo).
 const numero = (tel: string) => { let n = String(tel || '').replace(/\D/g, ''); if (n.length <= 11) n = '55' + n; return n; };
 
 async function enviarTexto(inst: string, tel: string, texto: string) {
@@ -79,6 +136,10 @@ async function enviarTexto(inst: string, tel: string, texto: string) {
 }
 
 // monta o texto do vale de aniversário (cria o vale de verdade)
+// Se a mensagem tiver a marcação {vale} e o studio ligou o "vale de
+// aniversário", criamos um vale de verdade no banco (criar_vale) e trocamos
+// {vale} pelo presente e código. Ex.: "🎁 Seu presente: *Esmaltação grátis*
+// (válido até 15/11) Código: *ANIV7K2*". Se estiver desligado, some o {vale}.
 async function textoVale(e: any, item: any) {
   const cfg = e.vale_aniversario || {};
   if (!item.texto.includes('{vale}')) return item.texto;
@@ -93,6 +154,9 @@ async function textoVale(e: any, item: any) {
 }
 
 // Evolution avisa a função whatsapp-ia a cada mensagem recebida
+// Isso é configurar um WEBHOOK: dizemos à Evolution "quando chegar mensagem
+// nova, chame ESTE endereço". O endereço leva o nome do studio (i=) e a
+// assinatura (k=), para a whatsapp-ia conferir que o aviso é legítimo.
 async function ligarWebhookIA(inst: string) {
   if (!IA_TOKEN) return { ok: false, erro: 'Falta o segredo IA_TOKEN.' };
   // cada studio tem a própria chave (se vazar a de um, não serve para os outros)
@@ -102,6 +166,11 @@ async function ligarWebhookIA(inst: string) {
   return { ok: r.ok, status: r.status };
 }
 
+// studioDoLogin(): descobre de qual studio é quem está chamando.
+// Lê "Authorization: Bearer <token>" (o crachá de login), acha a pessoa e
+// o perfil dela. Se for a super (Vitória), usa o studio que ela escolheu no
+// painel; senão, sempre o studio da própria pessoa. Devolve o studio
+// com os recursos do plano, ou null se não estiver logada/ativa.
 async function studioDoLogin(req: Request, empresaPedida?: string) {
   const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
   const { data: u } = await admin.auth.getUser(token);
@@ -114,6 +183,9 @@ async function studioDoLogin(req: Request, empresaPedida?: string) {
   return e;
 }
 
+// Deno.serve: o "atendente" que recebe cada pedido (Request) e devolve uma
+// resposta (Response). Tudo dentro de try/catch: se algo quebrar, o catch
+// do final responde uma mensagem de erro em vez de a função cair.
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return resp('ok');
   try {
@@ -123,6 +195,8 @@ Deno.serve(async (req) => {
     //  AGENDADOR: envia a fila de todos os studios com automático ligado
     // =============================================================
     if (b.acao === 'rodar') {
+      // Portaria do despertador: sem o CRON_TOKEN certo, ninguém dispara
+      // envios em massa. Depois pegamos todos os studios com o automático ligado.
       if (!CRON || !iguais(req.headers.get('x-cron-token') || '', CRON)) return resp({ erro: 'token inválido' }, 401);
       const inicio = Date.now();
       const { data: lista } = await admin.from('empresas').select('*, planos(recursos)').eq('whatsapp_auto', true);
@@ -130,6 +204,9 @@ Deno.serve(async (req) => {
       // cada studio em paralelo (cada um com o próprio número), respeitando o tempo da função
       await Promise.all((lista || []).map(async (e: any) => {
         try {
+          // Para cada studio, várias conferências antes de enviar:
+          // é plano Pro? assinatura em dia? está entre 8h e 20h no fuso dele?
+          // o WhatsApp está conectado? Se algo falhar, anota o motivo no resumo.
           if (!e.planos?.recursos?.whatsapp_auto) return;
           const { data: liberada } = await admin.rpc('empresa_liberada', { eid: e.id });
           if (!liberada) return;
@@ -146,6 +223,12 @@ Deno.serve(async (req) => {
           const restam = Math.min(MAX_POR_RODADA, LIMITE_DIA - (hoje || 0));
           if (restam <= 0) { resumo[e.slug] = `limite do dia (${LIMITE_DIA}) atingido`; return; }
 
+          // A fila vem de uma função do banco (mensagens_pendentes): lembretes,
+          // aniversários, retornos... só o que ainda não foi enviado.
+          // Cada envio é registrado (registrar_envio) com uma "chave" única;
+          // é isso que impede mandar a mesma mensagem duas vezes na próxima
+          // rodada (idempotência). Se falhar 2 vezes seguidas, paramos esse
+          // studio e tentamos de novo daqui a 15 min.
           const { data: fila, error } = await admin.rpc('mensagens_pendentes', { eid: e.id, p_auto: true });
           if (error) { resumo[e.slug] = error.message; return; }
           let enviados = 0, falhasSeguidas = 0;
@@ -173,6 +256,7 @@ Deno.serve(async (req) => {
     // =============================================================
     //  AÇÕES DO PAINEL
     // =============================================================
+    // Daqui para baixo, só com login. "e" é o studio de quem chamou.
     const e = await studioDoLogin(req, b.empresa_id);
     if (!e) return resp({ erro: 'Faça login de novo.' }, 401);
     const inst = e.instancia_whatsapp || ('beauty-' + e.slug);
@@ -188,6 +272,9 @@ Deno.serve(async (req) => {
       if (!liberada) return resp({ erro: 'Seu acesso está pausado. Regularize a assinatura para usar o WhatsApp.' }, 403);
     }
 
+    // conectar: se a instância ainda não existe na Evolution, cria e já
+    // devolve o QR Code (imagem em base64, que o app mostra na tela). Se já
+    // existe, pede um QR novo (ou um código de pareamento).
     if (b.acao === 'conectar') {
       let st = await estado(inst);
       if (st === 'nao_criada') {
@@ -210,6 +297,8 @@ Deno.serve(async (req) => {
       return r.ok ? resp({ ok: true }) : resp({ erro: r.erro || `Evolution ${r.status}` }, 500);
     }
 
+    // desconectar: desloga o WhatsApp na Evolution e desliga o automático.
+    // teste: manda uma mensagem para o próprio número do studio.
     if (b.acao === 'desconectar') {
       await evo(`/instance/logout/${encodeURIComponent(inst)}`, 'DELETE');
       await admin.from('empresas').update({ whatsapp_auto: false }).eq('id', e.id);
@@ -224,6 +313,8 @@ Deno.serve(async (req) => {
     }
 
     return resp({ erro: 'Ação desconhecida.' }, 400);
+  // catch: só mostramos à pessoa mensagens de erro "conhecidas" e seguras;
+  // qualquer outra vira "Erro interno" (os detalhes ficam no log do servidor).
   } catch (err) {
     console.error(err);
     const m = (err as Error).message || '';
