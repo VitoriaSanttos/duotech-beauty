@@ -1,5 +1,37 @@
+// =====================================================================
+// PARA QUE SERVE ESTE ARQUIVO (explicado para quem está aprendendo)
+// =====================================================================
+// Este arquivo é o "livro de consulta" da Ajuda com IA. Ele não tem lógica
+// nenhuma: é só um TEXTO grande, guardado numa constante chamada MANUAL.
+//
+// QUEM USA: a função assistente/index.ts (na mesma pasta). Quando a
+// profissional pergunta, na aba "Tirar dúvida" do Assistente IA, algo como
+// "como eu cadastro um pacote?", a função manda para a IA este manual
+// inteiro + a pergunta. A IA então responde com base no manual, e não
+// "inventando" de cabeça. (Isso tem nome: dar CONTEXTO para a IA.)
+//
+// POR QUE FICA NO SERVIDOR: o texto em si não é segredo, mas ele precisa
+// estar junto da função que fala com a IA (que usa a chave secreta). Assim o
+// navegador manda só a pergunta, que é curtinha.
+//
+// COMO ATUALIZAR: a cada versão nova do sistema, edite o texto entre as
+// crases (o acento grave, aquele risquinho inclinado) abaixo: o que mudou de tela, nome de botão, regra de plano...
+// Escreva como se explicasse para a profissional. Depois é preciso publicar
+// de novo a função "assistente" no Supabase para a IA "ler" a versão nova.
+// Dica: quanto mais claro e organizado (títulos "== ... ==" e listas "- "),
+// melhor a IA encontra a resposta certa.
+//
+// CUIDADO: não use crase nem a sequência ${ dentro do texto, porque
+// elas têm significado especial em JavaScript e quebrariam o arquivo.
+// =====================================================================
+//
 // Manual do painel usado pela Ajuda com IA (aba "Tirar dúvida" do Assistente IA).
 // Atualize este texto a cada versão nova do sistema.
+// "export const MANUAL = (crase)...(crase)": cria a constante MANUAL e a "exporta",
+// ou seja, deixa outros arquivos a importarem. O assistente faz:
+//   import { MANUAL } from './manual.ts';
+// As crases (o acento grave, aquele risquinho inclinado) abrem e fecham um texto de várias linhas. Tudo daqui até a
+// crase final é o manual, palavra por palavra, do jeito que a IA vai ler.
 export const MANUAL = `
 MANUAL DO USUÁRIO · DuoTech Beauty (painel da profissional) · versão 1.36
 
@@ -225,3 +257,7 @@ Abas: "Para enviar hoje", "Modelos", "Automático" (Diamante), "Assistente IA" (
 - Importação: use CSV (não .xlsx); WhatsApp repetido é ignorado.
 - Plano novo não mudou: plano mais caro só vale após o pagamento confirmado.
 `;
+
+// Fim do manual. A crase acima fecha o texto e o ";" fecha o comando.
+// Daqui em diante não há mais nada: a função assistente/index.ts é quem
+// decide como usar este texto (veja o "prompt de sistema" lá).

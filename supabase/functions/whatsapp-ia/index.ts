@@ -11,8 +11,48 @@
 //
 //  Segredos: ANTHROPIC_API_KEY, IA_TOKEN, EVOLUTION_URL, EVOLUTION_APIKEY
 // =====================================================================
+//
+// ---------------------------------------------------------------------
+// PARA QUE SERVE ESTE ARQUIVO (explicado para quem está aprendendo)
+// ---------------------------------------------------------------------
+// É uma Edge Function (código no SERVIDOR do Supabase; a ideia geral está
+// em cobranca/index.ts). Ela é a "recepcionista virtual" do WhatsApp do
+// studio: quando uma cliente manda mensagem, a IA responde sozinha, com os
+// preços, serviços e horários livres daquele studio. Ela só funciona para
+// studios cujo plano tem o recurso "whatsapp_auto" e com a IA ligada.
+//
+// QUEM CHAMA (dois caminhos):
+//  1) A EVOLUTION (o serviço que conecta o número de WhatsApp do studio ao
+//     sistema). A cada mensagem nova, ela "avisa" esta função mandando os
+//     dados da mensagem. Esse aviso automático se chama WEBHOOK. Exemplo:
+//       a cliente Júlia escreve "oi, tem horário sábado pra sobrancelha?"
+//       → a Evolution chama esta função → a função pergunta à IA → a IA
+//       consulta os horários livres → responde "Oi, Júlia! Sábado tenho
+//       9h, 10h30 e 14h 💖 Para garantir, agende aqui: (link)".
+//  2) O PAINEL da profissional, no botão de testar ("simular"): ela digita
+//     como se fosse a cliente e vê o que a IA responderia, sem mandar nada
+//     para ninguém.
+//
+// "Verify JWT: DESLIGADO": a Evolution não tem login no app, então o
+// Supabase deixa a chamada entrar. Por isso a PRÓPRIA função confere quem
+// está chamando: no webhook, pela assinatura "k" no endereço (veja
+// "assinar" abaixo); no simulador, pelo login da profissional.
+//
+// SEGREDOS (Edge Functions > Secrets):
+//   ANTHROPIC_API_KEY → chave da IA (cada resposta custa um pouquinho);
+//   IA_TOKEN          → senha usada para criar a assinatura de cada studio;
+//   EVOLUTION_URL / EVOLUTION_APIKEY → endereço e chave da Evolution
+//                       (com elas dá para mandar mensagem de QUALQUER número
+//                       conectado);
+//   IA_MODELO e SITE_URL (opcionais), SUPABASE_URL e SERVICE_ROLE (automáticos).
+// Por que só no servidor? Com essas chaves alguém poderia usar a IA às custas
+// da DuoTech ou mandar mensagens pelo WhatsApp dos studios. No navegador,
+// qualquer um veria; nos Secrets, ninguém vê.
+// ---------------------------------------------------------------------
+//
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
+// CORS e "resp": iguais aos de cobranca/index.ts.
 const cors = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -21,6 +61,8 @@ const cors = {
 const resp = (obj: unknown, status = 200) =>
   new Response(JSON.stringify(obj), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
+// Lê as configurações dos Secrets (veja a lista no topo). O ".replace(...)"
+// tira uma barra "/" sobrando no fim do endereço, para não ficar "//" depois.
 const EVO = (Deno.env.get('EVOLUTION_URL') || '').replace(/\/+$/, '');
 const EVO_KEY = Deno.env.get('EVOLUTION_APIKEY') || '';
 const IA_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
@@ -28,24 +70,44 @@ const IA_TOKEN = Deno.env.get('IA_TOKEN') || '';
 const MODELO = Deno.env.get('IA_MODELO') || 'claude-haiku-4-5';
 const SITE = (Deno.env.get('SITE_URL') || '').replace(/\/+$/, '');
 
+// "admin": acesso ao banco com a chave-mestra (SERVICE ROLE). Por isso a
+// função mesma confere permissões antes de mexer nos dados.
 const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
   auth: { persistSession: false, autoRefreshToken: false },
 });
 
+// espera(7000) = "aguarde 7 segundos". Usado para dar tempo de a cliente
+// terminar de digitar e para a resposta não sair "rápida demais" (robótica).
 const espera = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 // ---------- segurança: comparação em tempo constante e assinatura por studio ----------
+// iguais: compara dois textos (ex.: duas assinaturas) SEMPRE no mesmo tempo,
+// letra por letra até o fim, mesmo quando a diferença está na 1ª letra. Uma
+// comparação comum pararia na primeira diferença, e um invasor poderia medir
+// esse tempo para ir "adivinhando" a assinatura aos pouquinhos.
 const iguais = (a: string, b: string) => {
   const x = new TextEncoder().encode(String(a)), y = new TextEncoder().encode(String(b));
   let d = x.length ^ y.length;
   for (let i = 0; i < Math.max(x.length, y.length); i++) d |= (x[i] ?? 0) ^ (y[i] ?? 0);
   return d === 0 && x.length > 0;
 };
+// assinar: cria a ASSINATURA de um studio. HMAC é como um "carimbo" feito
+// com a senha IA_TOKEN: assinar(IA_TOKEN, 'studiobella') sempre dá o mesmo
+// código comprido (ex.: "9f2c...a1"), mas sem a senha ninguém consegue
+// fabricar esse código. O endereço do webhook de cada studio leva
+// ?i=studiobella&k=9f2c...a1. Assim, só quem recebeu o endereço certo
+// consegue chamar a função em nome daquele studio.
 async function assinar(segredo: string, texto: string) {
   const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(segredo), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
   const s = new Uint8Array(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('beauty-ia:' + texto)));
   return [...s].map(v => v.toString(16).padStart(2, '0')).join('');
 }
+// LIMITES DE USO (protegem o custo da IA e evitam o número ser bloqueado
+// pelo WhatsApp por mandar mensagens demais):
+//   30 testes por hora no simulador do painel;
+//   30 respostas por dia para a mesma cliente;
+//   400 respostas por dia no studio inteiro.
+// DIAS: os nomes dos dias, na ordem que o JavaScript usa (0 = domingo).
 const LIMITE_SIMULADOR_HORA = 30;
 const LIMITE_DIA_CONTATO = 30;
 const LIMITE_DIA_STUDIO = 400;
@@ -54,6 +116,9 @@ const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sáb
 // ---------------------------------------------------------------------
 //  Dados do studio para a IA
 // ---------------------------------------------------------------------
+// linkDoStudio: monta o link de agendamento do studio.
+// Ex.: "https://duotech.../studiobella". Se o SITE_URL não estiver nos
+// Secrets, pega o endereço salvo na tabela plataforma_config.
 async function linkDoStudio(e: any) {
   let base = SITE;
   if (!base) {
@@ -63,6 +128,14 @@ async function linkDoStudio(e: any) {
   return base ? `${base}/${e.slug}` : '';
 }
 
+// contexto: monta o PROMPT DE SISTEMA (conceito novo): o texto fixo de
+// instruções que a IA lê ANTES da conversa, como um "manual da
+// recepcionista". Tem tudo o que ela pode saber: data e hora de agora,
+// endereço, horário de atendimento, serviços com preço e sinal, horários
+// relâmpago, vale-presente, clube, as instruções que a profissional escreveu
+// no painel, e as regras de como responder.
+// Primeiro busca os serviços que aparecem no link e as informações públicas
+// do link (rpc link_studio: sinal, relâmpago, clube...).
 async function contexto(e: any, instrucoesExtra?: string | null) {
   const fuso = e.fuso || 'America/Sao_Paulo';
   const { data: servs } = await admin.from('servicos').select('id, nome, categoria, descricao, duracao_min, preco, sinal_valor')
@@ -72,12 +145,22 @@ async function contexto(e: any, instrucoesExtra?: string | null) {
   const agora = new Date().toLocaleString('pt-BR', { timeZone: fuso, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const hojeIso = new Date().toLocaleDateString('en-CA', { timeZone: fuso });
   const sinalDe = (s: any) => (est?.servicos || []).find((x: any) => x.id === s.id)?.sinal || 0;
+  // Transforma os horários do studio em texto. Ex.: o banco guarda
+  // { "1": [["09:00","18:00"]] } e vira "segunda: 09:00 às 18:00".
+  // "fechados" = dias sem nenhum horário (ex.: domingo).
   const horarios = Object.entries(e.horarios || {}).sort(([a], [b]) => Number(a) - Number(b))
     .map(([d, t]: [string, any]) => `${DIAS[Number(d)]}: ${(t as string[][]).map(x => `${x[0]} às ${x[1]}`).join(' e ')}`).join('; ') || 'não informado';
   const fechados = [0, 1, 2, 3, 4, 5, 6].filter(d => !(e.horarios || {})[String(d)]?.length).map(d => DIAS[d]);
+  // Os horários relâmpago (com desconto), um por linha.
+  // Ex.: "- sáb., 25/10, 14:00: Design por R$ 40.00 (-20%)".
   const relampagos = (est?.relampago || []).map((r: any) =>
     `- ${new Date(r.inicio).toLocaleString('pt-BR', { timeZone: fuso, weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}: ${r.servico} por R$ ${Number(r.preco_final).toFixed(2)} (-${r.desconto_pct}%)`).join('\n');
 
+  // O texto entre crases logo abaixo é o prompt de sistema inteiro. Os
+  // pedaços ${...} são trocados pelos dados do studio na hora. Repare nas
+  // regras do fim ("COMO RESPONDER"): a IA NÃO marca horário (só manda o
+  // link), nunca inventa preço, e chama a profissional em caso de saúde,
+  // reclamação, desconto ou pagamento.
   const texto = `Você é a assistente virtual do studio de beleza "${e.nome}"${e.profissional ? `, da profissional ${e.profissional}` : ''}.
 Você conversa com clientes pelo WhatsApp do studio. Hoje é ${agora} (data ${hojeIso}, fuso ${fuso}).
 
@@ -105,6 +188,14 @@ COMO RESPONDER
   return { texto, servs: servs || [], link };
 }
 
+// FERRAMENTAS (conceito novo, "tools"): são botões que a IA pode "apertar"
+// no meio da conversa para buscar informação de verdade, em vez de chutar.
+// Aqui ela tem 3:
+//   horarios_livres       → horários livres de um serviço num dia;
+//   proximos_dias_livres  → quais dos próximos 14 dias têm vaga;
+//   chamar_profissional   → passa a conversa para a profissional.
+// Para cada uma dizemos o nome, para que serve (a IA lê essa descrição para
+// decidir quando usar) e quais informações ela precisa mandar (input_schema).
 // ---------------------------------------------------------------------
 //  Ferramentas que a IA pode usar
 // ---------------------------------------------------------------------
@@ -117,6 +208,11 @@ const FERRAMENTAS = [
     input_schema: { type: 'object', properties: { motivo: { type: 'string' } }, required: ['motivo'] } },
 ];
 
+// usarFerramenta: quando a IA "aperta" uma ferramenta, é este código que
+// faz o trabalho de verdade e devolve a resposta em texto para a IA.
+// Ex.: a IA pede horarios_livres { servico_id: 'abc', data: '2026-10-25' }
+// → consulta o banco (rpc link_horarios, a mesma do link de agendamento)
+// → devolve "Livres em 2026-10-25: 09:00, 10:30, 14:00".
 async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: string; simulando: boolean }) {
   const fuso = e.fuso || 'America/Sao_Paulo';
   if (nome === 'horarios_livres') {
@@ -125,6 +221,7 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
     const h = (data || []).map((t: string) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fuso }));
     return h.length ? `Livres em ${inp.data}: ${h.join(', ')}` : `Nenhum horário livre em ${inp.data}.`;
   }
+  // Próximos 14 dias com vaga. Ex.: "2026-10-24 (sexta): 3 vaga(s)".
   if (nome === 'proximos_dias_livres') {
     const hoje = new Date().toLocaleDateString('en-CA', { timeZone: fuso });
     const { data, error } = await admin.rpc('link_dias', { p_slug: e.slug, p_servico: inp.servico_id, p_de: hoje, p_qtd: 14 });
@@ -132,6 +229,9 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
     const l = (data || []).filter((d: any) => d.livres > 0).map((d: any) => `${d.dia} (${DIAS[new Date(d.dia + 'T12:00:00').getDay()]}): ${d.livres} vaga(s)`);
     return l.length ? l.join('\n') : 'Sem vagas nos próximos 14 dias.';
   }
+  // Chamar a profissional: grava uma PAUSA de 12 horas para esta cliente
+  // (tabela ia_pausas). Enquanto a pausa valer, a IA não responde mais ela.
+  // No simulador ("simulando") não grava nada, porque é só teste.
   if (nome === 'chamar_profissional') {
     if (!ctx.simulando && ctx.telefone) {
       await admin.from('ia_pausas').upsert({ empresa_id: e.id, telefone: ctx.telefone, ate: new Date(Date.now() + 12 * 3600e3).toISOString(),
@@ -145,6 +245,13 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
 // ---------------------------------------------------------------------
 //  Conversa com a IA (Claude)
 // ---------------------------------------------------------------------
+// responder: conduz a conversa com a IA e devolve o texto final da resposta.
+// Primeiro monta o prompt de sistema (contexto) e arruma o histórico:
+// mensagens da cliente viram "user"; da IA e da profissional, "assistant"
+// (a da profissional ganha a etiqueta "[a profissional respondeu]").
+// A API exige que as falas se alternem e que a 1ª seja da cliente ("user"),
+// por isso falas seguidas do mesmo lado são juntadas e as do começo que não
+// são da cliente são descartadas.
 async function responder(e: any, historico: { papel: string; texto: string }[], ctx: { telefone?: string; simulando: boolean; instrucoes?: string | null }) {
   if (!IA_KEY) throw new Error('Falta o segredo ANTHROPIC_API_KEY na função whatsapp-ia.');
   const { texto: sistema } = await contexto(e, ctx.instrucoes);
@@ -159,6 +266,12 @@ async function responder(e: any, historico: { papel: string; texto: string }[], 
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (!msgs.length) return null;
 
+  // A CHAMADA À API DA IA, com a chave secreta no cabeçalho "x-api-key".
+  // Pode dar até 5 "voltas": se a IA responder "quero usar uma ferramenta"
+  // (stop_reason = 'tool_use'), a função executa a ferramenta, devolve o
+  // resultado para a IA e pergunta de novo. Quando a IA responde com texto
+  // normal, esse texto é a resposta final. O limite de 5 voltas evita ficar
+  // num vaivém sem fim (e gastando). max_tokens: 600 = resposta curtinha.
   for (let volta = 0; volta < 5; volta++) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
@@ -181,6 +294,10 @@ async function responder(e: any, historico: { papel: string; texto: string }[], 
   return null;
 }
 
+// ---- Evolution ----
+// enviarTexto: manda uma mensagem de WhatsApp pelo número do studio, usando
+// a Evolution. "inst" é a instância (o número conectado do studio).
+// Ex.: enviarTexto('studiobella', '5519999998888', 'Oi! ...').
 // ---------------------------------------------------------------------
 //  Evolution
 // ---------------------------------------------------------------------
@@ -194,6 +311,9 @@ async function enviarTexto(inst: string, numero: string, texto: string) {
   return j?.key?.id || null;
 }
 
+// dentroDoHorario: diz se AGORA está dentro do horário de atendimento do
+// studio (no fuso dele). Serve para o modo "só fora do horário": nesse modo
+// a IA só responde quando a profissional não está atendendo.
 function dentroDoHorario(e: any) {
   const fuso = e.fuso || 'America/Sao_Paulo';
   const agora = new Date();
@@ -203,15 +323,26 @@ function dentroDoHorario(e: any) {
   return ((e.horarios || {})[String(dia)] || []).some((t: string[]) => hm >= t[0] && hm < t[1]);
 }
 
+// textoDa: tira o texto de uma mensagem do WhatsApp. Ele pode vir em lugares
+// diferentes: mensagem simples, mensagem com resposta/link, ou legenda de
+// foto ou vídeo. Se não tiver texto (ex.: áudio, figurinha), devolve ''.
 const textoDa = (m: any) => m?.conversation || m?.extendedTextMessage?.text || m?.imageMessage?.caption || m?.videoMessage?.caption || '';
 
 // ---------------------------------------------------------------------
+// O "porteiro": tudo abaixo roda a cada chamada (do painel ou da Evolution).
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return resp('ok');
   try {
     const url = new URL(req.url);
     const b = await req.json().catch(() => ({}));
 
+    // Simulador do painel. Confere: login, perfil ativo (a super pode
+    // escolher o studio com empresa_id), plano com whatsapp_auto e
+    // assinatura em dia. Depois aplica o limite de 30 testes por hora (cada
+    // teste fica registrado em ia_conversas com telefone 'simulador', só
+    // para ser contado) e pede a resposta à IA com as últimas 12 mensagens.
+    // As "instrucoes" que vêm do painel permitem testar um texto novo de
+    // instruções antes de salvar.
     // ===================== PAINEL: simular =====================
     if (b.acao === 'simular') {
       const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
@@ -235,6 +366,12 @@ Deno.serve(async (req) => {
       return resp({ resposta: r || '(sem resposta)' });
     }
 
+    // Antes de tudo, confere a ASSINATURA: recalcula assinar(IA_TOKEN, i) e
+    // compara com o "k" do endereço. Diferente → 401 (alguém tentando se
+    // passar pela Evolution). Também confere se a instância do corpo é a
+    // mesma do endereço. Depois só segue se o evento for "mensagem nova"
+    // (messages.upsert) e de uma conversa individual (termina em
+    // @s.whatsapp.net): grupos e status são ignorados.
     // ===================== WEBHOOK da Evolution =====================
     const instUrl = url.searchParams.get('i') || '';
     if (!IA_TOKEN || !instUrl || !iguais(url.searchParams.get('k') || '', await assinar(IA_TOKEN, instUrl))) return resp({ erro: 'token inválido' }, 401);
@@ -247,6 +384,10 @@ Deno.serve(async (req) => {
     const telefone = jid.split('@')[0];
     const texto = String(textoDa(d?.message) || '').trim().slice(0, 2000);
 
+    // Descobre de qual studio é esse número de WhatsApp.
+    // Repare que, em vários casos, a resposta é { ok: true, ignorado: ... }:
+    // é para a Evolution entender que recebemos o aviso e não ficar
+    // reenviando, mesmo quando decidimos não responder.
     const { data: e } = await admin.from('empresas').select('*, planos(recursos)').eq('instancia_whatsapp', b.instance).maybeSingle();
     if (!e) return resp({ ok: true, ignorado: 'studio' });
 
@@ -261,6 +402,9 @@ Deno.serve(async (req) => {
       return resp({ ok: true, pausado: true });
     }
 
+    // Portões antes de a IA responder: a IA está ligada e o plano permite?
+    // a assinatura está em dia? no modo "fora do horário", estamos fora do
+    // horário? e esta cliente não está em pausa (profissional assumiu)?
     if (!e.ia_ativo || !e.planos?.recursos?.whatsapp_auto) return resp({ ok: true, ignorado: 'ia desligada' });
     const { data: liberada } = await admin.rpc('empresa_liberada', { eid: e.id });
     if (!liberada) return resp({ ok: true, ignorado: 'studio sem acesso' });
@@ -269,6 +413,9 @@ Deno.serve(async (req) => {
     const { data: pausa } = await admin.from('ia_pausas').select('ate').eq('empresa_id', e.id).eq('telefone', telefone).maybeSingle();
     if (pausa && new Date(pausa.ate) > new Date()) return resp({ ok: true, ignorado: 'pausado' });
 
+    // Mensagem sem texto: se for áudio, manda (no máximo 1 vez por hora) um
+    // aviso pedindo para escrever. Outras (figurinha, foto sem legenda) são
+    // ignoradas.
     const inst = e.instancia_whatsapp;
     if (!texto) {
       if (d?.message?.audioMessage) {
@@ -280,6 +427,10 @@ Deno.serve(async (req) => {
       return resp({ ok: true, ignorado: 'sem texto' });
     }
 
+    // LIMITES DE SEGURANÇA: conta quantas respostas a IA já deu nas últimas
+    // 24h para esta cliente e para o studio todo (as duas contas ao mesmo
+    // tempo, com Promise.all). Passou do limite → não responde. Se não
+    // passou, grava a mensagem da cliente na tabela ia_conversas.
     // limites de segurança (custo e bloqueio)
     const umDia = new Date(Date.now() - 86400e3).toISOString();
     const [{ count: nContato }, { count: nStudio }] = await Promise.all([
@@ -290,6 +441,11 @@ Deno.serve(async (req) => {
     const { data: nova } = await admin.from('ia_conversas').insert({ empresa_id: e.id, telefone, nome: d?.pushName ? String(d.pushName).slice(0, 80) : null, papel: 'cliente',
       texto, msg_id: d?.key?.id ? String(d.key.id).slice(0, 100) : null }).select('id, criado_em').single();
 
+    // Depois de esperar 7 segundos, olha se chegou outra mensagem dessa
+    // cliente. Se chegou, esta chamada desiste: quem responde é a chamada da
+    // mensagem mais nova, que vai ler todas juntas. Ex.: "oi" + "tudo bem?" +
+    // "quanto é a sobrancelha?" viram UMA resposta só. Confere a pausa de
+    // novo, porque a profissional pode ter respondido nesse meio-tempo.
     // espera a cliente terminar de digitar (várias mensagens seguidas = 1 resposta)
     await espera(7000);
     const { data: depois } = await admin.from('ia_conversas').select('id').eq('empresa_id', e.id).eq('telefone', telefone)
@@ -298,6 +454,10 @@ Deno.serve(async (req) => {
     const { data: pausa2 } = await admin.from('ia_pausas').select('ate').eq('empresa_id', e.id).eq('telefone', telefone).maybeSingle();
     if (pausa2 && new Date(pausa2.ate) > new Date()) return resp({ ok: true, ignorado: 'pausado' });
 
+    // Pega as últimas 14 mensagens das últimas 24h (vêm da mais nova para a
+    // mais velha, por isso o .reverse() põe em ordem), pede a resposta à IA,
+    // grava a resposta, espera de 1,5 a 3,5 segundos (parece mais humano) e
+    // envia pelo WhatsApp.
     const { data: hist } = await admin.from('ia_conversas').select('papel, texto').eq('empresa_id', e.id).eq('telefone', telefone)
       .gte('criado_em', umDia).order('criado_em', { ascending: false }).limit(14);
     const resposta = await responder(e, (hist || []).reverse(), { telefone, simulando: false });
@@ -306,6 +466,9 @@ Deno.serve(async (req) => {
     await espera(1500 + Math.random() * 2000);
     await enviarTexto(inst, telefone, resposta);
     return resp({ ok: true });
+  // Erro inesperado: vai para os Logs. Para quem chamou, só mostra a
+  // mensagem se for uma das conhecidas (IA indisponível / falta segredo);
+  // senão, "Erro interno", para não expor detalhes técnicos.
   } catch (err) {
     console.error(err);
     const m = (err as Error).message || '';
