@@ -1,0 +1,68 @@
+/* =====================================================================
+   KIT DA PARCEIRA (tela Parcerias do /super)
+   As "peças" (slide, story e cartão) usam as cores fixas da marca
+   DuoTech Beauty, porque viram imagem (print) para a instrutora postar.
+   As medidas em "cqw" crescem e diminuem junto com a largura da peça,
+   então a arte fica igual no celular e no computador.
+   ===================================================================== */
+.kit-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.kit-link { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--rose-soft); }
+.kit-link code { flex: 1 1 240px; min-width: 0; word-break: break-all; color: var(--plum); }
+.kit-titulo { font-size: 1.05rem; font-weight: 600; color: var(--plum); margin: 0; }
+.kit-sub { font-size: .82rem; color: var(--muted); }
+.kit-cab { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+
+.kit-peca { font-family: "Poppins", system-ui, sans-serif; color: #4A2530; background: #FBF6F3; border-radius: 18px; overflow: hidden; position: relative; }
+.kit-qr { background: #fff; border-radius: 14px; padding: 10px; display: grid; place-items: center; }
+.kit-qr svg { display: block; width: 100%; height: auto; }
+.kit-logo { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.kit-logo img { width: 36px; height: 36px; border-radius: 9px; }
+.kit-logo b { color: #9E5763; }
+
+.kit-slide { aspect-ratio: 16 / 9; width: 100%; display: grid; grid-template-columns: 1.35fr 1fr; gap: 4%; padding: 4.5%;
+  background: radial-gradient(120% 90% at 100% 0%, #F4EAE5, #FBF6F3 60%); container-type: inline-size; }
+.kit-slide .esq { display: grid; align-content: space-between; gap: 2cqw; min-width: 0; }
+.kit-slide .titulo { font-size: 4.4cqw; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
+.kit-slide .titulo em { font-style: normal; color: #9E5763; }
+.kit-slide ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 1.1cqw; font-size: 1.85cqw; }
+.kit-slide li { display: flex; gap: 1cqw; align-items: center; }
+.kit-slide li::before { content: ""; width: 1.1cqw; height: 1.1cqw; border-radius: 50%; background: #C9A45C; flex: none; }
+.kit-slide .beneficio { background: #4A2530; color: #fff; border-radius: 1.4cqw; padding: 1.6cqw 2cqw; font-size: 1.75cqw; }
+.kit-slide .beneficio b { color: #C9A45C; }
+.kit-slide .kit-logo { font-size: 1.7cqw; } .kit-slide .kit-logo img { width: 3.4cqw; height: 3.4cqw; border-radius: .9cqw; }
+.kit-slide .dir { display: grid; align-content: center; justify-items: center; gap: 1.4cqw; text-align: center; min-width: 0; }
+.kit-slide .kit-qr { width: 78%; border-radius: 1.6cqw; padding: 1.2cqw; box-shadow: 0 1cqw 3cqw rgba(74, 37, 48, .12); }
+.kit-slide .dir p { font-size: 1.6cqw; margin: 0; }
+.kit-slide .url { font-size: 1.3cqw; color: #9E5763; font-weight: 600; word-break: break-all; }
+
+.kit-duas { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.kit-duas > * { min-width: 0; }
+.kit-story { width: min(360px, 100%); aspect-ratio: 9 / 16; display: grid; align-content: space-between; padding: 9% 8%;
+  background: linear-gradient(170deg, #B76E79 0%, #9E5763 55%, #4A2530 100%); color: #fff; container-type: inline-size; }
+.kit-story .kit-logo { color: #fff; font-size: 4.2cqw; } .kit-story .kit-logo b { color: #C9A45C; }
+.kit-story .kit-logo img { width: 9cqw; height: 9cqw; border-radius: 2.4cqw; }
+.kit-story .chamada { display: grid; gap: 3cqw; }
+.kit-story .eyebrow { font-size: 3.6cqw; letter-spacing: .14em; text-transform: uppercase; color: #C9A45C; font-weight: 600; }
+.kit-story .titulo { font-size: 8.6cqw; line-height: 1.08; font-weight: 700; letter-spacing: -.02em; }
+.kit-story .texto { font-size: 4.3cqw; line-height: 1.45; margin: 0; }
+.kit-story .kit-qr { width: 62%; justify-self: center; border-radius: 4cqw; padding: 3cqw; }
+.kit-story .rodape { text-align: center; font-size: 3.6cqw; display: grid; gap: 1cqw; }
+.kit-story .rodape b { font-size: 4cqw; }
+
+.kit-cartao { width: min(420px, 100%); aspect-ratio: 1 / 1; display: grid; grid-template-rows: auto 1fr auto; gap: 4%; padding: 7%;
+  border: 1px solid #F4EAE5; container-type: inline-size; }
+.kit-cartao .kit-logo { font-size: 3.6cqw; } .kit-cartao .kit-logo img { width: 8cqw; height: 8cqw; border-radius: 2cqw; }
+.kit-cartao .meio { display: grid; grid-template-columns: 1fr 44%; gap: 5%; align-items: center; }
+.kit-cartao .titulo { font-size: 6cqw; line-height: 1.1; font-weight: 700; letter-spacing: -.02em; }
+.kit-cartao .titulo em { font-style: normal; color: #9E5763; }
+.kit-cartao .sub { font-size: 3.4cqw; margin: 2cqw 0 0; }
+.kit-cartao .kit-qr { border-radius: 3cqw; padding: 2.5cqw; }
+.kit-cartao .pe { font-size: 3cqw; color: #9E5763; font-weight: 600; text-align: center; border-top: 1px dashed #C9A45C; padding-top: 3cqw; word-break: break-all; }
+
+.kit-texto pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: inherit; font-size: .88rem; line-height: 1.6;
+  background: var(--nude); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; color: var(--ink); }
+.kit-roteiro { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.kit-roteiro th, .kit-roteiro td { text-align: left; vertical-align: top; padding: 9px 10px; border-bottom: 1px solid var(--line); }
+.kit-roteiro th { font-size: .72rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+.kit-roteiro td:first-child { white-space: nowrap; color: var(--rose); font-weight: 600; font-variant-numeric: tabular-nums; }
+.kit-tabela { overflow-x: auto; }

@@ -35,7 +35,7 @@
 // sw.js mudou, o navegador percebe que existe um service worker novo, instala,
 // e o evento 'activate' joga fora a gaveta antiga. É assim que as clientes
 // recebem a versão nova sem precisar limpar nada no celular.
-const VERSAO = 'beauty-v1.45';
+const VERSAO = 'beauty-v1.46';
 // BASE: arquivos essenciais guardados logo na instalação (estilo, config,
 // funções base, ícones e o manifesto, que é a "carteira de identidade" do app).
 const BASE = [
