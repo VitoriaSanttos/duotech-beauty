@@ -118,7 +118,18 @@
   const corSegura = (c, padrao) => /^#[0-9a-f]{6}$/i.test(String(c || '')) ? c : padrao;
 
   // WhatsApp guardado sempre do mesmo jeito: DDD + número (sem o 55)
-  const foneLimpo = (s) => { let n = soNumeros(s); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); return n; };
+  // Também entende os jeitos antigos de salvar número no celular:
+  //   0 21 16 98128-8712  -> 0 + operadora (21, 15, 41...) + DDD + número  -> 16981288712
+  //   0 16 98128-8712     -> 0 + DDD + número                              -> 16981288712
+  //   00 55 16 98128-8712 / +55 16 98128-8712                            -> 16981288712
+  // Nenhum DDD começa com 0, então o 0 na frente nunca faz parte do número.
+  const foneLimpo = (s) => {
+    let n = soNumeros(s);
+    if (n.startsWith('00')) n = n.slice(2);                       // 00 = discagem internacional
+    if (n.length > 11 && n.startsWith('55')) n = n.slice(2);      // 55 = Brasil
+    if (n.startsWith('0')) n = n.length >= 13 ? n.slice(3) : n.slice(1);   // 0 + operadora + DDD... ou só 0 + DDD
+    return n;
+  };
 
   // ---------------------------------------------------------------
   // Contatos do celular (Contact Picker): abre a agenda do celular para a
@@ -425,7 +436,7 @@
   // VERSAO do app mostrada na tela e usada para avisar "Novidades". Deve
   // andar junto com a VERSAO do sw.js ('beauty-v1.40'): quando publicar uma
   // atualização, suba os dois números.
-  const VERSAO = '1.42';
+  const VERSAO = '1.44';
 
   // window.DB: "publica" a caixa de ferramentas para os outros arquivos.
   // Tudo que estiver nesta lista pode ser usado lá fora como DB.toast(...),
