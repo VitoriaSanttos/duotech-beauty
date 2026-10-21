@@ -485,7 +485,7 @@
             <div id="agCliEscolhida" class="cli-escolhida d-none"></div>
             <div id="agCliBuscaBox" class="position-relative">
               <div class="input-group"><span class="input-group-text"><i class="bi bi-search"></i></span>
-                <input class="form-control" id="agCliBusca" placeholder="Nome ou WhatsApp"></div>
+                <input class="form-control" id="agCliBusca" placeholder="Nome ou WhatsApp">${D.contatosSuportado() ? '<button type="button" class="btn btn-soft" id="agCliContato" title="Puxar dos contatos do celular"><i class="bi bi-person-rolodex"></i></button>' : ''}</div>
               <div class="busca-res" id="agCliRes"></div>
             </div>
             <div id="agCliNova" class="row g-2 mt-1 d-none">
@@ -648,6 +648,18 @@
     // anterior). Assim não fazemos uma busca a cada letra digitada.
     $('#agCliBusca').oninput = () => { clearTimeout(buscaTimer); buscaTimer = setTimeout(buscarCliente, 250); };
     $('#agCliBusca').onfocus = () => { if (!$('#agCliBusca').value) buscarCliente(); };
+    // contatos do celular: se a cliente já existe (mesmo WhatsApp), escolhe ela; senão, já vem preenchida como nova
+    if ($('#agCliContato')) $('#agCliContato').onclick = async () => {
+      let k;
+      try { [k] = await D.escolherContatos(false); } catch (e) { return toast('Não consegui abrir os contatos do celular.', 'erro'); }
+      if (!k) return;
+      if (k.whatsapp) {
+        const { data: ja } = await sb.from('clientes').select('id, nome, whatsapp').eq('empresa_id', APP.empresa.id).eq('whatsapp', k.whatsapp).limit(1);
+        if (ja && ja[0]) { agCliente = ja[0]; $('#agCliRes').innerHTML = ''; mostrarCliente(); return toast(`${ja[0].nome} já é sua cliente 💖`, 'info'); }
+      }
+      agCliente = { nova: true }; $('#agCliRes').innerHTML = ''; mostrarCliente();
+      $('#agNovaNome').value = k.nome; $('#agNovaWa').value = k.whatsapp ? foneBonito(k.whatsapp) : '';
+    };
 
     $('#fAg').onsubmit = salvarAg;
     mudarModo('cliente');

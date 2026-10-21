@@ -539,6 +539,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.42', ic: 'bi-person-rolodex', cor: '#8E6C8A', t: 'Puxar cliente dos contatos do celular', s: 'Em Nova cliente, no novo agendamento e em Importar: toque em "contatos" e escolha na agenda do celular (Android)', href: '#clientes' },
     { v: '1.34', ic: 'bi-stars', cor: '#B76E79', t: 'Promoção em destaque no link', s: 'Serviços → abra o serviço → "Promoção em destaque": nome (ex.: Outubro Rosa), preço "de" e até quando. Aparece no topo do seu link', href: '#servicos' },
     { v: '1.33', ic: 'bi-lightning-charge', cor: '#C9A45C', t: 'Avisar que vagou horário', s: 'Horário relâmpago agora pode ser "Sem desconto": só avisa que abriu vaga. Ou escolha um desconto, se quiser', href: '#vitrine?aba=relampago' },
     { v: '1.32', ic: 'bi-box-seam', cor: '#8C6A4F', t: 'Estoque mais fácil', s: 'Ao cadastrar: "pote de 1000 g" e quanto cada serviço gasta (ex.: 5 g). Toque em "1 kg = 1000 g" e pronto', href: '#estoque' },
