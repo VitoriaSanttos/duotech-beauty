@@ -107,7 +107,7 @@
     // cancela os horários cujo sinal (Pix) não foi pago no prazo, liberando a
     // vaga para outras clientes. O .catch(() => {}) ignora erro: se falhar,
     // a agenda abre do mesmo jeito.
-    await Promise.resolve(sb.rpc('expirar_sinais', { eid: APP.empresa.id })).catch(() => {});   // libera horários com sinal vencido
+    const expirados = await Promise.resolve(sb.rpc('expirar_sinais', { eid: APP.empresa.id })).then(r => Number(r && r.data) || 0).catch(() => 0);   // libera horários com sinal vencido
     // COMO SE LÊ DO BANCO (vale para o arquivo todo):
     //   sb.from('servicos')      -> "na tabela servicos..."
     //   .select('*')             -> "...traga todas as colunas..."
@@ -142,6 +142,7 @@
         <div class="resumo-agenda" id="resumoAg"></div>
         ${APP.temRecurso('espera') ? '<button class="btn btn-soft btn-sm" id="btnEspera"><i class="bi bi-hourglass-split me-1"></i>Lista de espera <span class="badge rounded-pill text-bg-light d-none" id="qtdEspera"></span></button>' : ''}
       </div>
+      ${expirados ? `<div class="faixa" id="faixaSinal"><i class="bi bi-hourglass-bottom ic"></i><div class="txt"><b>${expirados} horário(s) cancelado(s) sozinho(s)</b>: o sinal não foi marcado como pago dentro do prazo. Se a cliente vem mesmo, abra o horário e toque em "Reativar".</div><button class="btn btn-gold btn-sm" id="verSinalCanc">Ver</button></div>` : ''}
       ${servicos.length ? '' : `<div class="faixa"><i class="bi bi-info-circle ic"></i><div class="txt">Cadastre seus serviços para agendar mais rápido.</div><a href="#servicos" class="btn btn-gold btn-sm">Cadastrar</a></div>`}
       <div class="card-db p-2 p-md-3"><div id="calendario"></div></div>
       <div class="form-check form-switch mt-2 small"><input class="form-check-input" type="checkbox" id="verCanc">
@@ -158,6 +159,8 @@
       try { localStorage.setItem('duo_vista', b.dataset.v); } catch (e) {}
     };
     $('#verCanc').onchange = (ev) => { mostrarCancelados = ev.target.checked; cal.refetchEvents(); };
+    // "Ver" na faixa do sinal: liga a chavinha de cancelados para ela achar os horários.
+    if ($('#verSinalCanc')) $('#verSinalCanc').onclick = () => { $('#verCanc').checked = true; $('#verCanc').dispatchEvent(new Event('change')); $('#faixaSinal').remove(); };
     $('#fabNovo').onclick = () => abrirNovo({ inicio: proximoHorario() });
 
     // Outras telas podem abrir a agenda com "recados" no endereço, por ex.
@@ -717,8 +720,8 @@
     $('#agSinalAjuda').textContent = travado
       ? 'Com vários serviços ou horário fixo, o sinal vai no primeiro horário e nada é cancelado sozinho.'
       : Number($('#agSinalPrazo').value)
-        ? 'Se ela não pagar no prazo, o horário é cancelado e volta a ficar livre.'
-        : 'O horário fica guardado até você marcar que recebeu (ou cancelar).';
+        ? '⚠️ Se você não tocar em "Recebi" dentro desse prazo, o horário é CANCELADO sozinho e a vaga fica livre.'
+        : 'O horário fica guardado. Quando o Pix cair, abra o horário e toque em "Recebi".';
   }
   function mostrarCamposSinal() {
     const on = $('#agSinal').checked;
@@ -731,8 +734,9 @@
   //   - Sem chave Pix: desliga e mostra o aviso para cadastrar a chave.
   //   - Agendamento novo: já vem ligado se o studio configurou sinal
   //     (sinal_modo diferente de 'desligado').
-  //   - Prazo: só vem preenchido quando o sinal é 'obrigatorio'; escolhe a
-  //     opção da lista mais próxima do prazo configurado (ex.: 90 min -> 1 hora).
+  //   - Prazo: vem SEMPRE em "Sem prazo". O prazo do studio (Serviços → Sinal e Pix)
+  //     vale só para o link: aqui foi ela mesma quem marcou com a cliente, então o
+  //     horário não deve sumir sozinho. Se quiser, ela escolhe um prazo à mão.
   function prepararSinal(ag) {
     const pago = !!(ag && ag.sinal_pago && Number(ag.sinal_valor) > 0);
     sinalEditado = false;
@@ -741,9 +745,7 @@
     $('#agSinalPago').classList.toggle('d-none', !pago);
     $('#agSinal').closest('.form-check').classList.toggle('d-none', pago);
     $('#agSinal').checked = pago ? false : ag ? Number(ag.sinal_valor) > 0 : (temPix() && !!APP.empresa.sinal_modo && APP.empresa.sinal_modo !== 'desligado');
-    const pz = Number(APP.empresa.sinal_prazo_min || 60);
-    $('#agSinalPrazo').value = ag || APP.empresa.sinal_modo !== 'obrigatorio' ? '0'
-      : String([30, 60, 120, 360, 720, 1440].reduce((m, x) => Math.abs(x - pz) < Math.abs(m - pz) ? x : m, 60));
+    $('#agSinalPrazo').value = '0';
     if (ag && Number(ag.sinal_valor) > 0) { $('#agSinalValor').value = Number(ag.sinal_valor).toFixed(2); sinalEditado = true; }
     else sugerirSinal();
     ajudaSinal(); mostrarCamposSinal();
@@ -1259,6 +1261,10 @@
     }
     // Cancelado ou faltou: só aparece "Reativar" (volta para agendado).
     if (['cancelado', 'faltou'].includes(a.status)) acoes = b('agendado', 'btn-soft', 'bi-arrow-counterclockwise', 'Reativar');
+    // Cancelado pelo sistema porque o sinal venceu: explica o motivo.
+    if (a.status === 'cancelado' && a.cancelado_por === 'sinal') sinalHtml = `<div class="sinal-det"><i class="bi bi-hourglass-bottom" style="color:#B7791F"></i><div class="flex-grow-1">
+        <b>Cancelado sozinho: o sinal não foi marcado como pago no prazo</b>
+        <div class="small muted">Se a cliente vem mesmo, toque em "Reativar". O horário volta sem prazo e não é cancelado de novo.</div></div></div>`;
 
     // Menu do WhatsApp com as mensagens prontas (só se a cliente tem número).
     const wa = cli.whatsapp ? `
@@ -1571,7 +1577,8 @@
       if (acao === 'faltou' && !confirm(`Marcar que ${cli.nome || 'a cliente'} faltou?`)) return;
       const novo = acao === 'desfazer' ? { status: 'confirmado', pago: false } : { status: acao };
       if (acao === 'cancelado') novo.cancelado_por = 'studio';
-      if (acao === 'agendado') novo.cancelado_por = null;
+      // Reativar tira o prazo do sinal; senão o horário seria cancelado de novo na hora.
+      if (acao === 'agendado') { novo.cancelado_por = null; novo.sinal_ate = null; }
       await mudar(a.id, novo, m);
       if (acao === 'cancelado' && cli.whatsapp && confirm('Quer avisar a cliente no WhatsApp?')) {
         window.open(linkWa(cli.whatsapp, `Oi, ${pn(cli.nome)}! Precisei cancelar seu horário de *${a.servico_nome}* ${quando(ini)}. Me chama aqui para remarcarmos? 💖`), '_blank');

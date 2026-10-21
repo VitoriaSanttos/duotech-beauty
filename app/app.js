@@ -349,7 +349,9 @@
   // os horários cujo sinal do Pix venceu sem pagamento; o erro é ignorado para
   // não travar o Início). Depois faz 8 buscas AO MESMO TEMPO (Promise.all):
   async function pagInicio(box) {
-    await Promise.resolve(sb.rpc('expirar_sinais', { eid: empresa.id })).catch(() => {});
+    const expirados = await Promise.resolve(sb.rpc('expirar_sinais', { eid: empresa.id })).then(r => Number(r && r.data) || 0).catch(() => 0);
+    // Avisa quando o sistema cancelou horários porque o sinal venceu (antes isso acontecia em silêncio).
+    if (expirados) toast(`${expirados} horário(s) cancelado(s) porque o sinal não foi pago no prazo. Veja na Agenda → "Mostrar cancelados".`, 'info');
     const inicioMes = new Date(); inicioMes.setDate(1); inicioMes.setHours(0, 0, 0, 0);
     const [{ data: r, error }, { data: sinais }, { data: prods }, { data: pres }, { data: clubes }, { data: chamados }, { count: feitosMes }, { data: voltar }] = await Promise.all([
       // resumo_inicio: números do dia/mês, próximos atendimentos, aniversariantes, gráfico da semana
@@ -539,6 +541,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.45', ic: 'bi-shield-check', cor: '#B7791F', t: 'Sinal sem sustos', s: 'Horário que você lança na agenda não é mais cancelado sozinho pelo sinal (o prazo vem "Sem prazo"). Se algum for cancelado por sinal, o sistema avisa e "Reativar" resolve', href: '#agenda' },
     { v: '1.42', ic: 'bi-person-rolodex', cor: '#8E6C8A', t: 'Puxar cliente dos contatos do celular', s: 'Em Nova cliente, no novo agendamento e em Importar: toque em "contatos" e escolha na agenda do celular (Android)', href: '#clientes' },
     { v: '1.34', ic: 'bi-stars', cor: '#B76E79', t: 'Promoção em destaque no link', s: 'Serviços → abra o serviço → "Promoção em destaque": nome (ex.: Outubro Rosa), preço "de" e até quando. Aparece no topo do seu link', href: '#servicos' },
     { v: '1.33', ic: 'bi-lightning-charge', cor: '#C9A45C', t: 'Avisar que vagou horário', s: 'Horário relâmpago agora pode ser "Sem desconto": só avisa que abriu vaga. Ou escolha um desconto, se quiser', href: '#vitrine?aba=relampago' },

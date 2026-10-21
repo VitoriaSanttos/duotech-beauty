@@ -713,7 +713,7 @@
                 <div class="col-6 so-obrig"><label class="form-label">Prazo para pagar</label>
                   <select class="form-select" id="sgPrazo">${[[15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '24 horas']]
                     .map(([v, t]) => `<option value="${v}" ${Number(e.sinal_prazo_min) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
-                  <div class="muted small mt-1">Depois disso o horário é liberado.</div></div>
+                  <div class="muted small mt-1">Vale para quem agenda pelo link: se não pagar nesse prazo, o horário é liberado. Os horários que você lança na agenda não somem sozinhos.</div></div>
                 <div class="col-12"><label class="form-label">Regras que a cliente lê antes de confirmar (opcional)</label>
                   <textarea class="form-control" id="sgRegras" rows="2" maxlength="300" placeholder="Ex.: O sinal é descontado do valor do serviço. Em caso de falta ou cancelamento com menos de 24h, o sinal não é devolvido.">${esc(e.sinal_regras || '')}</textarea></div>
               </div>
