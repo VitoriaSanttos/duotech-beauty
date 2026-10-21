@@ -1,0 +1,9 @@
+/* Faixa fixa da demonstração (só no /demo) */
+.faixa-demo { position: sticky; top: 0; z-index: 1050; display: flex; align-items: center; justify-content: center; gap: .8rem; flex-wrap: nowrap; white-space: nowrap;
+  padding: .5rem 1rem; background: linear-gradient(135deg, var(--plum, #4A2530), #6b3a47); color: #fff; font-size: .88rem; text-align: center; }
+.faixa-demo .btn { background: #fff; color: var(--plum, #4A2530); border-radius: 999px; font-weight: 600; padding: .3rem .9rem; }
+.faixa-demo .btn:hover { background: #F6E9EC; }
+/* no computador o menu lateral fica fixo no topo: desce para baixo da faixa */
+@media (min-width: 992px) {
+  body.modo-demo .lateral { top: 41px; height: calc(100vh - 41px); }
+}
