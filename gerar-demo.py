@@ -15,7 +15,7 @@ def troca(velho, novo, regex=False):
 # 1) biblioteca do Supabase sai; entra o banco de mentirinha
 troca(r'<script src="https://cdn\.jsdelivr\.net/npm/@supabase/supabase-js[^"]*"[^>]*></script>', '<script src="/demo/demo.js"></script>', regex=True)
 # 2) "Sair" volta para a página de vendas
-troca('<script src="/js/base.js"></script>', '<script src="/js/base.js"></script>\n<script>DB.sair = () => { location.href = "/"; };</script>')
+troca('<script src="/js/base.js"></script>', '<script src="/js/base.js"></script>\n<script src="/demo/sair.js"></script>')
 # 3) título, sem instalar como app e sem aparecer no Google
 troca(r'<title>[^<]*</title>', '<title>Demonstração · DuoTech Beauty</title>\n  <meta name="robots" content="noindex">', regex=True)
 troca(r'\s*<link rel="manifest"[^>]*>', '', regex=True)
