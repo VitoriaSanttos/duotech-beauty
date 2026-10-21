@@ -238,7 +238,8 @@
           <p class="muted small">Traga as clientes que você já tem, de uma vez. Quem já está cadastrada (mesmo WhatsApp) não é repetida.</p>
           <div class="imp-opcoes">
             <label class="imp-op"><i class="bi bi-file-earmark-spreadsheet"></i><b>Planilha</b><span>Excel ou Google Planilhas salvos como <b>CSV</b></span><input type="file" id="impArq" accept=".csv,.txt,text/csv,text/plain" hidden></label>
-            <label class="imp-op"><i class="bi bi-person-lines-fill"></i><b>Contatos do celular</b><span>Arquivo <b>.vcf</b> exportado da agenda</span><input type="file" id="impVcf" accept=".vcf,text/vcard,text/x-vcard" hidden></label>
+            ${D.contatosSuportado() ? '<button type="button" class="imp-op imp-op-destaque" id="impContatos"><i class="bi bi-person-rolodex"></i><b>Escolher dos contatos</b><span>Abre a agenda do celular: marque as clientes</span></button>' : ''}
+            <label class="imp-op"><i class="bi bi-person-lines-fill"></i><b>Arquivo de contatos</b><span>Arquivo <b>.vcf</b> exportado da agenda${D.contatosSuportado() ? '' : ' (no iPhone: Contatos → contato → Compartilhar)'}</span><input type="file" id="impVcf" accept=".vcf,text/vcard,text/x-vcard" hidden></label>
           </div>
           <details class="mt-3"><summary class="small fw-600" style="color:var(--plum);cursor:pointer">Ou cole uma lista</summary>
             <textarea class="form-control mt-2" id="impTexto" rows="5" placeholder="Uma cliente por linha. Ex.:&#10;Juliana Martins; (16) 99999-1234; 12/05/1992&#10;Priscila Souza, 16 98888-5678"></textarea>
@@ -306,6 +307,15 @@
     // LIGAR: escolher arquivo, ler lista colada e mudar o DDD refazem a prévia.
     $('#impArq').onchange = (e) => lerArquivo(e.target, false);
     $('#impVcf').onchange = (e) => lerArquivo(e.target, true);
+    // contatos do celular: o celular abre a lista, ela marca as clientes e confirma
+    if ($('#impContatos')) $('#impContatos').onclick = async () => {
+      try {
+        const l = await D.escolherContatos(true);
+        if (!l.length) return;
+        brutas = l.map(c => ({ nome: c.nome, whatsapp: c.whatsapp, nascimento: '', email: '', observacoes: '' }));
+        previa();
+      } catch (e) { toast('Não consegui abrir os contatos. Confira se o app pode acessar os contatos do celular.', 'erro'); }
+    };
     $('#impLer').onclick = () => { brutas = lerTabela($('#impTexto').value); if (!brutas.length) toast('Cole pelo menos uma cliente.', 'info'); previa(); };
     $('#impDdd').oninput = () => { if (brutas.length) previa(); };
     // IMPORTAR: grava em lotes de 200 clientes. Por quê? Mandar 3000 de uma vez

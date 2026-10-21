@@ -250,6 +250,7 @@
       <form class="modal-content" id="fCliEd">
         <div class="modal-header"><h5 class="modal-title" id="ceTitulo"></h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
         <div class="modal-body"><div class="row g-3">
+          <div class="col-12 d-none" id="cePuxarBox"><button type="button" class="btn btn-soft w-100" id="cePuxar"><i class="bi bi-person-rolodex me-1"></i>Puxar dos contatos do celular</button></div>
           <div class="col-12"><label class="form-label">Nome *</label><input class="form-control" id="ceNome" required maxlength="80"></div>
           <div class="col-6"><label class="form-label">WhatsApp</label><input class="form-control" id="ceWa" inputmode="tel" placeholder="(44) 99999-9999"></div>
           <div class="col-6"><label class="form-label">Aniversário 🎂</label><input class="form-control" id="ceNasc" type="date"></div>
@@ -260,6 +261,16 @@
         <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-rose" id="ceSalvar">Salvar</button></div>
       </form>`);
     $('#ceTitulo').textContent = c ? 'Editar cliente' : 'Nova cliente';
+    // cliente nova: botão que abre a agenda do celular e preenche nome e WhatsApp
+    $('#cePuxarBox').classList.toggle('d-none', !!c || !D.contatosSuportado());
+    $('#cePuxar').onclick = async () => {
+      try {
+        const [k] = await D.escolherContatos(false);
+        if (!k) return;
+        if (k.nome) $('#ceNome').value = k.nome;
+        if (k.whatsapp) $('#ceWa').value = foneBonito(k.whatsapp);
+      } catch (e) { toast('Não consegui abrir os contatos do celular.', 'erro'); }
+    };
     $('#ceNome').value = c?.nome || ''; $('#ceWa').value = foneBonito(c?.whatsapp || ''); $('#ceNasc').value = c?.nascimento || '';
     $('#ceEmail').value = c?.email || ''; $('#ceAlerg').value = c?.alergias || ''; $('#ceObs').value = c?.observacoes || '';
     const m = bootstrap.Modal.getOrCreateInstance('#mCliEd');

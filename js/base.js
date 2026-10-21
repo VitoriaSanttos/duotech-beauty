@@ -120,6 +120,26 @@
   // WhatsApp guardado sempre do mesmo jeito: DDD + número (sem o 55)
   const foneLimpo = (s) => { let n = soNumeros(s); if (n.length > 11 && n.startsWith('55')) n = n.slice(2); return n; };
 
+  // ---------------------------------------------------------------
+  // Contatos do celular (Contact Picker): abre a agenda do celular para a
+  // profissional escolher a cliente. Quem abre é o próprio celular: o sistema
+  // só recebe o nome e o telefone dos contatos que ela tocar, nada mais.
+  // Funciona no Chrome do Android. No iPhone o navegador ainda não permite,
+  // então os botões nem aparecem lá (contatosSuportado() devolve false).
+  // ---------------------------------------------------------------
+  const contatosSuportado = () => !!(window.isSecureContext && navigator.contacts && navigator.contacts.select);
+  // entre vários telefones do contato, prefere o celular (11 dígitos com 9 na frente do número)
+  const melhorFone = (tels) => {
+    const l = (tels || []).map(foneLimpo).filter(n => n.length >= 10);
+    return l.find(n => n.length === 11 && n[2] === '9') || l[0] || '';
+  };
+  // escolherContatos(true) deixa marcar vários; devolve [{ nome, whatsapp }]
+  async function escolherContatos(varios) {
+    const l = await navigator.contacts.select(['name', 'tel'], { multiple: !!varios });
+    return (l || []).map(c => ({ nome: String((c.name || [])[0] || '').trim(), whatsapp: melhorFone(c.tel) }))
+      .filter(c => c.nome || c.whatsapp);
+  }
+
   // linkWa: monta o link que abre o WhatsApp já com a mensagem escrita.
   // Ex.: linkWa('16992908583', 'Oi!') -> 'https://wa.me/5516992908583?text=Oi!'
   // encodeURIComponent troca espaços e acentos por códigos aceitos em links.
@@ -405,13 +425,13 @@
   // VERSAO do app mostrada na tela e usada para avisar "Novidades". Deve
   // andar junto com a VERSAO do sw.js ('beauty-v1.40'): quando publicar uma
   // atualização, suba os dois números.
-  const VERSAO = '1.40';
+  const VERSAO = '1.42';
 
   // window.DB: "publica" a caixa de ferramentas para os outros arquivos.
   // Tudo que estiver nesta lista pode ser usado lá fora como DB.toast(...),
   // DB.moeda(...), DB.sb... Uma função criada aqui dentro, mas que não fosse
   // colocada nesta lista, continuaria "trancada" dentro da IIFE.
-  window.DB = { campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+  window.DB = { contatosSuportado, escolherContatos, campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };
 })();
