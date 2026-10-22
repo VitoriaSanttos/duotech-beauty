@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!--
+    PÁGINA DA PARCERIA (/parceria/) — apresentação para instrutoras de cursos
+    de beleza. A Vitória manda o link depois da chamada (ou mostra na chamada).
+    Personaliza pelo endereço (montado no /super → Parcerias):
+      ?nome=Camila%20Rocha  → "Proposta para Camila"
+      &c=5                  → comissão em % (padrão 5)
+      &b=...                → benefício das alunas (texto)
+    Os preços dos planos vêm do banco (pagina_publica), igual à página de vendas.
+    O script fica em /js/parceria.js (a política de segurança não deixa script dentro do HTML).
+  -->
+  <title>Parceria para instrutoras · DuoTech Beauty</title>
+  <meta name="description" content="Indique o DuoTech Beauty para as suas alunas e ganhe uma parte da mensalidade de cada uma, todo mês.">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#B76E79">
+  <link rel="icon" href="/icons/favicon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+  <link href="/css/site.css" rel="stylesheet">
+  <link href="/css/parceria.css" rel="stylesheet">
+</head>
+<body>
+
+<header class="topo">
+  <div class="cont topo-in">
+    <a href="/" class="marca"><span class="marca-ic">D</span><span>DuoTech <b>Beauty</b></span></a>
+    <div class="topo-acoes"><a href="#quero" class="btn btn-rose btn-sm">Quero ser parceira</a></div>
+  </div>
+</header>
+
+<main>
+  <section class="heroi">
+    <div class="cont pc-heroi">
+      <span class="selo-lanc"><i class="bi bi-stars"></i> <span id="pcPara">Parceria para instrutoras de cursos de beleza</span></span>
+      <h1>Indique a agenda das suas alunas e <span>ganhe todo mês</span></h1>
+      <p class="heroi-sub">Toda aluna sai do curso precisando de uma agenda organizada. Você indica o DuoTech Beauty, ela começa com um benefício exclusivo, e você recebe <b class="pc-pct">5%</b> da mensalidade de cada aluna, todo mês, enquanto ela continuar.</p>
+      <div class="heroi-ctas">
+        <a href="#quero" class="btn btn-rose btn-lg"><i class="bi bi-whatsapp"></i> Quero ser parceira</a>
+        <a href="#ganhos" class="btn btn-claro btn-lg">Quanto eu ganho?</a>
+      </div>
+      <ul class="heroi-lista">
+        <li><i class="bi bi-check-circle-fill"></i>Sem custo para você</li>
+        <li><i class="bi bi-check-circle-fill"></i>Comissão todo mês, no Pix</li>
+        <li><i class="bi bi-check-circle-fill"></i>Sistema completo grátis no seu studio</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="cont">
+      <div class="sec-cab"><span class="kicker">Para todo mundo</span><h2>O que cada uma ganha</h2></div>
+      <div class="pc-ganhos">
+        <div class="pc-card">
+          <i class="bi bi-gem"></i>
+          <h3>Você, instrutora</h3>
+          <ul>
+            <li><b class="pc-pct">5%</b> da mensalidade de cada aluna que assinar pelo seu link, <b>todo mês</b> enquanto ela pagar</li>
+            <li>Pagamento por Pix até o dia 10, com relatório de quem testou e de quem está pagando</li>
+            <li>O <b>plano Diamante grátis</b> no seu studio enquanto a parceria durar</li>
+          </ul>
+        </div>
+        <div class="pc-card">
+          <i class="bi bi-gift"></i>
+          <h3>Suas alunas</h3>
+          <ul>
+            <li id="pcBeneficio">Um <b>benefício exclusivo</b> por terem feito o seu curso</li>
+            <li>Ajuda para configurar o sistema: serviços, horários e link</li>
+            <li>Uma agenda profissional desde a primeira cliente</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec sec-rosa" id="como">
+    <div class="cont">
+      <div class="sec-cab"><span class="kicker">Simples assim</span><h2>Como funciona</h2></div>
+      <ol class="passos pc-passos">
+        <li><span>1</span><h3>Você recebe o seu kit</h3><p>Link exclusivo com QR Code, slide para a aula, story, cartão e textos prontos para o grupo das alunas.</p></li>
+        <li><span>2</span><h3>Indica na aula e no grupo</h3><p>Mostra o slide, manda o texto no grupo. A aluna se cadastra pelo seu link em 1 minuto.</p></li>
+        <li><span>3</span><h3>Eu cuido das alunas</h3><p>Ajudo cada uma a configurar e acompanho o teste grátis. Você não precisa dar suporte.</p></li>
+        <li><span>4</span><h3>Você recebe todo mês</h3><p>Até o dia 10, o Pix da comissão e o relatório: quem testou e quem está pagando.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <section class="sec" id="ganhos">
+    <div class="cont cont-estreito">
+      <div class="sec-cab"><span class="kicker">Faça a conta</span><h2>Quanto você pode ganhar</h2><p>Mexa nos números: a comissão se repete todo mês enquanto as alunas estiverem pagando.</p></div>
+      <div class="pc-calc">
+        <label class="pc-campo">Alunas pagando <b id="pcQtdTxt">10</b>
+          <input type="range" id="pcQtd" min="1" max="60" value="10">
+        </label>
+        <div class="pc-campo">Plano da maioria
+          <div class="pc-planos" role="radiogroup" aria-label="Plano">
+            <button type="button" data-plano="basico">Essencial<small id="pcPrBasico">R$ 24,90</small></button>
+            <button type="button" data-plano="pro" class="ativo">Pro<small id="pcPrPro">R$ 49,90</small></button>
+            <button type="button" data-plano="diamante">Diamante<small id="pcPrDiamante">R$ 69,90</small></button>
+          </div>
+        </div>
+        <div class="pc-res">
+          <div><small>Por mês</small><b id="pcMes">R$ 24,95</b></div>
+          <div><small>Em 12 meses</small><b id="pcAno">R$ 299,40</b></div>
+        </div>
+        <p class="pc-nota" id="pcConta">10 alunas × R$ 49,90 × 5% = R$ 24,95 por mês.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec sec-rosa">
+    <div class="cont">
+      <div class="sec-cab"><span class="kicker">O que você indica</span><h2>O sistema que suas alunas vão usar</h2><p>Feito para quem é da beleza, no celular, sem instalar nada.</p></div>
+      <div class="recursos">
+        <div class="rec"><i class="bi bi-link-45deg"></i><b>Link de agendamento</b><span>A cliente marca sozinha, 24 horas, no horário livre.</span></div>
+        <div class="rec"><i class="bi bi-qr-code"></i><b>Sinal pelo Pix</b><span>Menos falta: a cliente paga o sinal para garantir o horário.</span></div>
+        <div class="rec"><i class="bi bi-whatsapp"></i><b>Lembrete no WhatsApp</b><span>Confirmação e lembrete prontos, com 1 toque.</span></div>
+        <div class="rec"><i class="bi bi-file-earmark-richtext"></i><b>Protocolo em PDF</b><span>Regras, valores e cuidados com a foto e a logo dela.</span></div>
+      </div>
+      <div class="pc-demo">
+        <a class="btn btn-claro" href="/demo/" target="_blank" rel="noopener"><i class="bi bi-phone"></i> Ver o painel por dentro</a>
+        <a class="btn btn-claro" href="/studio-fernanda-campos" target="_blank" rel="noopener"><i class="bi bi-calendar-heart"></i> Ver um link de agendamento</a>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec">
+    <div class="cont cont-estreito">
+      <div class="sec-cab"><span class="kicker">Tudo combinado</span><h2>As regras da parceria</h2></div>
+      <ul class="pc-regras">
+        <li><i class="bi bi-check2-circle"></i><span>A comissão vale para as alunas que se cadastrarem pelo seu link exclusivo e estiverem com a mensalidade em dia.</span></li>
+        <li><i class="bi bi-check2-circle"></i><span>Você recebe <b class="pc-pct">5%</b> da mensalidade de cada uma, todo mês, por Pix até o dia 10.</span></li>
+        <li><i class="bi bi-check2-circle"></i><span>Você usa o plano Diamante grátis enquanto a parceria estiver ativa.</span></li>
+        <li><i class="bi bi-check2-circle"></i><span>A indicação é feita com o que o sistema faz de verdade, sem mensagem em massa em nome da DuoTech.</span></li>
+        <li><i class="bi bi-check2-circle"></i><span>Qualquer uma das duas pode encerrar com 30 dias de aviso. As comissões continuam até o fim do aviso.</span></li>
+      </ul>
+      <p class="pc-nota">Tudo isso vai num acordo simples, de uma página, para as duas assinarem.</p>
+    </div>
+  </section>
+
+  <section class="sec sec-rosa">
+    <div class="cont cont-estreito">
+      <div class="sec-cab"><span class="kicker">Dúvidas</span><h2>Perguntas frequentes</h2></div>
+      <div class="faq">
+        <details><summary>Tenho algum custo para ser parceira?</summary><p>Não. A parceria não tem custo, e você ainda usa o plano Diamante de graça no seu studio.</p></details>
+        <details><summary>Preciso vender ou dar suporte para as alunas?</summary><p>Não. Você só indica. Eu ajudo cada aluna a configurar, acompanho o teste e respondo as dúvidas dela.</p></details>
+        <details><summary>Como sei quantas alunas vieram de mim?</summary><p>Seu link é exclusivo: todo cadastro feito por ele fica marcado como seu. Todo mês você recebe o relatório com quem testou e quem está pagando.</p></details>
+        <details><summary>Por quanto tempo recebo a comissão?</summary><p>Enquanto a aluna estiver pagando e a parceria estiver ativa. Não é só uma vez: é todo mês.</p></details>
+        <details><summary>E se a aluna cancelar?</summary><p>A comissão daquela aluna para de entrar a partir do mês em que ela deixa de pagar. As outras continuam normalmente.</p></details>
+        <details><summary>Serve para qualquer curso?</summary><p>Serve para cursos de cílios, unhas, sobrancelha, cabelo e estética: o sistema atende todas essas áreas.</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="sec" id="quero">
+    <div class="cont cont-estreito pc-final">
+      <h2>Vamos começar?</h2>
+      <p>Me chama no WhatsApp: em 15 minutos eu te mostro o sistema, libero o seu acesso e te mando o seu kit.</p>
+      <a class="btn btn-wa btn-lg" id="pcWa" href="https://wa.me/5516992908583" target="_blank" rel="noopener"><i class="bi bi-whatsapp"></i> Quero ser parceira</a>
+    </div>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="cont rodape-in">
+    <div class="marca"><span class="marca-ic">D</span><span>DuoTech <b>Beauty</b></span></div>
+    <div class="rodape-links"><a href="/">Conhecer o sistema</a><a href="/privacidade/">Privacidade</a><a href="/termos/">Termos de Uso</a></div>
+    <small>© DuoTech Sistemas · Agenda online para studios de beleza</small>
+  </div>
+</footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script src="/js/config.js"></script>
+<script src="/js/parceria.js"></script>
+</body>
+</html>

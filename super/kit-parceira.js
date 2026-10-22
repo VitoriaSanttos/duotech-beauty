@@ -8,7 +8,9 @@
  *   - as artes: slide para a aula, story e cartão (para tirar print);
  *   - os textos prontos para ela copiar e mandar às alunas;
  *   - o roteiro do vídeo curto e da aula bônus;
- *   - o acordo de parceria, já com a comissão.
+ *   - o acordo de parceria, já com a comissão;
+ *   - o link da PÁGINA DA PARCERIA (/parceria/), já com o nome dela, a
+ *     comissão e o benefício: a apresentação para mandar depois da chamada.
  * Em cima, os RESULTADOS de cada parceira, contados nas "Interessadas"
  * (tabela leads): quem se cadastrou pelo link de cada uma, quantas estão
  * em teste, quantas assinaram e a comissão do mês.
@@ -73,6 +75,8 @@ window.KitParceira = (() => {
   // exemplo; o último preenchimento fica lembrado neste aparelho.
   function render(box, ctx) {
     let salvo = {}; try { salvo = JSON.parse(localStorage.getItem('duo_kit_parceira') || '{}'); } catch (e) { /* sem armazenamento */ }
+    // a comissão padrão passou de 20% para 5%: um 20 guardado do padrão antigo vira 5
+    if (String(salvo.kComissao) === '20') salvo.kComissao = '5';
     const v = (k, padrao) => esc(salvo[k] ?? padrao);
     box.innerHTML = `
       <div id="kResultados"></div>
@@ -83,10 +87,19 @@ window.KitParceira = (() => {
           <label class="form-label m-0">Instagram (sem @)<input class="form-control mt-1" id="kInsta" value="${v('kInsta', 'camilarocha.lash')}" autocomplete="off"></label>
           <label class="form-label m-0">Curso<select class="form-select mt-1" id="kCurso">${Object.entries(CURSO).map(([k, n]) => `<option value="${k}" ${(salvo.kCurso || 'lash') === k ? 'selected' : ''}>${n[0].toUpperCase() + n.slice(1)}</option>`).join('')}</select></label>
           <label class="form-label m-0">Benefício das alunas<input class="form-control mt-1" id="kBeneficio" value="${v('kBeneficio', '14 dias grátis para testar')}" autocomplete="off"></label>
-          <label class="form-label m-0">Comissão (%)<input class="form-control mt-1" id="kComissao" type="number" min="1" max="50" value="${v('kComissao', '20')}" inputmode="numeric"></label>
+          <label class="form-label m-0">Comissão (%)<input class="form-control mt-1" id="kComissao" type="number" min="1" max="50" value="${v('kComissao', '5')}" inputmode="numeric"></label>
         </div>
         <div class="kit-link"><code id="kLink"></code><button class="btn btn-rose btn-sm" data-kcopiar="link"><i class="bi bi-clipboard me-1"></i>Copiar link</button></div>
         <div class="kit-sub mt-2">Quem se cadastrar por este link aparece em Interessadas com "veio de parceira-…" e entra nos resultados acima. O teste das alunas é o teste grátis normal do sistema: não precisa ajustar nada.</div>
+      </div>
+
+      <div class="card-db mb-3">
+        <div class="kit-cab"><h3 class="kit-titulo">Página da parceria (para apresentar)</h3><span class="kit-sub">Mande para a instrutora antes ou depois da chamada</span></div>
+        <div class="kit-sub">Explica como funciona, o que ela e as alunas ganham, tem a calculadora de comissão e o botão para ela te chamar no WhatsApp. Já vai com o nome dela, a comissão e o benefício acima.</div>
+        <div class="kit-link"><code id="kPagina"></code>
+          <button class="btn btn-rose btn-sm" data-kcopiar="pagina"><i class="bi bi-clipboard me-1"></i>Copiar</button>
+          <a class="btn btn-soft btn-sm" id="kPaginaAbrir" target="_blank" rel="noopener"><i class="bi bi-box-arrow-up-right me-1"></i>Abrir</a>
+          <a class="btn btn-wa btn-sm" id="kPaginaWa" target="_blank" rel="noopener"><i class="bi bi-whatsapp me-1"></i>Mandar</a></div>
       </div>
 
       <div class="card-db mb-3">
@@ -158,13 +171,18 @@ window.KitParceira = (() => {
     const nome = val('kNome') || 'Instrutora', insta = val('kInsta').replace(/^@/, '');
     const curso = CURSO[val('kCurso')] || 'beleza', prof = PROF[val('kCurso')] || 'profissional da beleza';
     const beneficio = val('kBeneficio') || '14 dias grátis para testar';
-    const pct = Number(val('kComissao')) || 20;
+    const pct = Number(val('kComissao')) || 5;
     const link = location.origin + '/?origem=' + PREFIXO + slug(nome);
     const pn = primeiro(nome);
     try { const s = {}; CAMPOS.forEach(k => s[k] = $('#' + k, box).value); localStorage.setItem('duo_kit_parceira', JSON.stringify(s)); } catch (e) { /* sem armazenamento */ }
 
-    textos = { link };
+    // página da parceria: o nome, a comissão e o benefício vão no endereço
+    const pagina = `${location.origin}/parceria/?nome=${encodeURIComponent(nome)}&c=${pct}&b=${encodeURIComponent(beneficio)}`;
+    textos = { link, pagina };
     $('#kLink', box).textContent = link;
+    $('#kPagina', box).textContent = pagina;
+    $('#kPaginaAbrir', box).href = pagina;
+    $('#kPaginaWa', box).href = 'https://wa.me/?text=' + encodeURIComponent(`Oi, ${pn}! Como combinamos, aqui está a proposta de parceria do DuoTech Beauty, com tudo explicadinho e a conta de quanto você pode ganhar 💖\n${pagina}`);
     box.querySelectorAll('[data-k="nome"]').forEach(e => e.textContent = nome);
     box.querySelectorAll('[data-k="pn"]').forEach(e => e.textContent = pn);
     box.querySelectorAll('[data-k="beneficio"]').forEach(e => e.textContent = beneficio);
