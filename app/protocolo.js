@@ -169,7 +169,7 @@
   // (x, y), crescendo para o lado "lado" (1 = direita, -1 = esquerda) e para
   // baixo ("vert" 1) ou para cima ("vert" -1).
   function ramo(x, y, lado, vert, g, O) {
-    const k = 0.75;   // tamanho do galho (1 = 150 de comprimento)
+    const k = 0.6;   // tamanho do galho (1 = 150 de comprimento); pequeno para não encostar no rodapé
     let s = `<path d="M${x} ${y}Q${x + lado * 70 * k} ${y + vert * 8 * k} ${x + lado * 150 * k} ${y + vert * 70 * k}" fill="none" stroke="${O.escuro}" stroke-width="2" opacity=".75"/>`;
     for (let i = 1; i <= 7; i++) {
       const t = i / 8, px = x + lado * k * (2 * (1 - t) * t * 70 + t * t * 150), py = y + vert * k * (2 * (1 - t) * t * 8 + t * t * 70);
@@ -195,7 +195,8 @@
     if (natal) {
       // em cima, só bolas penduradas no canto (longe do título); embaixo, um floco no canto.
       if (v % 2) s += bola(36, 18, 20) + bola(70, 60, 13); else s += bola(504, 18, 20) + bola(470, 60, 13);
-      s += v % 2 ? floco(500, 905, 24) : floco(40, 905, 24);
+      // o floco fica no cantinho de baixo, abaixo do rodapé (nome do studio comprido não encosta nele)
+      s += v % 2 ? floco(512, 932, 18) : floco(28, 932, 18);
     }
     if (tema === 'folhas') {
       s += v % 2 ? ramo(540, 0, -1, 1, g, O) + ramo(0, 960, 1, -1, g, O) : ramo(0, 0, 1, 1, g, O) + ramo(540, 960, -1, -1, g, O);
@@ -302,7 +303,7 @@
     const qr = window.PIX && window.PIX.qrSvg ? window.PIX.qrSvg(link) : '';
     pag('agendar', `${titulo(g.agendar.titulo, O)}<div class="pt-espaco"></div>${qr ? `<div class="pt-qr-link">${qr}</div>` : ''}<div class="pt-link">${esc(link.replace(/^https?:\/\//, ''))}</div>
       <p class="pt-texto menor">${esc(g.agendar.texto)}</p><div class="pt-espaco"></div>${rodape(e)}`);
-    pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${temFoto && g.final.foto ? foto(P.foto, 'pt-foto-redonda') : logo(e)}<div class="pt-assina">${esc(nomeBonito(e.nome || e.profissional))}</div>${divisor()}${e.whatsapp ? `<div class="pt-zap">${esc(foneBonito(e.whatsapp))}</div>` : ''}`);
+    pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${temFoto && g.final.foto ? foto(P.foto, 'pt-foto-redonda') : logo(e)}<div class="pt-assina" style="font-size:${Math.min(13, 165 / Math.max(1, nomeBonito(e.nome || e.profissional).length)).toFixed(1)}cqw">${esc(nomeBonito(e.nome || e.profissional))}</div>${divisor()}${e.whatsapp ? `<div class="pt-zap">${esc(foneBonito(e.whatsapp))}</div>` : ''}`);
     return out.join('');
   }
   // estrelaGrande: o enfeite da capa nos meses sem Natal.
