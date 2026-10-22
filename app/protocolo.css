@@ -1,0 +1,65 @@
+/* =====================================================================
+   MEU PROTOCOLO (app/protocolo.js)
+   As páginas do protocolo têm formato de story (9:16). As medidas em "cqw"
+   acompanham a largura da página, então ela fica igual na tela pequena,
+   na grande e no PDF (que é tirado como "foto" de cada página).
+   As cores --pt-* vêm do studio (Personalizar), calculadas no JavaScript.
+   ===================================================================== */
+.pt-topo { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+.pt-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr); gap: 18px; align-items: start; }
+@media (max-width: 991px) { .pt-grade { grid-template-columns: minmax(0, 1fr); } }
+.pt-editor .accordion-button { font-weight: 600; color: var(--plum); gap: 8px; }
+.pt-editor .accordion-button:not(.collapsed) { background: var(--rose-soft); box-shadow: none; }
+.pt-editor .form-check-input { margin-top: 0; }
+.pt-paginas { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+@media (max-width: 575px) { .pt-paginas { grid-auto-flow: column; grid-auto-columns: 78%; grid-template-columns: none; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; } .pt-paginas > * { scroll-snap-align: start; } }
+.pt-dias { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.pt-dias button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 0; font-size: .85rem; color: var(--ink); }
+.pt-dias button.fechado { background: var(--rose-soft); border-color: var(--rose); color: var(--rose); text-decoration: line-through; }
+.pt-dias span { text-align: center; font-size: .7rem; color: var(--muted); font-weight: 600; }
+
+/* ---------- a página (arte) ---------- */
+.pt-pag { position: relative; width: 100%; aspect-ratio: 9 / 16; overflow: hidden; container-type: inline-size; border-radius: 10px;
+  background: var(--pt-fundo); color: var(--pt-tinta); font-family: "Poppins", system-ui, sans-serif; box-shadow: 0 10px 30px -14px rgba(0, 0, 0, .35); }
+.pt-pag.fora { display: none; }
+.pt-pag.pt-captura { border-radius: 0; box-shadow: none; }
+/* --pt-luz0 é a mesma cor com transparência total: com "transparent" o PDF mostrava manchas cinza. */
+.pt-fundo { position: absolute; inset: 0; background: radial-gradient(90% 55% at 100% 0%, var(--pt-luz), var(--pt-luz0) 70%), radial-gradient(80% 50% at 0% 100%, var(--pt-luz), var(--pt-luz0) 70%); }
+.pt-moldura { position: absolute; inset: 3.4cqw; border: .35cqw solid var(--pt-dourado); border-radius: 3cqw; }
+.pt-moldura::after { content: ""; position: absolute; inset: 1.4cqw; border: .2cqw solid var(--pt-dourado); border-radius: 2cqw; opacity: .55; }
+.pt-brilho { position: absolute; color: var(--pt-dourado); line-height: 1; }
+.pt-conteudo { position: absolute; inset: 9cqw 9cqw 9cqw; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4cqw; }
+.pt-logo { width: 17cqw; height: 17cqw; object-fit: contain; border-radius: 50%; background: #fff; box-shadow: 0 1cqw 3cqw rgba(0, 0, 0, .12); flex: none; }
+.pt-logo-txt { font-family: "Cormorant Garamond", Georgia, serif; font-size: 4cqw; letter-spacing: .3em; text-transform: uppercase; color: var(--pt-cor); }
+.pt-eyebrow { font-family: "Cormorant Garamond", Georgia, serif; font-size: 4.1cqw; letter-spacing: .32em; text-transform: uppercase; color: var(--pt-cor); }
+.pt-titulo { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 8.6cqw; line-height: 1; letter-spacing: .06em; text-transform: uppercase; color: var(--pt-cor); margin: 0; }
+.pt-script { font-family: "Great Vibes", "Brush Script MT", cursive; font-size: 17cqw; line-height: .9; color: var(--pt-dourado-escuro); text-transform: none; letter-spacing: 0; font-weight: 400; }
+.pt-script.menor { font-size: 12cqw; }
+.pt-linha { width: 30cqw; height: .3cqw; background: var(--pt-dourado); border: 0; margin: 0; opacity: .8; }
+.pt-texto { font-size: 4cqw; line-height: 1.6; white-space: pre-line; color: var(--pt-tinta); margin: 0; }
+.pt-texto b { color: var(--pt-cor); }
+.pt-caixa { border: .35cqw solid var(--pt-dourado); border-radius: 3cqw; padding: 3.4cqw 4.4cqw; background: rgba(255, 255, 255, .55); width: 100%; }
+.pt-destaque { font-weight: 600; color: var(--pt-cor); font-size: 4.2cqw; text-transform: uppercase; letter-spacing: .04em; }
+.pt-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 2.2cqw; text-align: left; width: 100%; }
+.pt-lista li { display: flex; gap: 2.6cqw; font-size: 3.8cqw; line-height: 1.45; }
+.pt-lista li::before { content: "✦"; color: var(--pt-dourado-escuro); flex: none; }
+.pt-qr { width: 34cqw; background: #fff; padding: 2cqw; border-radius: 2.4cqw; box-shadow: 0 1cqw 3cqw rgba(0, 0, 0, .1); }
+.pt-qr svg { display: block; width: 100%; height: auto; }
+.pt-pix { font-size: 3.4cqw; word-break: break-all; }
+.pt-cal { width: 100%; }
+.pt-cal-cab { display: flex; justify-content: space-between; font-family: "Cormorant Garamond", Georgia, serif; font-size: 4.2cqw; letter-spacing: .14em; text-transform: uppercase; color: var(--pt-cor); margin-bottom: 2.4cqw; }
+.pt-cal-grade { display: grid; grid-template-columns: repeat(7, 1fr); gap: .8cqw 0; font-size: 3.7cqw; }
+.pt-cal-grade span { display: grid; place-items: center; height: 7.4cqw; }
+.pt-cal-grade .sem { font-weight: 600; color: var(--pt-cor); }
+.pt-cal-grade .fechado { border: .35cqw solid var(--pt-dourado-escuro); border-radius: 50%; width: 7.4cqw; margin: 0 auto; color: var(--pt-dourado-escuro); }
+.pt-legenda { display: flex; align-items: center; gap: 2cqw; font-size: 3.6cqw; }
+.pt-legenda i { width: 4.4cqw; height: 4.4cqw; border: .35cqw solid var(--pt-dourado-escuro); border-radius: 50%; display: inline-block; }
+.pt-horas { display: grid; gap: 3cqw; width: 70%; }
+.pt-horas div { border: .35cqw solid var(--pt-dourado); border-radius: 2.4cqw; padding: 2.4cqw; font-size: 6cqw; font-weight: 600; color: var(--pt-cor); background: rgba(255, 255, 255, .55); }
+.pt-formas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3cqw; width: 100%; }
+.pt-formas div { display: grid; gap: 1.6cqw; justify-items: center; font-family: "Cormorant Garamond", Georgia, serif; font-size: 4.4cqw; letter-spacing: .12em; text-transform: uppercase; color: var(--pt-cor); }
+.pt-formas b { width: 15cqw; height: 15cqw; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(145deg, var(--pt-dourado), var(--pt-dourado-escuro)); color: #fff; font-family: "Poppins", sans-serif; font-size: 5.4cqw; letter-spacing: 0; }
+.pt-pin { width: 16cqw; height: 16cqw; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); background: linear-gradient(145deg, var(--pt-dourado), var(--pt-dourado-escuro)); display: grid; place-items: center; }
+.pt-pin::after { content: ""; width: 6cqw; height: 6cqw; border-radius: 50%; background: var(--pt-fundo); }
+.pt-rodape { margin-top: auto; font-size: 3.4cqw; color: var(--pt-cor); letter-spacing: .06em; }
+.pt-espaco { flex: 1; }

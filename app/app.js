@@ -276,7 +276,7 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo', 'protocolo'].includes(nomePag))));
     // 5. Apaga o gráfico antigo, confere bloqueio e cadeados, e mostra itens de cabelo (se for o caso).
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
@@ -766,6 +766,7 @@
         ${linha('#vitrine?aba=avaliacoes', 'bi-star', '#C9A45C', 'Avaliações', 'O que as clientes acharam do atendimento')}
         ${linha('#vitrine', 'bi-shop-window', '#C9A45C', 'Vitrine do link', 'Galeria, avaliações e horário relâmpago')}
         ${linha('#vendas', 'bi-bag-heart', '#B76E79', 'Vendas online', 'Vale-presente e clube de assinatura')}
+        ${empresa.protocolo ? linha('#protocolo', 'bi-file-earmark-richtext', '#9C6B53', 'Meu protocolo', 'Guia de atendimento em PDF para as clientes') : ''}
       </div>
       <div class="mais-grupo-t">Studio</div>
       <div class="mais-grupo">
