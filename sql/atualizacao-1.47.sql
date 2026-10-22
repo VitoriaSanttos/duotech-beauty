@@ -40,3 +40,7 @@ begin
   if not coalesce((r ->> 'aparencia')::boolean, false) then new.tema_link := 'classico'; end if;
   return new;
 end $function$;
+
+-- Liberado para todos os studios (22/10/2026): os que existem e os novos.
+alter table empresas alter column protocolo set default '{}'::jsonb;
+update empresas set protocolo = '{}'::jsonb where protocolo is null;

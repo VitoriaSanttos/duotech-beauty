@@ -20,7 +20,8 @@
  *  de novo no mês seguinte sem começar do zero.
  *
  * Liberado por studio: a tela só aparece no "Mais" quando empresas.protocolo
- * não é nulo (a DuoTech libera no banco). Começou pela Emília (1.47).
+ * não é nulo. Começou pela Emília e foi liberado para todos os studios na 1.47
+ * (novos studios já nascem com '{}'). Para esconder de um studio: protocolo = null.
  * =====================================================================
  */
 (function () {
