@@ -111,3 +111,26 @@
 /* localização */
 .pt-endereco { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 6cqw; letter-spacing: .08em; color: var(--pt-cor); }
 .pt-ref { font-size: 3.6cqw; letter-spacing: .14em; text-transform: uppercase; color: var(--pt-ouro-escuro); margin-top: 1.4cqw; }
+
+/* foto da profissional (1.49) — sempre como fundo de um <div>, porque o
+   html2canvas do PDF não entende object-fit numa <img> */
+.pt-foto-mini { width: 64px; height: 84px; border-radius: 32px 32px 10px 10px; background: var(--rose-soft) center 20% / cover no-repeat; flex: none; display: grid; place-items: center; color: var(--rose); font-size: 1.6rem; border: 2px solid var(--line); }
+/* arco: moldura dourada dupla com o topo redondo (capa e "Sobre mim") */
+.pt-arco { flex: 1 1 0; min-height: 30cqw; width: 74cqw; padding: 1.3cqw; border: .35cqw solid var(--pt-ouro-claro); border-radius: 37cqw 37cqw 5cqw 5cqw; display: flex; margin-top: 1cqw; }
+.pt-arco.medio { flex: 0 0 auto; width: 52cqw; height: 62cqw; border-radius: 26cqw 26cqw 4cqw 4cqw; }
+.pt-arco-in { flex: 1; border: .5cqw solid var(--pt-ouro); border-radius: 36cqw 36cqw 4cqw 4cqw; background-color: var(--pt-luz); background-size: cover; background-position: center 18%; background-repeat: no-repeat; }
+.pt-arco.medio .pt-arco-in { border-radius: 25cqw 25cqw 3cqw 3cqw; }
+.pt-foto-redonda { width: 40cqw; height: 40cqw; border-radius: 50%; border: .7cqw solid var(--pt-ouro-claro); background: var(--pt-luz) center 18% / cover no-repeat; flex: none; }
+
+/* tabela de valores: nome ........ preço */
+.pt-precos { display: grid; gap: 2.2cqw; text-align: left; }
+.pt-precos div { display: flex; align-items: baseline; gap: 1.6cqw; font-size: 3.8cqw; line-height: 1.3; }
+.pt-precos span { min-width: 0; }
+.pt-precos i { flex: 1 1 4cqw; min-width: 4cqw; height: .25cqw; background: var(--pt-ouro-claro); align-self: center; margin-top: 1.4cqw; }
+.pt-precos b { white-space: nowrap; color: var(--pt-cor); font-weight: 600; }
+.pt-precos.muitos { gap: 1.4cqw; } .pt-precos.muitos div { font-size: 3.2cqw; }
+
+/* agende pelo link: QR Code do link de agendamento */
+.pt-qr-link { width: 52cqw; background: #fff; border: .45cqw solid var(--pt-ouro); border-radius: 5cqw; padding: 4cqw; }
+.pt-qr-link svg { display: block; width: 100%; height: auto; }
+.pt-link { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 4.6cqw; letter-spacing: .04em; color: var(--pt-cor); word-break: break-all; }
