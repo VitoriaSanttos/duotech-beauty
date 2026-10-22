@@ -76,8 +76,9 @@
   // vira "Oi, Ana! Seu Design de sobrancelha é sábado às 14:00".
   // Por que lacunas? Assim a profissional escreve o texto UMA vez, do jeito
   // dela, e ele serve para todas as clientes. {vale} é especial: só no
-  // aniversário, vira o vale-presente.
-  const VARS = ['{nome}', '{servico}', '{dia}', '{data}', '{hora}', '{studio}', '{link}', '{instagram}', '{endereco}', '{vale}'];
+  // aniversário, vira o vale-presente. {confirmar} (1.48) vira o link para a
+  // cliente confirmar o horário (só enquanto ele está "agendado").
+  const VARS = ['{nome}', '{servico}', '{dia}', '{data}', '{hora}', '{studio}', '{link}', '{confirmar}', '{instagram}', '{endereco}', '{vale}'];
 
   // Variáveis da tela: APP (o app logado), aba (qual aba está aberta,
   // começa em 'hoje') e poll (o "relógio" que confere a conexão do QR Code).

@@ -602,6 +602,9 @@
             <select class="form-select" id="hTol">${[[0, 'Não uso tolerância'], [5, '5 minutos'], [10, '10 minutos'], [15, '15 minutos'], [20, '20 minutos'], [30, '30 minutos']]
               .map(([v, t]) => `<option value="${v}" ${Number(e.tolerancia_atraso || 0) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
             <div class="muted small mt-1 mb-3">Quanto tempo você espera a cliente. A regra aparece no link e na confirmação; passou disso, a agenda oferece "Cancelar por atraso".</div>
+            <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="hConf" ${e.pedir_confirmacao ? 'checked' : ''}>
+              <label class="form-check-label" for="hConf">Pedir para a cliente confirmar pelo link</label></div>
+            <div class="muted small mt-1 mb-3">Quando você marca o horário, a mensagem do WhatsApp leva um link. A cliente toca em "Confirmar" e a agenda fica <b>Confirmado</b> sozinha. O lembrete da véspera também leva o link.</div>
             <label class="form-label">Aceitar agendamentos até</label>
             <select class="form-select mb-3" id="hDias">${[7, 15, 30, 45, 60, 90].map(v => `<option value="${v}" ${e.dias_abertos_link === v ? 'selected' : ''}>${v} dias à frente</option>`).join('')}</select>
             <div class="form-check form-switch"><input class="form-check-input" type="checkbox" id="hLink" ${e.link_ativo ? 'checked' : ''}>
@@ -667,7 +670,7 @@
       const btn = $('#btnSalvarHor'); carregando(btn, true, 'Salvando...');
       await APP.salvarEmpresa({
         horarios: novo, intervalo_agenda: Number($('#hInt').value), antecedencia_min: Number($('#hAnt').value), tolerancia_atraso: Number($('#hTol').value),
-        dias_abertos_link: Number($('#hDias').value), link_ativo: $('#hLink').checked,
+        pedir_confirmacao: $('#hConf').checked, dias_abertos_link: Number($('#hDias').value), link_ativo: $('#hLink').checked,
       });
       carregando(btn, false);
     };

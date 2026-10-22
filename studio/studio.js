@@ -36,6 +36,7 @@
  *   - cliente_informar_sinal . a cliente avisa "já paguei o sinal"
  *   - cliente_avaliar ........ avaliação feita dentro de "Minha conta"
  *   - avaliacao_ver / avaliar_por_link  avaliação em 1 toque (link do WhatsApp)
+ *   - confirmar_ver / confirmar_por_link  a cliente confirma o horário pelo link
  *   - link_presente_criar / _informar / _ver  vale-presente
  *   - cliente_clube_assinar / cliente_clube_informar  clube de assinatura
  *
@@ -57,6 +58,7 @@
  *    #s=ID .......... atalho direto para um serviço (vindo da galeria, Instagram...)
  *    #vale/CODIGO ... ver um vale-presente
  *    #av/ID/TOKEN ... avaliar um atendimento em 1 toque, sem login
+ *    #cf/ID/TOKEN ... confirmar um horário marcado pela profissional, sem login
  *  Vantagem: o botão "voltar" do celular funciona naturalmente e cada tela
  *  tem um endereço próprio que pode ser enviado no WhatsApp.
  *
@@ -432,6 +434,7 @@
     if (r.startsWith('vale/')) return telaValeVer(decodeURIComponent(r.slice(5)));
     // "#av/123/abc" → split('/') vira ['av', '123', 'abc'] → id = '123', tk = 'abc'
     if (r.startsWith('av/')) { const [, id, tk] = r.split('/'); return telaAvaliarLink(id, tk); }
+    if (r.startsWith('cf/')) { const [, id, tk] = r.split('/'); return telaConfirmarLink(id, tk); }
     if (!S.aberto) return telaFechada();
     if (r.startsWith('s=')) {                                   // link direto de um serviço (galeria, IA, Instagram)
       const sv = (S.servicos || []).find(x => x.id === r.slice(2));
@@ -1399,6 +1402,59 @@
           <a class="btn btn-soft w-100" target="_blank" rel="noopener" href="${esc(D.urlSegura(x.google_url))}"><i class="bi bi-google me-1"></i>Avaliar no Google</a>` : ''}
         <a href="#" class="btn btn-ghost w-100 mt-2" id="avAgendar"><i class="bi bi-calendar-heart me-1"></i>Agendar de novo</a></div>`;
       $('#avAgendar').onclick = (e2) => { e2.preventDefault(); location.hash = ''; };
+    };
+  }
+
+  // =================================================================
+  //  CONFIRMAR PELO LINK (sem login: a profissional manda no WhatsApp)
+  // =================================================================
+  // CONFIRMAÇÃO EM 1 TOQUE — POR QUÊ? Quando a própria profissional marca o
+  // horário, ela manda a confirmação no WhatsApp e antes precisava esperar a
+  // resposta e marcar "Confirmado" à mão. Agora a mensagem leva um link como
+  // seusite.com/ana#cf/ID/TOKEN: a cliente toca em "Confirmar" e a agenda
+  // muda para Confirmado sozinha (e avisa a profissional na hora).
+  // telaConfirmarLink(id, tk):
+  //  1. confirmar_ver confere o link e traz nome, serviço, dia e situação;
+  //  2. confirmar_por_link marca o horário (e os outros serviços da mesma
+  //     visita) como confirmado.
+  async function telaConfirmarLink(id, tk) {
+    $('#miolo').innerHTML = '<div class="esqueleto" style="height:220px"></div>';
+    const v = await rpc('confirmar_ver', { p_slug: slug, p_agendamento: id, p_token: tk || '' }).catch(e => ({ erro: e.message }));
+    const voltar = (txt, ic) => {
+      $('#miolo').innerHTML = `<div class="card-db vazio"><i class="bi ${ic || 'bi-calendar-x'}"></i>${esc(txt)}
+        ${S.whatsapp ? `<a class="btn btn-wa mt-3" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, 'Oi! Sobre o meu horário 💖')}"><i class="bi bi-whatsapp me-1"></i>Falar com o studio</a>` : ''}
+        <a href="#" class="btn btn-soft mt-2" id="cfVoltar">Ver o studio</a></div>`;
+      $('#cfVoltar').onclick = (ev) => { ev.preventDefault(); location.hash = ''; };
+    };
+    if (!v || v.erro) return voltar((v && v.erro) || 'Link de confirmação inválido.');
+    if (['cancelado', 'faltou'].includes(v.status)) return voltar('Esse horário não está mais marcado. Fale com o studio se quiser remarcar.');
+    if (v.passou && v.status !== 'confirmado') return voltar('Esse horário já passou.', 'bi-clock-history');
+    const d = new Date(v.inicio);
+    const dia = d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit', timeZone: fuso() });
+    const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fuso() });
+    const ficha = `<div class="text-start mx-auto my-3" style="max-width:320px">
+        <div class="d-flex gap-2 mb-1"><i class="bi bi-stars" style="color:var(--rose)"></i><b>${esc(v.servico || '')}</b></div>
+        <div class="d-flex gap-2 mb-1"><i class="bi bi-calendar-heart" style="color:var(--rose)"></i><span><span style="text-transform:capitalize">${esc(dia)}</span>, às ${esc(hora)}</span></div>
+        ${v.endereco ? `<div class="d-flex gap-2"><i class="bi bi-geo-alt" style="color:var(--rose)"></i><span>${esc(v.endereco)}</span></div>` : ''}</div>`;
+    const pronto = () => {
+      $('#caixaConfirmar').innerHTML = `<div style="font-size:2.4rem;color:var(--ok)"><i class="bi bi-check-circle-fill"></i></div>
+        <h2 class="h5 mb-1" style="color:var(--plum)">Horário confirmado! 💖</h2>${ficha}
+        <p class="muted small mb-0">Te espero lá! Se surgir algum imprevisto, avise o studio pelo WhatsApp.</p>`;
+    };
+    $('#miolo').innerHTML = `
+      <div class="card-db text-center" id="caixaConfirmar">
+        <div style="font-size:2rem;color:var(--gold)"><i class="bi bi-calendar-check"></i></div>
+        <h2 class="h5 mb-1" style="color:var(--plum)">${v.nome ? `${esc(v.nome)}, confirma` : 'Confirma'} seu horário?</h2>
+        ${ficha}
+        <button class="btn btn-rose w-100 py-3" id="cfSim"><i class="bi bi-check2-circle me-1"></i>Sim, confirmo meu horário</button>
+        ${S.whatsapp ? `<a class="btn btn-ghost w-100 mt-2" target="_blank" rel="noopener" href="${linkWa(S.whatsapp, `Oi! Preciso remarcar meu horário de ${v.servico || ''} (${dia}, às ${hora}).`)}"><i class="bi bi-whatsapp me-1"></i>Preciso remarcar</a>` : ''}
+      </div>`;
+    if (v.status === 'confirmado') return pronto();
+    $('#cfSim').onclick = async (ev) => {
+      const b = ev.currentTarget; carregando(b, true, 'Confirmando...');
+      const x = await rpc('confirmar_por_link', { p_slug: slug, p_agendamento: id, p_token: tk }).catch(e => ({ erro: e.message }));
+      if (!x || x.erro) { toast((x && x.erro) || 'Não consegui confirmar.', 'erro'); carregando(b, false); return; }
+      pronto();
     };
   }
 
