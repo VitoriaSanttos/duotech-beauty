@@ -276,7 +276,7 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo', 'protocolo'].includes(nomePag))));
     // 5. Apaga o gráfico antigo, confere bloqueio e cadeados, e mostra itens de cabelo (se for o caso).
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
@@ -541,6 +541,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.47', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Meu protocolo de atendimento em PDF', s: 'Mais → Meu protocolo: guia pronto com sua logo, cores, sinal, horários e Pix. Mude o que quiser e baixe o PDF para mandar às clientes', href: '#protocolo' },
     { v: '1.45', ic: 'bi-shield-check', cor: '#B7791F', t: 'Sinal sem sustos', s: 'Horário que você lança na agenda não é mais cancelado sozinho pelo sinal (o prazo vem "Sem prazo"). Se algum for cancelado por sinal, o sistema avisa e "Reativar" resolve', href: '#agenda' },
     { v: '1.42', ic: 'bi-person-rolodex', cor: '#8E6C8A', t: 'Puxar cliente dos contatos do celular', s: 'Em Nova cliente, no novo agendamento e em Importar: toque em "contatos" e escolha na agenda do celular (Android)', href: '#clientes' },
     { v: '1.34', ic: 'bi-stars', cor: '#B76E79', t: 'Promoção em destaque no link', s: 'Serviços → abra o serviço → "Promoção em destaque": nome (ex.: Outubro Rosa), preço "de" e até quando. Aparece no topo do seu link', href: '#servicos' },
@@ -766,6 +767,7 @@
         ${linha('#vitrine?aba=avaliacoes', 'bi-star', '#C9A45C', 'Avaliações', 'O que as clientes acharam do atendimento')}
         ${linha('#vitrine', 'bi-shop-window', '#C9A45C', 'Vitrine do link', 'Galeria, avaliações e horário relâmpago')}
         ${linha('#vendas', 'bi-bag-heart', '#B76E79', 'Vendas online', 'Vale-presente e clube de assinatura')}
+        ${empresa.protocolo ? linha('#protocolo', 'bi-file-earmark-richtext', '#9C6B53', 'Meu protocolo', 'Guia de atendimento em PDF para as clientes') : ''}
       </div>
       <div class="mais-grupo-t">Studio</div>
       <div class="mais-grupo">
