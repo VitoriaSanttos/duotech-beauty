@@ -436,7 +436,7 @@
   // VERSAO do app mostrada na tela e usada para avisar "Novidades". Deve
   // andar junto com a VERSAO do sw.js ('beauty-v1.40'): quando publicar uma
   // atualização, suba os dois números.
-  const VERSAO = '1.45';
+  const VERSAO = '1.46';
 
   // window.DB: "publica" a caixa de ferramentas para os outros arquivos.
   // Tudo que estiver nesta lista pode ser usado lá fora como DB.toast(...),

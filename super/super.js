@@ -486,7 +486,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // "hash" do endereço (ex.: /super/#pagamentos), como no app (veja o GUIA).
   // trocarView mostra a tela certa, esconde as outras, marca o menu e
   // carrega os dados daquela tela.
-  const VIEWS = { studios: ['vStudios', 'Studios'], saude: ['vSaude', 'Saúde dos studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'] };
+  const VIEWS = { studios: ['vStudios', 'Studios'], saude: ['vSaude', 'Saúde dos studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'], parcerias: ['vParcerias', 'Parcerias'] };
   function trocarView() {
     const v = VIEWS[(location.hash || '#studios').slice(1)] ? (location.hash || '#studios').slice(1) : 'studios';
     Object.entries(VIEWS).forEach(([k, [id]]) => $('#' + id).classList.toggle('d-none', k !== v));
@@ -496,6 +496,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     if (v === 'leads') viewLeads();
     if (v === 'saude') viewSaude();
     if (v === 'pix') viewPix();
+    if (v === 'parcerias') viewParcerias();
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', trocarView);
@@ -705,6 +706,17 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     $$('[data-obs]', box).forEach(t => t.onchange = () => salvar(t.dataset.obs, { obs: t.value.trim() || null }));
     $$('[data-chamar]', box).forEach(a => a.addEventListener('click', () => { const x = l.find(y => y.id === a.dataset.chamar); if (x.status === 'nova') salvar(x.id, { status: 'contatada' }).then(viewLeads); }));
     $$('[data-criar]', box).forEach(b => b.onclick = () => abrirNovo(l.find(y => y.id === b.dataset.criar)));
+  }
+
+  // PARCERIAS: o kit para as instrutoras de cursos indicarem o sistema
+  // (super/kit-parceira.js). Passa as interessadas, os studios e os planos
+  // para o kit contar os resultados de cada parceira.
+  async function viewParcerias() {
+    const box = $('#vParcerias');
+    box.innerHTML = '<div class="esqueleto" style="height:260px"></div>';
+    const { data, error } = await sb.from('leads').select('id, origem, status, empresa_id').like('origem', 'parceira-%').limit(2000);
+    if (error) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(erroPt(error))}</div>`; return; }
+    window.KitParceira.render(box, { leads: data || [], studios, planos, sit });
   }
 
   // contarPendentes: quantas faturas estão "em_analise" (a profissional
