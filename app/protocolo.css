@@ -62,7 +62,8 @@
 .pt-logo-txt { font-family: "Cormorant Garamond", Georgia, serif; font-size: 4.4cqw; letter-spacing: .3em; text-transform: uppercase; color: var(--pt-cor); }
 .pt-rodape { display: flex; align-items: center; justify-content: center; gap: 2cqw; font-size: 3.1cqw; letter-spacing: .08em; color: var(--pt-ouro-escuro); }
 .pt-logo-mini { width: 7cqw; height: 7cqw; object-fit: contain; border-radius: 50%; background: #fff; }
-.pt-assina { font-family: "Great Vibes", "Brush Script MT", cursive; font-size: 9cqw; color: var(--pt-ouro-escuro); line-height: 1; }
+.pt-assina { font-family: "Pinyon Script", "Great Vibes", "Brush Script MT", cursive; font-size: 13cqw; color: var(--pt-ouro-escuro); line-height: 1.25; margin-top: 1cqw; }
+.pt-zap { font-family: "Cormorant Garamond", Georgia, serif; font-size: 4.2cqw; letter-spacing: .24em; color: var(--pt-cor); margin-top: -1.6cqw; }
 
 /* capa */
 .pt-arvore { width: 70cqw; height: auto; margin-top: auto; }

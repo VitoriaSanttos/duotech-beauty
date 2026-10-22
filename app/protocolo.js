@@ -159,8 +159,10 @@
     const p = String(t || '').trim().split(/\s+/);
     return `<div class="pt-tit"><div class="pt-script">${esc(p[0] || '')}</div>${p.length > 1 ? `<div class="pt-caps">${esc(p.slice(1).join(' '))}</div>` : ''}${divisor(O)}</div>`;
   }
-  const logo = (e, cls = 'pt-logo') => e.logo_url ? `<img class="${cls}" crossorigin="anonymous" src="${esc(e.logo_url)}" alt="">` : `<div class="pt-logo-txt">${esc(e.nome)}</div>`;
-  const rodape = (e) => `<div class="pt-rodape">${e.logo_url ? `<img class="pt-logo-mini" crossorigin="anonymous" src="${esc(e.logo_url)}" alt="">` : ''}<span>${esc(e.nome)}${e.whatsapp ? ' · ' + esc(foneBonito(e.whatsapp)) : ''}</span></div>`;
+  const logo = (e, cls = 'pt-logo') => e.logo_url ? `<img class="${cls}" crossorigin="anonymous" src="${esc(e.logo_url)}" alt="">` : `<div class="pt-logo-txt">${esc(nomeBonito(e.nome))}</div>`;
+  // nomeBonito('emilia jesus') -> 'Emilia Jesus' (iniciais maiúsculas; "da", "de", "e"... ficam minúsculos).
+  const nomeBonito = (s) => String(s || '').trim().toLowerCase().split(/\s+/).map((p, i) => i && ['da', 'de', 'do', 'das', 'dos', 'e'].includes(p) ? p : p.charAt(0).toUpperCase() + p.slice(1)).join(' ');
+  const rodape = (e) => `<div class="pt-rodape">${e.logo_url ? `<img class="pt-logo-mini" crossorigin="anonymous" src="${esc(e.logo_url)}" alt="">` : ''}<span>${esc(nomeBonito(e.nome))}${e.whatsapp ? ' · ' + esc(foneBonito(e.whatsapp)) : ''}</span></div>`;
   const quadro = (miolo, extra = '') => `<div class="pt-quadro ${extra}"><div class="pt-quadro-in">${miolo}</div></div>`;
 
   function paginasHtml(e, P, cor) {
@@ -201,7 +203,7 @@
     pag('local', `${titulo(g.local.titulo, O)}<div class="pt-espaco"></div>${icone('pin', O)}
       ${quadro(`<div class="pt-endereco">${esc(g.local.endereco || 'Seu endereço aqui')}</div>${g.local.referencia ? `<div class="pt-ref">${esc(g.local.referencia)}</div>` : ''}`)}
       <p class="pt-texto menor">Programe-se com antecedência para chegar no horário.</p><div class="pt-espaco"></div>${rodape(e)}`);
-    pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${logo(e)}<div class="pt-assina">${esc(e.profissional || e.nome)}</div>`);
+    pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${logo(e)}<div class="pt-assina">${esc(nomeBonito(e.nome || e.profissional))}</div>${divisor()}${e.whatsapp ? `<div class="pt-zap">${esc(foneBonito(e.whatsapp))}</div>` : ''}`);
     return out.join('');
   }
   // estrelaGrande: o enfeite da capa nos meses sem Natal.
@@ -257,7 +259,7 @@
   function fontes() {
     if (document.getElementById('ptFontes')) return;
     const l = document.createElement('link'); l.id = 'ptFontes'; l.rel = 'stylesheet';
-    l.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Great+Vibes&display=swap';
+    l.href = 'https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=Great+Vibes&family=Pinyon+Script&display=swap';
     document.head.appendChild(l);
   }
 
