@@ -82,11 +82,11 @@ window.KitParceira = (() => {
           <label class="form-label m-0">Nome da instrutora<input class="form-control mt-1" id="kNome" value="${v('kNome', 'Camila Rocha')}" autocomplete="off"></label>
           <label class="form-label m-0">Instagram (sem @)<input class="form-control mt-1" id="kInsta" value="${v('kInsta', 'camilarocha.lash')}" autocomplete="off"></label>
           <label class="form-label m-0">Curso<select class="form-select mt-1" id="kCurso">${Object.entries(CURSO).map(([k, n]) => `<option value="${k}" ${(salvo.kCurso || 'lash') === k ? 'selected' : ''}>${n[0].toUpperCase() + n.slice(1)}</option>`).join('')}</select></label>
-          <label class="form-label m-0">Benefício das alunas<input class="form-control mt-1" id="kBeneficio" value="${v('kBeneficio', '30 dias grátis para testar')}" autocomplete="off"></label>
+          <label class="form-label m-0">Benefício das alunas<input class="form-control mt-1" id="kBeneficio" value="${v('kBeneficio', '14 dias grátis para testar')}" autocomplete="off"></label>
           <label class="form-label m-0">Comissão (%)<input class="form-control mt-1" id="kComissao" type="number" min="1" max="50" value="${v('kComissao', '20')}" inputmode="numeric"></label>
         </div>
         <div class="kit-link"><code id="kLink"></code><button class="btn btn-rose btn-sm" data-kcopiar="link"><i class="bi bi-clipboard me-1"></i>Copiar link</button></div>
-        <div class="kit-sub mt-2">Quem se cadastrar por este link aparece em Interessadas com "veio de parceira-…" e entra nos resultados acima. O teste de 30 dias ainda é ajustado à mão: ao criar o studio da aluna, aumente o "Teste até".</div>
+        <div class="kit-sub mt-2">Quem se cadastrar por este link aparece em Interessadas com "veio de parceira-…" e entra nos resultados acima. O teste das alunas é o teste grátis normal do sistema: não precisa ajustar nada.</div>
       </div>
 
       <div class="card-db mb-3">
@@ -157,7 +157,7 @@ window.KitParceira = (() => {
     const val = (k) => $('#' + k, box).value.trim();
     const nome = val('kNome') || 'Instrutora', insta = val('kInsta').replace(/^@/, '');
     const curso = CURSO[val('kCurso')] || 'beleza', prof = PROF[val('kCurso')] || 'profissional da beleza';
-    const beneficio = val('kBeneficio') || '30 dias grátis para testar';
+    const beneficio = val('kBeneficio') || '14 dias grátis para testar';
     const pct = Number(val('kComissao')) || 20;
     const link = location.origin + '/?origem=' + PREFIXO + slug(nome);
     const pn = primeiro(nome);
