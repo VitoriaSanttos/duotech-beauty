@@ -5,7 +5,10 @@
  * O "protocolo" é aquele guia em formato de story que a profissional manda
  * para as clientes antes de uma data especial (ex.: agenda de Dezembro):
  * regras do sinal, cancelamento, atraso, calendário, horários, formas de
- * pagamento e endereço.
+ * pagamento e endereço. Desde a 1.49 também: foto da profissional (capa,
+ * "Sobre mim" e encerramento), tabela de valores, cuidados antes e depois,
+ * manutenção e garantia, QR Code do link de agendamento e 3 modelos prontos
+ * (Agenda do mês, Regras do studio e Guia de cuidados).
  *
  * Como funciona:
  *  1. A tela já abre com um protocolo PRONTO, montado com os dados do studio:
@@ -26,7 +29,7 @@
  */
 (function () {
   const D = window.DB;
-  const { sb, $, $$, esc, toast, erroPt, foneBonito } = D;
+  const { sb, $, $$, esc, toast, erroPt, foneBonito, moeda } = D;
 
   window.PAGINAS_APP = window.PAGINAS_APP || {};
   window.PAGINAS_APP.protocolo = { titulo: 'Meu protocolo', fn: pagina };
@@ -67,18 +70,51 @@
   }
   const diaAberto = (hs, dataISO) => { const d = new Date(dataISO + 'T12:00').getDay(); const f = (hs || {})[d] || (hs || {})[String(d)]; return !!(f && f.length); };
 
+  // ---------- textos prontos por área ----------
+  // CUIDADOS[área] = { antes: [...], depois: [...], manut: '...' }. O studio
+  // com cílios e sobrancelha recebe a junção das duas áreas (sem repetir).
+  // São sugestões comuns na área; a profissional muda o que quiser.
+  const CUIDADOS = {
+    cabelo: { antes: ['Me conte se fez química, coloração ou progressiva nos últimos 3 meses', 'Traga uma foto de referência do resultado que deseja', 'Venha com o cabelo seco e desembaraçado'],
+      depois: ['Após química ou progressiva, espere 72 horas para lavar', 'Use shampoo sem sal e os produtos indicados', 'Evite piscina e mar nos primeiros dias', 'Use protetor térmico antes do secador e da chapinha'],
+      manut: 'Coloração: retoque da raiz a cada 30 a 45 dias.\nProgressiva: a cada 3 a 4 meses.\nHidratação: a cada 15 dias para manter o brilho.' },
+    cilios: { antes: ['Venha sem maquiagem nos olhos e sem rímel', 'Não use lentes de contato no dia', 'Evite cafeína antes: ajuda a relaxar de olhos fechados'],
+      depois: ['Não molhe os cílios nas primeiras 24 horas', 'Evite sauna, vapor e piscina por 48 horas', 'Não esfregue nem puxe os fios', 'Não use rímel nem demaquilante oleoso', 'Penteie os fios todos os dias com a escovinha'],
+      manut: 'Manutenção dos cílios a cada 15 a 21 dias.\nPara ser manutenção, é preciso ter pelo menos 50% dos fios. Com menos que isso, é feita uma nova aplicação.' },
+    sobrancelha: { antes: ['Não tire os pelos em casa: deixe crescer para o melhor desenho', 'Avise se usa ácidos na pele ou roacutan'],
+      depois: ['Não molhe a região por 24 horas após henna ou coloração', 'Evite sol, piscina e maquiagem na região por 48 horas', 'Não esfregue nem esfolie a região'],
+      manut: 'Design de sobrancelha a cada 15 a 20 dias.\nA henna dura de 7 a 15 dias na pele.' },
+    unhas: { antes: ['Venha sem esmalte, se possível', 'Não corte nem lixe as cutículas em casa', 'Avise se alguma unha está machucada ou com fungo'],
+      depois: ['Use luvas para lavar louça e fazer limpeza', 'Não use as unhas como ferramenta', 'Hidrate as cutículas com óleo todos os dias', 'Se uma unha descolar, me avise: não arranque'],
+      manut: 'Manutenção do alongamento ou do gel a cada 15 a 21 dias.\nSe uma unha quebrar ou descolar em até 5 dias por uso normal, o reparo é por minha conta.' },
+    estetica: { antes: ['Venha com a pele limpa, sem maquiagem', 'Avise se está grávida, amamentando ou usando medicamentos', 'Avise sobre alergias e procedimentos recentes'],
+      depois: ['Use protetor solar todos os dias', 'Evite sol e calor intenso por 48 horas', 'Use em casa os produtos indicados'],
+      manut: 'Para o melhor resultado, siga o número de sessões combinado, com o intervalo indicado entre elas.' },
+  };
+  CUIDADOS.laser = CUIDADOS.estetica;
+  const OUTROS = { antes: ['Chegue com 5 minutos de antecedência', 'Avise se tem alergia a algum produto'], depois: ['Siga as orientações que eu passar no dia', 'Qualquer dúvida, me chame no WhatsApp'], manut: 'Volte no prazo indicado para manter o resultado sempre lindo.' };
+  function cuidadosDe(areas) {
+    const l = (areas || []).map(a => CUIDADOS[a]).filter(Boolean);
+    if (!l.length) l.push(OUTROS);
+    const juntar_ = (k, max) => [...new Set(l.flatMap(x => x[k]))].slice(0, max).join('\n');
+    return { antes: juntar_('antes', 6), depois: juntar_('depois', 7), manut: l.map(x => x.manut).join('\n\n') };
+  }
+
   // ---------- o protocolo padrão ----------
   // padrao(e): o protocolo montado com os dados do studio. O que a
   // profissional salvou (empresas.protocolo) é aplicado por cima.
-  function padrao(e) {
+  function padrao(e, servs) {
     const hoje = new Date();
     const prox = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
     const pct = Number(e.sinal_percentual) || 0, tol = Number(e.tolerancia_atraso) || 15;
     const cabelo = (e.areas || []).includes('cabelo');
+    const cu = cuidadosDe(e.areas);
+    const prof = String(e.profissional || '').split(' · ')[0].trim();
     return {
-      mes: prox.getMonth(), ano: prox.getFullYear(),
+      mes: prox.getMonth(), ano: prox.getFullYear(), modelo: 'agenda', foto: '',
       paginas: {
-        capa: { on: true, titulo: 'Agenda' },
+        capa: { on: true, eyebrow: 'Protocolo de atendimento', titulo: 'Agenda', script: '', foto: true },
+        sobre: { on: false, titulo: 'Sobre mim', texto: e.sobre_texto || `Oi, eu sou ${prof || 'a profissional do studio'}! 💖\n\nCada atendimento é feito com carinho, técnica e atenção aos detalhes, para você sair daqui se sentindo ainda mais linda.` },
         intro: { on: true, titulo: 'Querida cliente', texto: `Uma época especial está chegando, e pensei em cada detalhe para que o seu atendimento seja impecável. Estou muito feliz em receber você no meu espaço${cabelo ? ' para deixar seu cabelo lindo' : ''}!\n\nNeste guia, eu te oriento em cada passo do atendimento, para que tudo seja perfeito.` },
         sinal: { on: e.sinal_modo !== 'desligado', titulo: 'Agendamento e sinal', texto: `O horário é confirmado com o pagamento de um sinal${pct ? ` de ${pct}% do valor do serviço` : ''}, que é descontado no dia do atendimento.\n\nO sinal garante o compromisso com o dia e o horário escolhidos. ${e.sinal_regras || 'Em caso de falta ou desistência, o sinal não é devolvido.'}`, destaque: '', pix: true },
         cancelamento: { on: true, titulo: 'Política de cancelamento', texto: `Ao agendar, você declara estar ciente desta política: a falta ou o atraso acima de ${tol} minutos pode resultar na perda do sinal pago, sem direito a reembolso.\n\nPara remarcar, avise com antecedência, de acordo com os horários disponíveis.` },
@@ -87,14 +123,30 @@
           ? ['Não é permitido acompanhante', 'Se fez química nos últimos 3 meses, me avise antes', 'Avise se tem alergia a algum produto', 'Chegue com 5 minutos de antecedência']
           : ['Não é permitido acompanhante', 'Avise se tem alergia a algum produto', 'Chegue com 5 minutos de antecedência']).join('\n'),
           atraso: `A tolerância de atraso é de ${tol} minutos. Depois disso, o atendimento pode não ser realizado, para não atrasar a próxima cliente. Obrigada pela compreensão!` },
+        antes: { on: false, titulo: 'Antes do atendimento', itens: cu.antes },
+        cuidados: { on: false, titulo: 'Cuidados pós-atendimento', itens: cu.depois },
+        manutencao: { on: false, titulo: 'Manutenção e garantia', texto: cu.manut },
         calendario: { on: true, titulo: 'Calendário', fechados: [], abertos: [] },
         adicionais: { on: false, titulo: 'Horários adicionais', horas: '07h00\n20h00', texto: 'Para marcar em um horário especial, é cobrado um adicional de R$ 30,00, pago junto com o sinal.' },
+        valores: { on: false, titulo: 'Tabela de valores', itens: (servs || []).slice(0, 14).map(x => `${x.nome} | ${moeda(x.preco)}`).join('\n'), texto: 'Os valores podem mudar conforme o comprimento, o volume ou a técnica. Consulte!' },
         pagamento: { on: true, titulo: 'Formas de pagamento', pix: true, dinheiro: true, cartao: true, texto: 'Dinheiro: leve trocado, por favor.\nCartão: pode ter a taxa da maquininha.' },
         local: { on: true, titulo: 'Localização', endereco: e.endereco || '', referencia: e.cidade || '' },
-        final: { on: true, titulo: 'Querida cliente', texto: 'Organize-se para que esse dia seja maravilhoso!\n\nSerá um prazer receber você no meu espaço.' },
+        agendar: { on: false, titulo: 'Agende seu horário', texto: 'Aponte a câmera do celular para o QR Code ou toque no link da minha bio. Escolha o serviço, o dia e o horário em poucos segundos!' },
+        final: { on: true, titulo: 'Querida cliente', texto: 'Organize-se para que esse dia seja maravilhoso!\n\nSerá um prazer receber você no meu espaço.', foto: true },
       },
     };
   }
+  // MODELOS: os 3 jeitos mais comuns de protocolo. Escolher um liga as
+  // páginas do modelo, desliga as outras e troca os textos da capa
+  // (os textos das páginas continuam os que ela já escreveu).
+  const MODELOS = {
+    agenda: { nome: 'Agenda do mês (datas especiais)', paginas: ['capa', 'intro', 'sinal', 'cancelamento', 'info', 'calendario', 'pagamento', 'local', 'final'],
+      capa: { eyebrow: 'Protocolo de atendimento', titulo: 'Agenda', script: '' } },
+    regras: { nome: 'Regras do studio (o ano todo)', paginas: ['capa', 'sobre', 'sinal', 'cancelamento', 'info', 'antes', 'valores', 'pagamento', 'local', 'agendar', 'final'],
+      capa: { eyebrow: 'Seja bem-vinda', titulo: 'Protocolo de', script: 'Atendimento' } },
+    cuidados: { nome: 'Guia de cuidados (antes e depois)', paginas: ['capa', 'antes', 'cuidados', 'manutencao', 'agendar', 'final'],
+      capa: { eyebrow: 'Para você, cliente', titulo: 'Guia de', script: 'Cuidados' } },
+  };
   // juntar(base, salvo): copia o que foi salvo por cima do padrão, página por página.
   function juntar(base, salvo) {
     if (!salvo || typeof salvo !== 'object') return base;
@@ -113,8 +165,27 @@
   const ouroGrad = (O, id) => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${O.claro}"/><stop offset=".45" stop-color="${O.medio}"/><stop offset="1" stop-color="${O.escuro}"/></linearGradient>`;
   const bolaGrad = (O, id) => `<radialGradient id="${id}" cx=".35" cy=".3" r=".75"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".18" stop-color="${O.claro}"/><stop offset=".6" stop-color="${O.medio}"/><stop offset="1" stop-color="${O.escuro}"/></radialGradient>`;
   const estrela = (x, y, r, cor, op = 1) => `<path d="M${x} ${y - r}C${x + r * .12} ${y - r * .12} ${x + r * .12} ${y - r * .12} ${x + r} ${y}C${x + r * .12} ${y + r * .12} ${x + r * .12} ${y + r * .12} ${x} ${y + r}C${x - r * .12} ${y + r * .12} ${x - r * .12} ${y + r * .12} ${x - r} ${y}C${x - r * .12} ${y - r * .12} ${x - r * .12} ${y - r * .12} ${x} ${y - r}Z" fill="${cor}" opacity="${op}"/>`;
-  // enfeites(O, natal, variante): o que vai "em volta" de cada página.
-  function enfeites(O, natal, v) {
+  // ramo: galhinho de folhas douradas (tema "Folhas"), desenhado a partir de
+  // (x, y), crescendo para o lado "lado" (1 = direita, -1 = esquerda) e para
+  // baixo ("vert" 1) ou para cima ("vert" -1).
+  function ramo(x, y, lado, vert, g, O) {
+    const k = 0.75;   // tamanho do galho (1 = 150 de comprimento)
+    let s = `<path d="M${x} ${y}Q${x + lado * 70 * k} ${y + vert * 8 * k} ${x + lado * 150 * k} ${y + vert * 70 * k}" fill="none" stroke="${O.escuro}" stroke-width="2" opacity=".75"/>`;
+    for (let i = 1; i <= 7; i++) {
+      const t = i / 8, px = x + lado * k * (2 * (1 - t) * t * 70 + t * t * 150), py = y + vert * k * (2 * (1 - t) * t * 8 + t * t * 70);
+      const ang = Math.atan2(vert * (16 * (1 - t) + 140 * t - 16 * t), lado * (140 * (1 - t) + 160 * t)) * 180 / Math.PI;
+      const tam = (15 - i) * k;
+      s += `<ellipse cx="${px}" cy="${py - 8 * k}" rx="${tam}" ry="${tam * .42}" fill="url(#${g})" transform="rotate(${ang - 40} ${px} ${py})"/>`;
+      s += `<ellipse cx="${px}" cy="${py + 8 * k}" rx="${tam}" ry="${tam * .42}" fill="url(#${g})" opacity=".85" transform="rotate(${ang + 40} ${px} ${py})"/>`;
+    }
+    return s;
+  }
+  // enfeites(O, tema, variante): o que vai "em volta" de cada página.
+  // tema: 'natal' (bolas e flocos), 'folhas' (galhos nos cantos),
+  // 'elegante' (só estrelinhas) ou 'limpo' (sem enfeite nenhum).
+  function enfeites(O, tema, v) {
+    if (tema === 'limpo') return '';
+    const natal = tema === 'natal';
     const g = 'eg' + (++uid), b = 'eb' + uid;
     const bola = (x, comp, r) => `<line x1="${x}" y1="0" x2="${x}" y2="${comp}" stroke="${O.escuro}" stroke-width="1.2" opacity=".7"/><rect x="${x - r * .28}" y="${comp - 2}" width="${r * .56}" height="${r * .32}" rx="2" fill="url(#${g})"/><circle cx="${x}" cy="${comp + r}" r="${r}" fill="url(#${b})"/><ellipse cx="${x - r * .35}" cy="${comp + r * .55}" rx="${r * .22}" ry="${r * .13}" fill="#fff" opacity=".7" transform="rotate(-35 ${x - r * .35} ${comp + r * .55})"/>`;
     const floco = (x, y, r) => { let s = ''; for (let i = 0; i < 6; i++) { const a = i * Math.PI / 3, x2 = x + r * Math.cos(a), y2 = y + r * Math.sin(a), xm = x + r * .55 * Math.cos(a), ym = y + r * .55 * Math.sin(a);
@@ -125,6 +196,10 @@
       // em cima, só bolas penduradas no canto (longe do título); embaixo, um floco no canto.
       if (v % 2) s += bola(36, 18, 20) + bola(70, 60, 13); else s += bola(504, 18, 20) + bola(470, 60, 13);
       s += v % 2 ? floco(500, 905, 24) : floco(40, 905, 24);
+    }
+    if (tema === 'folhas') {
+      s += v % 2 ? ramo(540, 0, -1, 1, g, O) + ramo(0, 960, 1, -1, g, O) : ramo(0, 0, 1, 1, g, O) + ramo(540, 960, -1, -1, g, O);
+      return `<svg class="pt-orn" viewBox="0 0 540 960" preserveAspectRatio="none" aria-hidden="true"><defs>${ouroGrad(O, g)}</defs>${s}${estrela(270, 935, 5, O.medio, .6)}</svg>`;
     }
     s += estrela(v % 2 ? 480 : 60, v % 2 ? 860 : 120, 12, O.medio, .9) + estrela(v % 2 ? 450 : 90, v % 2 ? 900 : 90, 6, O.claro, .9)
       + estrela(v % 2 ? 70 : 470, v % 2 ? 150 : 820, 8, O.medio, .7) + estrela(270, 935, 5, O.medio, .6);
@@ -154,7 +229,12 @@
     if (tipo === 'dinheiro') return `<svg class="pt-ico-p" viewBox="0 0 80 80" aria-hidden="true">${d}<rect x="6" y="20" width="68" height="40" rx="6" fill="url(#${g})"/><rect x="12" y="26" width="56" height="28" rx="4" fill="none" stroke="#fff" stroke-width="1.5" opacity=".7"/><circle cx="40" cy="40" r="10" fill="#fff" opacity=".85"/><text x="40" y="45" text-anchor="middle" font-family="Poppins, sans-serif" font-size="13" font-weight="700" fill="${O.escuro}">$</text></svg>`;
     return `<svg class="pt-ico-p" viewBox="0 0 80 80" aria-hidden="true">${d}<rect x="8" y="18" width="64" height="44" rx="7" fill="url(#${g})"/><rect x="8" y="27" width="64" height="8" fill="${O.escuro}" opacity=".55"/><rect x="16" y="44" width="16" height="10" rx="2" fill="#fff" opacity=".8"/><rect x="38" y="48" width="26" height="4" rx="2" fill="#fff" opacity=".6"/></svg>`;
   }
-  const casca = (id, on, O, natal, v, miolo) => `<div class="pt-pag${on ? '' : ' fora'}" data-pt="${id}"><div class="pt-fundo"></div><div class="pt-seda"></div>${enfeites(O, natal, v)}<div class="pt-conteudo">${miolo}</div></div>`;
+  const casca = (id, on, O, tema, v, miolo) => `<div class="pt-pag${on ? '' : ' fora'}" data-pt="${id}"><div class="pt-fundo"></div><div class="pt-seda"></div>${enfeites(O, tema, v)}<div class="pt-conteudo">${miolo}</div></div>`;
+  // foto: um <div> com a foto de fundo (background-size: cover). O html2canvas
+  // do PDF não entende object-fit numa <img>, mas recorta fundo direitinho.
+  const foto = (url, cls) => `<div class="${cls}" style="background-image:${esc(D.cssUrl(url))}"></div>`;
+  // lista: transforma o texto (uma regra por linha) em lista com estrelinhas.
+  const lista = (t) => { const l = String(t || '').split('\n').map(x => x.trim()).filter(Boolean); return `<ul class="pt-lista">${l.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`; };
   // título: a 1ª palavra em letra cursiva grande; o resto em letras de forma espaçadas.
   function titulo(t, O) {
     const p = String(t || '').trim().split(/\s+/);
@@ -166,14 +246,22 @@
   const rodape = (e) => `<div class="pt-rodape">${e.logo_url ? `<img class="pt-logo-mini" crossorigin="anonymous" src="${esc(e.logo_url)}" alt="">` : ''}<span>${esc(nomeBonito(e.nome))}${e.whatsapp ? ' · ' + esc(foneBonito(e.whatsapp)) : ''}</span></div>`;
   const quadro = (miolo, extra = '') => `<div class="pt-quadro ${extra}"><div class="pt-quadro-in">${miolo}</div></div>`;
 
-  function paginasHtml(e, P, cor) {
+  function paginasHtml(e, P, cor, link) {
     const g = P.paginas, mes = MESES[P.mes], O = cor.ouro, out = [];
-    const natal = (P.tema || (P.mes === 11 ? 'natal' : 'elegante')) === 'natal';
+    const tema = P.tema || (P.mes === 11 && (P.modelo || 'agenda') === 'agenda' ? 'natal' : 'elegante'), natal = tema === 'natal';
     let v = 0;
-    const pag = (id, miolo) => out.push(casca(id, g[id].on, O, natal, v++, miolo));
-    pag('capa', `${logo(e)}<div class="pt-eyebrow">Protocolo de atendimento</div><div class="pt-caps grande">${esc(g.capa.titulo)}</div>
-      <div class="pt-script capa">${esc(mes)}</div>${divisor(O)}<div class="pt-eyebrow">${P.ano}</div>
-      ${natal ? arvore(O) : `<div class="pt-espaco"></div>${estrelaGrande(O)}<div class="pt-espaco"></div>`}${rodape(e)}`);
+    const pag = (id, miolo) => out.push(casca(id, g[id].on, O, tema, v++, miolo));
+    // capa: a palavra cursiva é o nome do mês (ou o texto que ela escreveu).
+    // Palavra comprida ganha letra menor para caber na largura da página.
+    const script = String(g.capa.script || '').trim() || mes, tamScript = Math.min(25, 220 / Math.max(1, script.length));
+    const topo = `<div class="pt-eyebrow">${esc(g.capa.eyebrow || '')}</div><div class="pt-caps grande" style="font-size:${Math.min(9.6, 66 / Math.max(1, String(g.capa.titulo || '').length)).toFixed(1)}cqw">${esc(g.capa.titulo)}</div>
+      <div class="pt-script capa" style="font-size:${tamScript.toFixed(1)}cqw">${esc(script)}</div>${divisor(O)}${String(g.capa.script || '').trim() ? '' : `<div class="pt-eyebrow">${P.ano}</div>`}`;
+    const temFoto = !!P.foto;
+    pag('capa', temFoto && g.capa.foto
+      ? `${topo}<div class="pt-arco">${foto(P.foto, 'pt-arco-in')}</div>${rodape(e)}`
+      : `${logo(e)}${topo}${natal ? arvore(O) : `<div class="pt-espaco"></div>${tema === 'limpo' ? '' : estrelaGrande(O)}<div class="pt-espaco"></div>`}${rodape(e)}`);
+    pag('sobre', `${titulo(g.sobre.titulo, O)}${temFoto ? `<div class="pt-arco medio">${foto(P.foto, 'pt-arco-in')}</div>` : '<div class="pt-espaco"></div>'}
+      <p class="pt-texto menor">${esc(g.sobre.texto)}</p><div class="pt-espaco"></div>${rodape(e)}`);
     pag('intro', `${titulo(g.intro.titulo, O)}<p class="pt-texto">${esc(g.intro.texto)}</p><div class="pt-espaco"></div>${rodape(e)}`);
     let pix = '';
     if (g.sinal.pix && e.pix_chave && window.PIX && window.qrcode) {
@@ -186,6 +274,9 @@
     const itens = String(g.info.itens || '').split('\n').map(s => s.trim()).filter(Boolean);
     pag('info', `${titulo(g.info.titulo, O)}<ul class="pt-lista">${itens.map(i => `<li>${esc(i)}</li>`).join('')}</ul>
       ${g.info.atraso ? `<div class="pt-atraso">${icone('relogio', O)}${quadro(`<div class="pt-sub">Política de atraso</div><p class="pt-texto menor">${esc(g.info.atraso)}</p>`)}</div>` : ''}<div class="pt-espaco"></div>${rodape(e)}`);
+    pag('antes', `${titulo(g.antes.titulo, O)}<div class="pt-espaco"></div>${quadro(lista(g.antes.itens))}<div class="pt-espaco"></div>${rodape(e)}`);
+    pag('cuidados', `${titulo(g.cuidados.titulo, O)}<div class="pt-espaco"></div>${lista(g.cuidados.itens)}<div class="pt-espaco"></div>${rodape(e)}`);
+    pag('manutencao', `${titulo(g.manutencao.titulo, O)}<div class="pt-espaco"></div>${icone('relogio', O)}${quadro(`<p class="pt-texto menor">${esc(g.manutencao.texto)}</p>`)}<div class="pt-espaco"></div>${rodape(e)}`);
     // calendário: dias em que o studio não abre + os que ela marcou como fechados.
     const total = new Date(P.ano, P.mes + 1, 0).getDate(), ini = new Date(P.ano, P.mes, 1).getDay();
     const iso = (d) => `${P.ano}-${String(P.mes + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
@@ -198,13 +289,20 @@
     const horas = String(g.adicionais.horas || '').split('\n').map(s => s.trim()).filter(Boolean);
     pag('adicionais', `${titulo(g.adicionais.titulo, O)}<div class="pt-horas">${horas.map(h => `<div>${esc(h)}</div>`).join('')}</div>
       <p class="pt-texto">${esc(g.adicionais.texto)}</p><div class="pt-espaco"></div>${rodape(e)}`);
+    // valores: "Serviço | R$ 50,00" por linha; com muitos serviços a letra diminui.
+    const precos = String(g.valores.itens || '').split('\n').map(x => x.split('|').map(y => y.trim())).filter(x => x[0]);
+    pag('valores', `${titulo(g.valores.titulo, O)}${quadro(`<div class="pt-precos${precos.length > 9 ? ' muitos' : ''}">${precos.map(([n, val]) => `<div><span>${esc(n)}</span><i></i><b>${esc(val || '')}</b></div>`).join('')}</div>`)}
+      ${g.valores.texto ? `<p class="pt-texto menor">${esc(g.valores.texto)}</p>` : ''}<div class="pt-espaco"></div>${rodape(e)}`);
     const formas = [['pix', 'Pix'], ['dinheiro', 'Dinheiro'], ['cartao', 'Cartão']].filter(f => g.pagamento[f[0]]);
     pag('pagamento', `${titulo(g.pagamento.titulo, O)}<div class="pt-espaco"></div><div class="pt-formas">${formas.map(f => `<div>${icone(f[0], O)}<span>${f[1]}</span></div>`).join('')}</div>
       <div class="pt-espaco"></div>${quadro(`<p class="pt-texto menor">${esc(g.pagamento.texto)}</p>`)}<div class="pt-espaco"></div>${rodape(e)}`);
     pag('local', `${titulo(g.local.titulo, O)}<div class="pt-espaco"></div>${icone('pin', O)}
       ${quadro(`<div class="pt-endereco">${esc(g.local.endereco || 'Seu endereço aqui')}</div>${g.local.referencia ? `<div class="pt-ref">${esc(g.local.referencia)}</div>` : ''}`)}
       <p class="pt-texto menor">Programe-se com antecedência para chegar no horário.</p><div class="pt-espaco"></div>${rodape(e)}`);
-    pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${logo(e)}<div class="pt-assina">${esc(nomeBonito(e.nome || e.profissional))}</div>${divisor()}${e.whatsapp ? `<div class="pt-zap">${esc(foneBonito(e.whatsapp))}</div>` : ''}`);
+    const qr = window.PIX && window.PIX.qrSvg ? window.PIX.qrSvg(link) : '';
+    pag('agendar', `${titulo(g.agendar.titulo, O)}<div class="pt-espaco"></div>${qr ? `<div class="pt-qr-link">${qr}</div>` : ''}<div class="pt-link">${esc(link.replace(/^https?:\/\//, ''))}</div>
+      <p class="pt-texto menor">${esc(g.agendar.texto)}</p><div class="pt-espaco"></div>${rodape(e)}`);
+    pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${temFoto && g.final.foto ? foto(P.foto, 'pt-foto-redonda') : logo(e)}<div class="pt-assina">${esc(nomeBonito(e.nome || e.profissional))}</div>${divisor()}${e.whatsapp ? `<div class="pt-zap">${esc(foneBonito(e.whatsapp))}</div>` : ''}`);
     return out.join('');
   }
   // estrelaGrande: o enfeite da capa nos meses sem Natal.
@@ -217,6 +315,10 @@
   // secao: um item do "acordeão" (abre e fecha). A chavinha à esquerda liga
   // ou desliga a página no PDF; fica fora do botão para não abrir o item.
   const liga = (k, on, nome) => `<div class="form-check form-switch m-0 ps-5 pe-1"><input class="form-check-input" type="checkbox" data-k="${k}" data-sub="on" ${on ? 'checked' : ''} aria-label="Incluir a página ${nome}"></div>`;
+  // chave(...): liga/desliga um detalhe da página (ex.: usar a foto). Sem
+  // foto escolhida, fica desabilitada com a dica de escolher uma.
+  const chave = (k, sub, on, rot, temFoto) => `<div class="form-check form-switch mt-3"><input class="form-check-input" type="checkbox" id="pt${k}${sub}" data-k="${k}" data-sub="${sub}" ${on ? 'checked' : ''} ${temFoto ? '' : 'disabled'}>
+    <label class="form-check-label" for="pt${k}${sub}">${rot}${temFoto ? '' : ' <span class="muted small">(escolha sua foto lá em cima)</span>'}</label></div>`;
   function secao(id, nome, k, on, corpo) {
     return `<div class="accordion-item"><h2 class="accordion-header d-flex align-items-center">${liga(k, on, nome)}<button class="accordion-button collapsed ps-2" type="button" data-bs-toggle="collapse" data-bs-target="#pt-${id}">
       <span>${nome}</span></button></h2><div id="pt-${id}" class="accordion-collapse collapse" data-bs-parent="#ptAcc"><div class="accordion-body">${corpo}</div></div></div>`;
@@ -225,14 +327,29 @@
     const g = P.paginas;
     const mesOpts = MESES.map((m, i) => `<option value="${i}" ${i === P.mes ? 'selected' : ''}>${m}</option>`).join('');
     return `<div class="card-db mb-3"><div class="row g-2">
+        <div class="col-12"><label class="form-label small fw-600 mb-1">Modelo</label><select class="form-select" id="ptModelo">
+          ${Object.entries(MODELOS).map(([k, m]) => `<option value="${k}" ${(P.modelo || 'agenda') === k ? 'selected' : ''}>${m.nome}</option>`).join('')}</select>
+          <div class="small muted mt-1">Trocar o modelo liga as páginas certas e muda a capa. Seus textos continuam.</div></div>
         <div class="col-7"><label class="form-label small fw-600 mb-1">Mês do protocolo</label><select class="form-select" id="ptMes">${mesOpts}</select></div>
         <div class="col-5"><label class="form-label small fw-600 mb-1">Ano</label><input class="form-control" id="ptAno" type="number" value="${P.ano}"></div>
         <div class="col-12"><label class="form-label small fw-600 mb-1">Enfeites</label><select class="form-select" id="ptTema">
           <option value="" ${!P.tema ? 'selected' : ''}>Automático (Natal em dezembro)</option><option value="natal" ${P.tema === 'natal' ? 'selected' : ''}>Natal: bolas, flocos e árvore dourada</option>
-          <option value="elegante" ${P.tema === 'elegante' ? 'selected' : ''}>Elegante: só estrelinhas douradas</option></select></div></div>
+          <option value="elegante" ${P.tema === 'elegante' ? 'selected' : ''}>Elegante: só estrelinhas douradas</option>
+          <option value="folhas" ${P.tema === 'folhas' ? 'selected' : ''}>Folhas: galhinhos dourados nos cantos</option>
+          <option value="limpo" ${P.tema === 'limpo' ? 'selected' : ''}>Limpo: sem enfeites</option></select></div></div>
         <div class="small muted mt-2">Logo, cores, horários, sinal e Pix vêm do seu cadastro. Para trocar a logo ou as cores, vá em <a href="#aparencia">Personalizar</a>.</div></div>
+      <div class="card-db mb-3"><label class="form-label small fw-600 mb-1">Sua foto (opcional)</label>
+        <div class="d-flex gap-3 align-items-center">
+          ${P.foto ? foto(P.foto, 'pt-foto-mini') : '<div class="pt-foto-mini vazia"><i class="bi bi-person"></i></div>'}
+          <div class="d-flex flex-wrap gap-2">
+            <label class="btn btn-soft btn-sm mb-0"><i class="bi bi-camera me-1"></i>${P.foto ? 'Trocar foto' : 'Escolher foto'}<input type="file" accept="image/*" id="ptFotoArq" hidden></label>
+            ${!P.foto && e.foto_url ? '<button class="btn btn-ghost btn-sm" id="ptFotoPerfil" type="button">Usar a foto do meu perfil</button>' : ''}
+            ${P.foto ? '<button class="btn btn-ghost btn-sm" id="ptFotoTirar" type="button">Tirar</button>' : ''}</div></div>
+        <div class="small muted mt-2">Uma foto sua em pé (de corpo inteiro ou da cintura para cima) fica linda na capa, em "Sobre mim" e no encerramento.</div></div>
       <div class="accordion pt-editor" id="ptAcc">
-        ${secao('capa', 'Capa', 'capa', g.capa.on, campo('Título da capa', 'capa', 'titulo', g.capa.titulo))}
+        ${secao('capa', 'Capa', 'capa', g.capa.on, campo('Frase de cima', 'capa', 'eyebrow', g.capa.eyebrow) + campo('Título da capa', 'capa', 'titulo', g.capa.titulo)
+          + campo('Palavra em letra cursiva (vazio = nome do mês)', 'capa', 'script', g.capa.script) + chave('capa', 'foto', g.capa.foto, 'Usar minha foto na capa', P.foto))}
+        ${secao('sobre', 'Sobre mim', 'sobre', g.sobre.on, campo('Título', 'sobre', 'titulo', g.sobre.titulo) + campo('Texto', 'sobre', 'texto', g.sobre.texto, 'textarea', 6))}
         ${secao('intro', 'Querida cliente', 'intro', g.intro.on, campo('Título', 'intro', 'titulo', g.intro.titulo) + campo('Texto', 'intro', 'texto', g.intro.texto, 'textarea', 7))}
         ${secao('sinal', 'Agendamento e sinal', 'sinal', g.sinal.on, campo('Título', 'sinal', 'titulo', g.sinal.titulo) + campo('Texto', 'sinal', 'texto', g.sinal.texto, 'textarea', 7)
           + campo('Destaque (opcional, ex.: Pagamento do sinal até 01/12)', 'sinal', 'destaque', g.sinal.destaque)
@@ -240,13 +357,20 @@
         ${secao('cancelamento', 'Política de cancelamento', 'cancelamento', g.cancelamento.on, campo('Título', 'cancelamento', 'titulo', g.cancelamento.titulo) + campo('Texto', 'cancelamento', 'texto', g.cancelamento.texto, 'textarea', 6))}
         ${secao('fixas', 'Clientes fixas e novas', 'fixas', g.fixas.on, campo('Título', 'fixas', 'titulo', g.fixas.titulo) + campo('Texto', 'fixas', 'texto', g.fixas.texto, 'textarea', 5))}
         ${secao('info', 'Informações e atraso', 'info', g.info.on, campo('Título', 'info', 'titulo', g.info.titulo) + campo('Regras (uma por linha)', 'info', 'itens', g.info.itens, 'textarea', 5) + campo('Política de atraso', 'info', 'atraso', g.info.atraso, 'textarea', 4))}
+        ${secao('antes', 'Antes do atendimento', 'antes', g.antes.on, campo('Título', 'antes', 'titulo', g.antes.titulo) + campo('Orientações (uma por linha)', 'antes', 'itens', g.antes.itens, 'textarea', 6))}
+        ${secao('cuidados', 'Cuidados pós-atendimento', 'cuidados', g.cuidados.on, campo('Título', 'cuidados', 'titulo', g.cuidados.titulo) + campo('Cuidados (um por linha)', 'cuidados', 'itens', g.cuidados.itens, 'textarea', 7))}
+        ${secao('manutencao', 'Manutenção e garantia', 'manutencao', g.manutencao.on, campo('Título', 'manutencao', 'titulo', g.manutencao.titulo) + campo('Texto', 'manutencao', 'texto', g.manutencao.texto, 'textarea', 6))}
         ${secao('calendario', 'Calendário', 'calendario', g.calendario.on, `<div class="small muted mb-2">Toque num dia para marcar ou desmarcar "não haverá atendimento". Os dias em que você não trabalha já vêm marcados.</div><div class="pt-dias" id="ptDias"></div>`)}
         ${secao('adicionais', 'Horários adicionais', 'adicionais', g.adicionais.on, campo('Título', 'adicionais', 'titulo', g.adicionais.titulo) + campo('Horários (um por linha)', 'adicionais', 'horas', g.adicionais.horas, 'textarea', 3) + campo('Texto', 'adicionais', 'texto', g.adicionais.texto, 'textarea', 3))}
+        ${secao('valores', 'Tabela de valores', 'valores', g.valores.on, campo('Título', 'valores', 'titulo', g.valores.titulo)
+          + campo('Serviços (um por linha: Nome | Valor)', 'valores', 'itens', g.valores.itens, 'textarea', 8) + campo('Observação', 'valores', 'texto', g.valores.texto, 'textarea', 2))}
         ${secao('pagamento', 'Formas de pagamento', 'pagamento', g.pagamento.on, campo('Título', 'pagamento', 'titulo', g.pagamento.titulo)
           + ['pix:Pix', 'dinheiro:Dinheiro', 'cartao:Cartão'].map(s => { const [k, n] = s.split(':'); return `<div class="form-check form-check-inline mt-2"><input class="form-check-input" type="checkbox" id="ptF${k}" data-k="pagamento" data-sub="${k}" ${g.pagamento[k] ? 'checked' : ''}><label class="form-check-label" for="ptF${k}">${n}</label></div>`; }).join('')
           + campo('Observação', 'pagamento', 'texto', g.pagamento.texto, 'textarea', 3))}
         ${secao('local', 'Localização', 'local', g.local.on, campo('Título', 'local', 'titulo', g.local.titulo) + campo('Endereço', 'local', 'endereco', g.local.endereco) + campo('Referência (ex.: bairro, cidade, ponto de referência)', 'local', 'referencia', g.local.referencia))}
-        ${secao('final', 'Encerramento', 'final', g.final.on, campo('Título', 'final', 'titulo', g.final.titulo) + campo('Texto', 'final', 'texto', g.final.texto, 'textarea', 4))}
+        ${secao('agendar', 'Agende pelo link (QR Code)', 'agendar', g.agendar.on, campo('Título', 'agendar', 'titulo', g.agendar.titulo) + campo('Texto', 'agendar', 'texto', g.agendar.texto, 'textarea', 3))}
+        ${secao('final', 'Encerramento', 'final', g.final.on, campo('Título', 'final', 'titulo', g.final.titulo) + campo('Texto', 'final', 'texto', g.final.texto, 'textarea', 4)
+          + chave('final', 'foto', g.final.foto, 'Usar minha foto no lugar da logo', P.foto))}
       </div>`;
   }
 
@@ -272,7 +396,11 @@
       return;
     }
     fontes();
-    let P = juntar(padrao(e), e.protocolo);
+    // serviços ativos (para a tabela de valores pronta)
+    const { data: servs } = await sb.from('servicos').select('nome, preco, ordem').eq('empresa_id', e.id).eq('ativo', true).order('ordem').order('nome');
+    const base = () => padrao(e, servs || []);
+    const link = APP.linkAgendamento();
+    let P = juntar(base(), e.protocolo);
     box.innerHTML = `
       <div class="pt-topo"><div><div class="fw-600" style="color:var(--plum)">Seu protocolo de atendimento</div>
         <div class="small muted">Mude o que quiser à esquerda. As páginas à direita se atualizam na hora.</div></div>
@@ -283,7 +411,7 @@
 
     const desenhar = () => {
       const area = $('#ptPaginas');
-      area.innerHTML = paginasHtml(e, P, corP);
+      area.innerHTML = paginasHtml(e, P, corP, link);
       $$('.pt-pag', area).forEach(p => Object.entries(corP.vars).forEach(([k, v]) => p.style.setProperty(k, v)));
     };
     // diasEditor: o mini calendário do editor (tocar marca/desmarca "fechado").
@@ -305,13 +433,32 @@
     const montarEditor = () => {
       $('#ptEditor').innerHTML = editorHtml(e, P);
       diasEditor();
-      $('#ptEditor').addEventListener('input', (ev) => {
+      // oninput (e não addEventListener): montarEditor roda de novo ao trocar
+      // modelo ou foto, e assim não empilha o mesmo aviso várias vezes.
+      $('#ptEditor').oninput = (ev) => {
         const t = ev.target; if (!t.dataset.k) return;
         P.paginas[t.dataset.k][t.dataset.sub] = t.type === 'checkbox' ? t.checked : t.value;
         desenhar(); salvar();
-      });
+      };
       $('#ptMes').onchange = () => { P.mes = Number($('#ptMes').value); diasEditor(); desenhar(); salvar(); };
       $('#ptTema').onchange = () => { P.tema = $('#ptTema').value; desenhar(); salvar(); };
+      $('#ptModelo').onchange = () => {
+        const m = MODELOS[$('#ptModelo').value]; P.modelo = $('#ptModelo').value;
+        Object.keys(P.paginas).forEach(k => { P.paginas[k].on = m.paginas.includes(k); });
+        Object.assign(P.paginas.capa, m.capa);
+        montarEditor(); desenhar(); salvar();
+        toast('Modelo aplicado! Confira as páginas.', 'ok');
+      };
+      // FOTO: reduzida (até 1400 px) e guardada no Storage; o endereço fica em P.foto.
+      const usarFoto = (url) => { P.foto = url; if (url) { P.paginas.capa.foto = true; P.paginas.final.foto = true; } montarEditor(); desenhar(); salvar(); };
+      $('#ptFotoArq').onchange = async (ev) => {
+        const arq = ev.target.files[0]; if (!arq) return;
+        const lb = ev.target.closest('label'); lb.classList.add('disabled'); lb.firstChild.className = 'spinner-border spinner-border-sm me-1';
+        try { usarFoto(await APP.enviarImagem(arq, 'protocolo', { max: 1400 })); toast('Foto colocada no protocolo! 📸', 'ok'); }
+        catch (er) { toast(erroPt(er), 'erro'); montarEditor(); }
+      };
+      if ($('#ptFotoPerfil')) $('#ptFotoPerfil').onclick = () => usarFoto(e.foto_url);
+      if ($('#ptFotoTirar')) $('#ptFotoTirar').onclick = () => usarFoto('');
       $('#ptAno').onchange = () => { P.ano = Number($('#ptAno').value) || P.ano; diasEditor(); desenhar(); salvar(); };
       $('#ptDias').onclick = (ev) => {
         const b = ev.target.closest('[data-dia]'); if (!b) return;
@@ -327,7 +474,7 @@
 
     $('#ptRestaurar').onclick = () => {
       if (!$('#ptRestaurar').dataset.certeza) { $('#ptRestaurar').dataset.certeza = '1'; $('#ptRestaurar').innerHTML = '<i class="bi bi-exclamation-circle me-1"></i>Toque de novo para confirmar'; return; }
-      P = padrao(e); montarEditor(); desenhar(); salvar(); toast('Protocolo voltou ao padrão.', 'ok');
+      P = { ...base(), foto: P.foto }; montarEditor(); desenhar(); salvar(); toast('Protocolo voltou ao padrão.', 'ok');
       delete $('#ptRestaurar').dataset.certeza; $('#ptRestaurar').innerHTML = '<i class="bi bi-arrow-counterclockwise me-1"></i>Voltar ao padrão';
     };
 
