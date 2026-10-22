@@ -541,6 +541,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.48', ic: 'bi-hand-thumbs-up', cor: '#6B8F71', t: 'A cliente confirma pelo link', s: 'Horários → "Pedir para a cliente confirmar pelo link": quando você marca o horário, a mensagem leva um link. Ela toca em Confirmar e a agenda fica Confirmado sozinha', href: '#servicos?aba=horarios' },
     { v: '1.47', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Meu protocolo de atendimento em PDF', s: 'Mais → Meu protocolo: guia pronto com sua logo, cores, sinal, horários e Pix. Mude o que quiser e baixe o PDF para mandar às clientes', href: '#protocolo' },
     { v: '1.45', ic: 'bi-shield-check', cor: '#B7791F', t: 'Sinal sem sustos', s: 'Horário que você lança na agenda não é mais cancelado sozinho pelo sinal (o prazo vem "Sem prazo"). Se algum for cancelado por sinal, o sistema avisa e "Reativar" resolve', href: '#agenda' },
     { v: '1.42', ic: 'bi-person-rolodex', cor: '#8E6C8A', t: 'Puxar cliente dos contatos do celular', s: 'Em Nova cliente, no novo agendamento e em Importar: toque em "contatos" e escolha na agenda do celular (Android)', href: '#clientes' },
@@ -1076,6 +1077,14 @@
         const n = p.new || {}, v = p.old || {};
         if (p.eventType === 'INSERT' && n.origem === 'link') { toast('Novo agendamento pelo link! ✨', 'ok'); tocar('novo'); }
         else if (p.eventType === 'UPDATE' && n.status === 'cancelado' && n.cancelado_por === 'cliente' && v.status !== 'cancelado') { toast('Uma cliente cancelou pelo link.', 'info'); tocar('cancelado'); }
+        // confirmou pelo link (1.48): o p.old só traz o id, então só avisamos se
+        // a confirmação é de agora (menos de 1 min). Vários serviços da mesma
+        // visita chegam juntos: um aviso só a cada 5 s.
+        else if (p.eventType === 'UPDATE' && n.status === 'confirmado' && n.confirmado_por === 'cliente' && n.confirmado_em
+          && Date.now() - new Date(n.confirmado_em).getTime() < 60000 && Date.now() - (tempoReal.confEm || 0) > 5000) {
+          tempoReal.confEm = Date.now();
+          toast('Uma cliente confirmou o horário pelo link ✅', 'ok'); tocar('novo');
+        }
         else if (p.eventType === 'UPDATE' && n.aviso_pendente === 'remarcado') { toast('Uma cliente remarcou pelo link.', 'info'); tocar('remarcado'); }
         // Avisa as outras telas (ex.: a Agenda) com um evento próprio 'agenda-mudou'.
         // Se ela está no Início, redesenha. O setTimeout de 600 ms junta várias

@@ -610,7 +610,8 @@
     $('#agAvisar').checked = !ag;
     $('#agRepetir').value = ''; $('#agVezes').disabled = true;
     $('#agRepetir').onchange = () => { $('#agVezes').disabled = !$('#agRepetir').value; ajudaSinal(); };
-    $('#agAvisar').closest('.form-check').querySelector('label').textContent = ag ? 'Avisar a cliente no WhatsApp' : 'Enviar confirmação no WhatsApp da cliente';
+    $('#agAvisar').closest('.form-check').querySelector('label').textContent = ag ? 'Avisar a cliente no WhatsApp'
+      : APP.empresa.pedir_confirmacao ? 'Enviar o link para a cliente confirmar' : 'Enviar confirmação no WhatsApp da cliente';
     $('#agNovaNome').value = ''; $('#agNovaWa').value = ''; $('#agNovaNasc').value = ''; $('#agMotivo').value = '';
     $('#agModo').classList.toggle('d-none', !!ag);
     $('#agModo').onclick = (e) => { const b = e.target.closest('button'); if (b) mudarModo(b.dataset.m); };
@@ -1015,8 +1016,8 @@
       // Editando = update (muda a linha que já existe). Novo = insert (cria a linha).
       // O "...dados" espalha os campos do objeto dentro do novo objeto.
       let r;
-      if (agEditando) r = await sb.from('agendamentos').update({ ...dados, ...sinalCampos }).eq('id', agEditando.id).select('id').single();
-      else r = await sb.from('agendamentos').insert({ ...dados, ...sinalCampos, status: 'agendado', origem: 'balcao', serie_id: serie }).select('id').single();
+      if (agEditando) r = await sb.from('agendamentos').update({ ...dados, ...sinalCampos }).eq('id', agEditando.id).select('id, status, confirmar_token').single();
+      else r = await sb.from('agendamentos').insert({ ...dados, ...sinalCampos, status: 'agendado', origem: 'balcao', serie_id: serie }).select('id, status, confirmar_token').single();
       if (r.error) throw r.error;
 
       // Ex.: Cílios às 14h (1h) + Sobrancelha: a sobrancelha começa às 15h.
@@ -1060,8 +1061,10 @@
       // Sem sinal: se pediu para avisar, abre o WhatsApp com a mensagem certa
       // (remarcação, horário fixo ou confirmação normal).
       } else if ($('#agAvisar').checked && cli.whatsapp) {
-        window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini)
-          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, itensTudo, ini)), '_blank');
+        // Confirmação pelo link (1.48): se o studio pede, a mensagem leva o
+        // link e a cliente confirma sozinha (r.data traz o token do horário).
+        window.open(linkWa(cli.whatsapp, agEditando ? msgRemarcacao(cli.nome, servNome, ini, r.data)
+          : marcadas.length > 1 ? msgSerie(cli.nome, servNome, marcadas) : msgConfirmacao(cli.nome, itensTudo, ini, r.data)), '_blank');
       }
     // Se qualquer passo falhar, cai aqui e mostramos o erro em português.
     } catch (e) { toast(erroPt(e), 'erro'); }
@@ -1120,8 +1123,16 @@
   // Os *asteriscos* deixam a palavra em negrito no WhatsApp.
   const msgAtraso = (nome, serv, d) =>
     `Oi, ${pn(nome)}! Te esperamos até as *${horaBR(new Date(new Date(d).getTime() + tolMin() * 60000))}* (tolerância de ${tolMin()} min) para o seu horário de *${serv}*, mas como você não chegou, precisei liberar a agenda para não atrasar as próximas clientes.\n\nVamos reagendar? 💖 Escolha um novo horário aqui:\n${APP.linkAgendamento()}\n\n_${APP.empresa.nome}_`;
-  const msgConfirmacao = (nome, itens, d) =>
-    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}${linhaTol()}\n\nVocê *confirma*? 💖\n_${APP.empresa.nome}_`;
+  // CONFIRMAÇÃO PELO LINK (1.48): com "Pedir para a cliente confirmar pelo
+  // link" ligado (Horários), as mensagens de um horário ainda "agendado"
+  // levam um link com o confirmar_token daquele horário. A cliente toca em
+  // "Confirmar" e a agenda muda para Confirmado sozinha.
+  // Ex. de link: https://.../ana#cf/<id do atendimento>/<token>
+  const linkConfirmar = (a) => APP.empresa.pedir_confirmacao && a && a.status === 'agendado' && a.confirmar_token
+    ? `${APP.linkAgendamento()}#cf/${a.id}/${a.confirmar_token}` : '';
+  const pedirConf = (a, padrao) => linkConfirmar(a) ? `👉 Toque aqui para *confirmar*:\n${linkConfirmar(a)}` : padrao;
+  const msgConfirmacao = (nome, itens, d, a) =>
+    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}${linhaTol()}\n\n${pedirConf(a, 'Você *confirma*? 💖')}\n_${APP.empresa.nome}_`;
   const msgSerie = (nome, serv, datas) =>
     `Oi, ${pn(nome)}! ✨ Seu horário fixo de *${serv}* está marcado:\n\n${datas.map(d => `📅 ${new Date(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')} às ${horaBR(d)}`).join('\n')}${endereco()}\n\nQualquer imprevisto, me avise por aqui. 💖\n_${APP.empresa.nome}_`;
   // próxima vez do horário fixo: a cada N dias ou todo mês no mesmo dia (31 vira o último dia do mês)
@@ -1133,10 +1144,10 @@
     return d;
   }
   // Lembrete e aviso de remarcação: textos curtos, com o dia escrito por quando().
-  const msgLembrete = (nome, serv, d) =>
-    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. Posso confirmar? 😊${linhaTol()}`;
-  const msgRemarcacao = (nome, serv, d) =>
-    `Oi, ${pn(nome)}! Seu horário de *${serv}* foi remarcado para *${quando(d)}*. Fica bom para você? 💖`;
+  const msgLembrete = (nome, serv, d, a) =>
+    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. ${linkConfirmar(a) ? `😊\n\n${pedirConf(a)}` : 'Posso confirmar? 😊'}${linhaTol()}`;
+  const msgRemarcacao = (nome, serv, d, a) =>
+    `Oi, ${pn(nome)}! Seu horário de *${serv}* foi remarcado para *${quando(d)}*. ${linkConfirmar(a) ? `\n\n${pedirConf(a)}` : 'Fica bom para você? 💖'}`;
   // PEDIR AVALIAÇÃO: só funciona se o plano tem a vitrine (o link público),
   // se o atendimento está concluído e se ele tem um avaliar_token.
   // POR QUÊ o token? É uma "senha" única daquele atendimento, criada pelo banco.
@@ -1271,9 +1282,9 @@
       <div class="dropdown">
         <button class="btn btn-wa w-100" data-bs-toggle="dropdown"><i class="bi bi-whatsapp me-1"></i> Mensagem para ${esc(pn(cli.nome))}</button>
         <ul class="dropdown-menu w-100 shadow border-0" style="border-radius:16px">
-          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgConfirmacao(cli.nome, itensTodo, iniTodo))}">Confirmação do horário</a></li>
-          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgLembrete(cli.nome, a.servico_nome, ini))}">Lembrete</a></li>
-          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini))}">Aviso de remarcação</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgConfirmacao(cli.nome, itensTodo, iniTodo, a))}">${linkConfirmar(a) ? 'Pedir confirmação (com link)' : 'Confirmação do horário'}</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgLembrete(cli.nome, a.servico_nome, ini, a))}">Lembrete</a></li>
+          <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgRemarcacao(cli.nome, a.servico_nome, ini, a))}">Aviso de remarcação</a></li>
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgPos(cli.nome))}">Agradecimento (pós)</a></li>
           ${podeAvaliar(a) ? `<li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp, msgAvaliar(cli.nome, a))}">⭐ Pedir avaliação</a></li>` : ''}
           <li><a class="dropdown-item" target="_blank" rel="noopener" href="${linkWa(cli.whatsapp)}">Conversa em branco</a></li>
@@ -1295,6 +1306,7 @@
           <div><h5 class="modal-title mb-0">${esc(cli.nome || 'Cliente')}</h5>
             <span class="selo ${a.status} mt-1"><i class="bi ${st.icone}"></i>${st.nome}</span>
             ${a.origem === 'link' ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-link-45deg"></i>Pelo link</span>' : ''}
+            ${a.status === 'confirmado' && a.confirmado_por === 'cliente' ? '<span class="selo confirmado mt-1 ms-1"><i class="bi bi-hand-thumbs-up"></i>A cliente confirmou</span>' : ''}
             ${a.serie_id ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-arrow-repeat"></i>Horário fixo</span>' : ''}
             ${a.encaixe ? '<span class="selo confirmado mt-1 ms-1"><i class="bi bi-box-arrow-in-down-right"></i>Encaixe</span>' : ''}
             ${a.grupo_id ? '<span class="selo agendado mt-1 ms-1"><i class="bi bi-collection"></i>Vários serviços</span>' : ''}</div>
