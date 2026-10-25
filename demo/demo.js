@@ -59,7 +59,7 @@
   T.empresas = [{
     id: EID, nome: 'Studio Fernanda Campos', slug: 'studio-fernanda-campos', profissional: 'Fernanda', cidade: 'Ribeirão Preto SP',
     fuso: 'America/Sao_Paulo', areas: ['cilios', 'sobrancelha'], plano_id: 'pro', situacao: 'ativa', pago_ate: isoDia(diaRel(20)),
-    teste_ate: isoDia(diaRel(-30)), lancamento: false, link_ativo: true, foto_url: FOTO('foto-1790635774570'), logo_url: null,
+    teste_ate: isoDia(diaRel(-30)), lancamento: false, link_ativo: true, foto_url: '/img/demo/fernanda-campos.webp', logo_url: null,
     whatsapp: '16999990000', instagram: 'studiofernandacampos', tema_link: 'rosa', cor_principal: '#B76E79', cor_destaque: '#C9A45C',
     horarios: { 1: [['09:00', '18:00']], 2: [['09:00', '18:00']], 3: [['09:00', '18:00']], 4: [['09:00', '18:00']], 5: [['09:00', '18:00']], 6: [['09:00', '13:00']] },
     intervalo_agenda: 15, antecedencia_min: 60, dias_abertos_link: 30, max_agendamentos_cliente: 3, tolerancia_atraso: 10,
