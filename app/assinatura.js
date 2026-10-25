@@ -179,8 +179,10 @@
         const pf = { pro: ma.lanc_preco, diamante: ma.lanc_preco_diamante }[p.id];
         const fundadora = ciclo === 'mensal' && (ma.na_oferta || ma.lancamento) && pf && Number(pf) < Number(p.preco) && pf;
         const comOferta = !!fundadora;
-        const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco);
-        const riscado = comOferta ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
+        // desconto fixo do studio (ex.: parceira), definido pela DuoTech: vale na mensalidade do plano atual
+        const desc = atual && ciclo === 'mensal' ? Number(ma.desconto || 0) : 0;
+        const v = Math.max(0, (ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco)) - desc);
+        const riscado = comOferta || desc ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
         return `<div class="col-lg-4"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
           <div class="d-flex justify-content-between align-items-start">
             <div><span class="selo ${p.id} mb-2">${{ pro: '<i class="bi bi-stars"></i> ', diamante: '<i class="bi bi-gem"></i> ' }[p.id] || ''}${esc(p.nome)}</span>

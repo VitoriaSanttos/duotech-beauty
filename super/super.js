@@ -393,6 +393,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     sb.from('empresas_notas').select('obs').eq('empresa_id', e.id).maybeSingle()
       .then(({ data }) => { if (editando && editando.id === e.id) $('#eObs').value = (data && data.obs) || ''; });
     $('#eLanc').checked = !!e.lancamento;
+    $('#eDesc').value = Number(e.desconto_mensal) > 0 ? Number(e.desconto_mensal).toFixed(2) : '';
     caixasArea('#eAreas', 'eArea', e.areas);
     $('#eSenha').value = '';
     mEditar.show();
@@ -437,6 +438,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       teste_ate: $('#eTeste').value || editando.teste_ate,
       pago_ate: $('#ePago').value || null,
       areas: areasMarcadas('eArea'),
+      desconto_mensal: Math.max(0, Number(String($('#eDesc').value).replace(',', '.')) || 0),
       lancamento: $('#eLanc').checked, lancamento_em: $('#eLanc').checked ? (editando.lancamento_em || new Date().toISOString()) : null,
     }).eq('id', editando.id);
     if (!error) {   // anotações da DuoTech ficam numa tabela só sua (o studio não enxerga)

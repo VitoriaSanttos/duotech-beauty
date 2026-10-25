@@ -149,7 +149,7 @@ window.KitParceira = (() => {
       <div id="kAcordo"></div>
 
       <div class="card-db mb-3"><h3 class="kit-titulo mb-2">8. Para entregar à parceira</h3>
-        <ul class="mb-0 small"><li>Acesso ao plano Diamante grátis no studio dela, para usar antes de indicar</li><li>O link exclusivo e o QR Code (item 1)</li>
+        <ul class="mb-0 small"><li>R$ 10 de desconto na mensalidade dela (em Studios → editar → "Desconto na mensalidade")</li><li>O link exclusivo e o QR Code (item 1)</li>
           <li>O slide, o story e o cartão (itens 2 e 3), em print</li><li>Os textos prontos (item 4) e o roteiro do vídeo (item 5)</li>
           <li>A data da aula bônus com a turma (item 6)</li><li>O acordo com o "de acordo" dela no WhatsApp (item 7)</li></ul></div>`;
 
@@ -253,7 +253,7 @@ Se precisar de ajuda para configurar, a equipe da DuoTech te chama no WhatsApp.`
 2. As alunas que se cadastrarem por esse link recebem: ${beneficio}.
 3. ${nome} recebe ${pct}% da mensalidade de cada aluna indicada, enquanto a aluna estiver pagando. O valor é pago por Pix até o dia 10 de cada mês, com um relatório das alunas que testaram e das que estão pagando.
 4. A comissão vale só para alunas que vieram pelo link exclusivo e estão com a mensalidade em dia.
-5. ${nome} recebe o plano Diamante grátis enquanto a parceria estiver ativa.
+5. ${nome} tem R$ 10 de desconto na mensalidade do plano dela enquanto a parceria estiver ativa.
 6. ${nome} não promete recursos que o sistema não tem e não envia mensagens em massa em nome da DuoTech.
 7. Qualquer uma das partes pode encerrar a parceria com um aviso de 30 dias. As comissões das alunas que já estão pagando continuam até o fim desse aviso.
 
