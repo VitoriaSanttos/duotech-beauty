@@ -23,7 +23,7 @@
   }
 
   // preços: reserva fixa até o banco responder (ou se ele não responder)
-  const precos = { basico: 24.9, pro: 49.9, diamante: 69.9 };
+  const precos = { basico: 24.9, pro: 49.9, diamante: 79.9 };
   let plano = 'pro';
   const calcular = () => {
     const n = Number($('#pcQtd').value), mes = n * precos[plano] * pct / 100;

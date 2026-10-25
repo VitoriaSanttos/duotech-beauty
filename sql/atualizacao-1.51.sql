@@ -69,3 +69,83 @@ begin
     'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
 end $$;
 revoke execute on function _preco_mensal(empresas) from public, anon, authenticated;
+
+-- ---------------------------------------------------------------------
+--  Fundadora no Diamante com prazo próprio (lanc_meses_diamante)
+--  Ex.: Pro de Fundadora R$ 49,90 (igual ao normal) e Diamante de Fundadora
+--  R$ 49,90 só no 1º mês depois do lançamento, depois o preço normal.
+--  Vazio = usa os mesmos meses do Pro (lanc_meses). A DuoTech muda tudo em
+--  /super → Meu Pix e planos, sem precisar mexer no código.
+-- ---------------------------------------------------------------------
+alter table plataforma_config add column if not exists lanc_meses_diamante int;
+
+create or replace function _preco_mensal(e empresas) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare cfg plataforma_config; p planos; efetivo text := e.plano_id; pagos int := 0; pr planos; v numeric; meses int;
+  dsc numeric := greatest(coalesce(e.desconto_mensal, 0), 0);
+begin
+  select * into cfg from plataforma_config where id = 1;
+  -- Diamante antes de lançar: paga como Pro (não cobra o que ainda não existe)
+  if e.plano_id = 'diamante' and not coalesce(cfg.pro_liberado, false) then efetivo := 'pro'; end if;
+  select * into p from planos where id = efetivo;
+  select * into pr from planos where id = e.plano_id;
+  meses := case when efetivo = 'diamante' then coalesce(cfg.lanc_meses_diamante, cfg.lanc_meses, 0) else coalesce(cfg.lanc_meses, 0) end;
+  if e.lancamento and efetivo in ('pro', 'diamante') then
+    select count(*) into pagos from faturas where empresa_id = e.id and lancamento and status = 'paga'
+      and case when efetivo = 'diamante'
+               then plano_id = 'diamante' and criado_em >= coalesce(cfg.diamante_lancado_em, '-infinity'::timestamptz)
+               else plano_id is distinct from 'diamante' or criado_em < coalesce(cfg.diamante_lancado_em, 'infinity'::timestamptz) end;
+    if meses = 0 or pagos < meses then
+      v := case when efetivo = 'diamante' then coalesce(cfg.lanc_preco_diamante, p.preco) else coalesce(cfg.lanc_preco, p.preco) end;
+      return jsonb_build_object('valor', greatest(v - dsc, 0), 'desconto', least(dsc, v), 'lancamento', true,
+        'restantes', case when meses = 0 then null else meses - pagos end,
+        'para_sempre', meses = 0, 'normal', p.preco, 'cheio', pr.preco, 'efetivo', efetivo,
+        'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
+    end if;
+  end if;
+  return jsonb_build_object('valor', greatest(p.preco - dsc, 0), 'desconto', least(dsc, p.preco), 'lancamento', false, 'restantes', 0,
+    'normal', p.preco, 'cheio', pr.preco, 'efetivo', efetivo,
+    'diamante_em_breve', e.plano_id = 'diamante' and efetivo = 'pro');
+end $$;
+revoke execute on function _preco_mensal(empresas) from public, anon, authenticated;
+
+-- Minha assinatura passa a mandar também os meses do Diamante
+create or replace function minha_assinatura() returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare eid uuid := minha_empresa(); e empresas; cfg plataforma_config; usadas int; ja_pagou boolean;
+begin
+  if eid is null then raise exception 'Sem acesso'; end if;
+  select * into e from empresas where id = eid;
+  select * into cfg from plataforma_config where id = 1;
+  select count(*) into usadas from empresas where lancamento;
+  ja_pagou := exists (select 1 from faturas where empresa_id = eid and status = 'paga');
+  return _preco_mensal(e) || jsonb_build_object(
+    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_preco_diamante', cfg.lanc_preco_diamante, 'lanc_meses', cfg.lanc_meses,
+    'lanc_meses_diamante', coalesce(cfg.lanc_meses_diamante, cfg.lanc_meses),
+    'vagas_restantes', greatest(cfg.lanc_vagas - usadas, 0), 'na_oferta', e.lancamento,
+    'diamante_liberado', coalesce(cfg.pro_liberado, false),
+    'pode_entrar', cfg.lanc_ativo and not e.lancamento and not ja_pagou and usadas < cfg.lanc_vagas);
+end $$;
+
+create or replace function minha_assinatura(p_empresa uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+declare eid uuid; e empresas; cfg plataforma_config; usadas int; ja_pagou boolean;
+begin
+  eid := case when p_empresa is not null and acesso_empresa(p_empresa) then p_empresa else minha_empresa() end;
+  if eid is null then raise exception 'Sem acesso'; end if;
+  select * into e from empresas where id = eid;
+  select * into cfg from plataforma_config where id = 1;
+  select count(*) into usadas from empresas where lancamento;
+  ja_pagou := exists (select 1 from faturas where empresa_id = eid and status = 'paga');
+  return _preco_mensal(e) || jsonb_build_object(
+    'lanc_ativo', cfg.lanc_ativo, 'lanc_preco', cfg.lanc_preco, 'lanc_preco_diamante', cfg.lanc_preco_diamante, 'lanc_meses', cfg.lanc_meses,
+    'lanc_meses_diamante', coalesce(cfg.lanc_meses_diamante, cfg.lanc_meses),
+    'vagas_restantes', greatest(cfg.lanc_vagas - usadas, 0), 'na_oferta', e.lancamento,
+    'diamante_liberado', coalesce(cfg.pro_liberado, false),
+    'pode_entrar', cfg.lanc_ativo and not e.lancamento and not ja_pagou and usadas < cfg.lanc_vagas);
+end $$;
+
+-- preços de outubro/2026 (pedido da Vitória): Fundadora paga o Pro normal
+-- (R$ 49,90); Diamante de Fundadora R$ 49,90 no 1º mês; Diamante normal R$ 79,90.
+update plataforma_config set lanc_preco = 49.90, lanc_meses = 0, lanc_preco_diamante = 49.90, lanc_meses_diamante = 1 where id = 1;
+update planos set preco = 79.90, preco_anual = 799.00 where id = 'diamante';

@@ -132,10 +132,16 @@
           <button class="btn btn-gold" id="btnLanc"><i class="bi bi-lightning-charge me-1"></i>Garantir minha vaga</button>
         </div>
       </div>`;
-    else if (ma.lancamento) oferta = `
-      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: ${moeda(ma.valor)}/mês
-        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}.
-        ${ma.lanc_preco_diamante && !ma.diamante_liberado ? `Quando o Diamante lançar: 7 dias grátis e ${moeda(ma.lanc_preco_diamante)}/mês${ma.lanc_meses ? ` nos ${ma.lanc_meses} primeiros meses` : ''}.` : ''}</div></div>`;
+    else if (ma.lancamento) {
+      // só fala do preço do mês se a Fundadora paga MENOS que o normal (senão
+      // ficaria "R$ 49,90, depois R$ 49,90"); o Diamante tem os meses dele.
+      const comDesconto = Number(ma.valor) + Number(ma.desconto || 0) < Number(ma.normal);
+      const mD = ma.lanc_meses_diamante ?? ma.lanc_meses;
+      oferta = `
+      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>${comDesconto ? `: ${moeda(ma.valor)}/mês
+        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}` : ''}.
+        ${ma.lanc_preco_diamante && !ma.diamante_liberado ? `Quando o Diamante lançar: ${moeda(ma.lanc_preco_diamante)}/mês ${mD ? (mD === 1 ? 'no 1º mês' : `nos ${mD} primeiros meses`) : '<b>para sempre</b>'}.` : ''}</div></div>`;
+    }
     if (ma.diamante_em_breve) oferta += `
       <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático e a IA estão chegando:
         até eles entrarem no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;
