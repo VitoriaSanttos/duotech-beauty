@@ -132,10 +132,16 @@
           <button class="btn btn-gold" id="btnLanc"><i class="bi bi-lightning-charge me-1"></i>Garantir minha vaga</button>
         </div>
       </div>`;
-    else if (ma.lancamento) oferta = `
-      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>: ${moeda(ma.valor)}/mês
-        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}.
-        ${ma.lanc_preco_diamante && !ma.diamante_liberado ? `Quando o Diamante lançar: 7 dias grátis e ${moeda(ma.lanc_preco_diamante)}/mês${ma.lanc_meses ? ` nos ${ma.lanc_meses} primeiros meses` : ''}.` : ''}</div></div>`;
+    else if (ma.lancamento) {
+      // só fala do preço do mês se a Fundadora paga MENOS que o normal (senão
+      // ficaria "R$ 49,90, depois R$ 49,90"); o Diamante tem os meses dele.
+      const comDesconto = Number(ma.valor) + Number(ma.desconto || 0) < Number(ma.normal);
+      const mD = ma.lanc_meses_diamante ?? ma.lanc_meses;
+      oferta = `
+      <div class="faixa mb-3"><i class="bi bi-rocket-takeoff ic"></i><div class="txt"><b>Você é Fundadora 💎</b>${comDesconto ? `: ${moeda(ma.valor)}/mês
+        ${ma.restantes ? `por mais ${plural(ma.restantes)}, depois ${moeda(ma.normal)}/mês` : '<b>para sempre</b>'}` : ''}.
+        ${ma.lanc_preco_diamante && !ma.diamante_liberado ? `Quando o Diamante lançar: ${moeda(ma.lanc_preco_diamante)}/mês ${mD ? (mD === 1 ? 'no 1º mês' : `nos ${mD} primeiros meses`) : '<b>para sempre</b>'}.` : ''}</div></div>`;
+    }
     if (ma.diamante_em_breve) oferta += `
       <div class="faixa mb-3"><i class="bi bi-gem ic"></i><div class="txt"><b>Você está no Diamante.</b> O WhatsApp automático e a IA estão chegando:
         até eles entrarem no ar, você paga o preço do Pro${ma.lancamento ? ' de Fundadora' : ''}.</div></div>`;
@@ -179,8 +185,10 @@
         const pf = { pro: ma.lanc_preco, diamante: ma.lanc_preco_diamante }[p.id];
         const fundadora = ciclo === 'mensal' && (ma.na_oferta || ma.lancamento) && pf && Number(pf) < Number(p.preco) && pf;
         const comOferta = !!fundadora;
-        const v = ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco);
-        const riscado = comOferta ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
+        // desconto fixo do studio (ex.: parceira), definido pela DuoTech: vale na mensalidade do plano atual
+        const desc = atual && ciclo === 'mensal' ? Number(ma.desconto || 0) : 0;
+        const v = Math.max(0, (ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco)) - desc);
+        const riscado = comOferta || desc ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
         return `<div class="col-lg-4"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
           <div class="d-flex justify-content-between align-items-start">
             <div><span class="selo ${p.id} mb-2">${{ pro: '<i class="bi bi-stars"></i> ', diamante: '<i class="bi bi-gem"></i> ' }[p.id] || ''}${esc(p.nome)}</span>

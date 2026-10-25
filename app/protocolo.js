@@ -107,6 +107,8 @@
     const hoje = new Date();
     const prox = new Date(hoje.getFullYear(), hoje.getMonth() + 1, 1);
     const pct = Number(e.sinal_percentual) || 0, tol = Number(e.tolerancia_atraso) || 15;
+    // como o sinal aparece no texto: valor fixo (1.51) ou porcentagem
+    const qualSinal = Number(e.sinal_fixo) > 0 ? ` de ${D.moeda(e.sinal_fixo)}` : pct ? ` de ${pct}% do valor do serviço` : '';
     const cabelo = (e.areas || []).includes('cabelo');
     const cu = cuidadosDe(e.areas);
     const prof = String(e.profissional || '').split(' · ')[0].trim();
@@ -116,7 +118,7 @@
         capa: { on: true, eyebrow: 'Protocolo de atendimento', titulo: 'Agenda', script: '', foto: true },
         sobre: { on: false, titulo: 'Sobre mim', texto: e.sobre_texto || `Oi, eu sou ${prof || 'a profissional do studio'}! 💖\n\nCada atendimento é feito com carinho, técnica e atenção aos detalhes, para você sair daqui se sentindo ainda mais linda.` },
         intro: { on: true, titulo: 'Querida cliente', texto: `Uma época especial está chegando, e pensei em cada detalhe para que o seu atendimento seja impecável. Estou muito feliz em receber você no meu espaço${cabelo ? ' para deixar seu cabelo lindo' : ''}!\n\nNeste guia, eu te oriento em cada passo do atendimento, para que tudo seja perfeito.` },
-        sinal: { on: e.sinal_modo !== 'desligado', titulo: 'Agendamento e sinal', texto: `O horário é confirmado com o pagamento de um sinal${pct ? ` de ${pct}% do valor do serviço` : ''}, que é descontado no dia do atendimento.\n\nO sinal garante o compromisso com o dia e o horário escolhidos. ${e.sinal_regras || 'Em caso de falta ou desistência, o sinal não é devolvido.'}`, destaque: '', pix: true },
+        sinal: { on: e.sinal_modo !== 'desligado', titulo: 'Agendamento e sinal', texto: `O horário é confirmado com o pagamento de um sinal${qualSinal}, que é descontado no dia do atendimento.\n\nO sinal garante o compromisso com o dia e o horário escolhidos. ${e.sinal_regras || 'Em caso de falta ou desistência, o sinal não é devolvido.'}`, destaque: '', pix: true },
         cancelamento: { on: true, titulo: 'Política de cancelamento', texto: `Ao agendar, você declara estar ciente desta política: a falta ou o atraso acima de ${tol} minutos pode resultar na perda do sinal pago, sem direito a reembolso.\n\nPara remarcar, avise com antecedência, de acordo com os horários disponíveis.` },
         fixas: { on: false, titulo: 'Clientes fixas e novas', texto: 'Clientes fixas têm prioridade na agenda até o dia 20.\n\nDepois dessa data, a agenda abre para novas clientes.\n\nSe organizem!' },
         info: { on: true, titulo: 'Informações sobre o atendimento', itens: (cabelo

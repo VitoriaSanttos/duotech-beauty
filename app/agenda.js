@@ -690,15 +690,27 @@
   // Ex.: serviço de R$ 150 sem sinal fixo, studio com 30% -> sinal de R$ 45.
   //      Serviço com sinal fixo de R$ 50 -> R$ 50 (nunca mais que o preço).
   // O "?? 30" quer dizer: se o studio não definiu a %, usa 30.
-  const sinalDe = (s, preco) => (s && s.sinal_valor != null && Number(s.sinal_valor) > 0)
+  // Sinal fixo do studio (1.51, ex.: R$ 30 para reservar): vale para os
+  // serviços sem sinal próprio, nunca mais que o preço.
+  const sinalFixo = () => Number(APP.empresa.sinal_fixo || 0);
+  const temProprio = (s) => s && s.sinal_valor != null && Number(s.sinal_valor) > 0;
+  const sinalDe = (s, preco) => temProprio(s)
     ? Math.min(Number(s.sinal_valor), preco || Number(s.sinal_valor))
+    : sinalFixo() > 0 ? Math.min(sinalFixo(), preco || sinalFixo())
     : Math.round(Number(preco || 0) * Number(APP.empresa.sinal_percentual ?? 30)) / 100;
-  // com vários serviços, soma o sinal de todos
+  // com vários serviços, soma o sinal de todos. Com sinal fixo do studio, a
+  // reserva é uma só: o valor fixo entra uma vez para a visita inteira.
   function valorSinalPadrao() {
     const s = servicos.find(x => x.id === $('#agServ').value);
     const preco = Number($('#agPreco').value || (s ? s.preco : 0));
     const extras = agEditando ? [] : extrasEscolhidos();
-    return Math.round((sinalDe(s, preco) + extras.reduce((t, x) => t + sinalDe(x, Number(x.preco || 0)), 0)) * 100) / 100;
+    const itens = [[s, preco], ...extras.map(x => [x, Number(x.preco || 0)])];
+    if (sinalFixo() > 0) {
+      const proprios = itens.filter(([x]) => temProprio(x)).reduce((t, [x, p]) => t + sinalDe(x, p), 0);
+      const resto = itens.filter(([x]) => !temProprio(x)).reduce((t, [, p]) => t + p, 0);
+      return Math.round((proprios + (itens.some(([x]) => !temProprio(x)) ? Math.min(sinalFixo(), resto || sinalFixo()) : 0)) * 100) / 100;
+    }
+    return Math.round(itens.reduce((t, [x, p]) => t + sinalDe(x, p), 0) * 100) / 100;
   }
   // sugerirSinal(): coloca no campo o valor de sinal calculado (se ela não
   // tiver digitado um valor próprio).
