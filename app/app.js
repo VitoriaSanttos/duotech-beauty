@@ -541,6 +541,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.51', ic: 'bi-cash-coin', cor: '#3E9C74', t: 'Sinal com valor fixo', s: 'Serviços → Sinal e Pix → "Valor do sinal": escolha "Valor fixo" (ex.: R$ 30) para reservar qualquer horário, em vez de uma % do serviço', href: '#servicos?aba=sinal' },
     { v: '1.49', ic: 'bi-person-bounding-box', cor: '#9C6B53', t: 'Protocolo com sua foto e novos modelos', s: 'Meu protocolo: coloque sua foto na capa, escolha o modelo (Agenda do mês, Regras do studio ou Guia de cuidados) e use as páginas novas: Sobre mim, valores, cuidados, manutenção e QR Code do link', href: '#protocolo' },
     { v: '1.48', ic: 'bi-hand-thumbs-up', cor: '#6B8F71', t: 'A cliente confirma pelo link', s: 'Horários → "Pedir para a cliente confirmar pelo link": quando você marca o horário, a mensagem leva um link. Ela toca em Confirmar e a agenda fica Confirmado sozinha', href: '#servicos?aba=horarios' },
     { v: '1.47', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Meu protocolo de atendimento em PDF', s: 'Mais → Meu protocolo: guia pronto com sua logo, cores, sinal, horários e Pix. Mude o que quiser e baixe o PDF para mandar às clientes', href: '#protocolo' },

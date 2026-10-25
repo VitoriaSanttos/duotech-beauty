@@ -411,7 +411,7 @@
     // POR QUE: um serviço barato pode não precisar de sinal, e um serviço
     // longo e caro (ex.: mega hair) pode pedir um valor fixo maior.
     const e0 = APP.empresa;
-    $('#sSinalTipo').options[0].textContent = e0.sinal_modo === 'desligado' ? 'Padrão do studio (desligado)' : `Padrão do studio (${e0.sinal_percentual}%)`;
+    $('#sSinalTipo').options[0].textContent = e0.sinal_modo === 'desligado' ? 'Padrão do studio (desligado)' : `Padrão do studio (${Number(e0.sinal_fixo) > 0 ? D.moeda(e0.sinal_fixo) : e0.sinal_percentual + '%'})`;
     $('#sSinalTipo').value = s?.sinal_valor == null ? 'padrao' : Number(s.sinal_valor) > 0 ? 'valor' : 'nao';
     $('#sSinal').value = s?.sinal_valor > 0 ? Number(s.sinal_valor).toFixed(2) : '';
     const verSinal = () => $('#sSinal').classList.toggle('d-none', $('#sSinalTipo').value !== 'valor');
@@ -710,10 +710,14 @@
               <button type="button" data-m="${k}"><i class="bi ${ic}"></i><span><b>${t}</b><small>${d}</small></span></button>`).join('')}</div>
             <div id="regrasSinal" class="mt-3">
               <div class="row g-3">
-                <div class="col-6"><label class="form-label">Valor do sinal</label>
-                  <div class="input-group"><input class="form-control" id="sgPerc" type="number" min="1" max="100" value="${e.sinal_percentual ?? 30}" style="border-radius:14px 0 0 14px"><span class="input-group-text" style="border-radius:0 14px 14px 0">% do serviço</span></div>
-                  <div class="muted small mt-1">Dá para pôr um valor fixo em cada serviço.</div></div>
-                <div class="col-6 so-obrig"><label class="form-label">Prazo para pagar</label>
+                <div class="col-12 col-md-6"><label class="form-label">Valor do sinal</label>
+                  <select class="form-select mb-2" id="sgJeito" aria-label="Como calcular o sinal">
+                    <option value="perc" ${Number(e.sinal_fixo) > 0 ? '' : 'selected'}>% do serviço</option>
+                    <option value="fixo" ${Number(e.sinal_fixo) > 0 ? 'selected' : ''}>Valor fixo (R$)</option></select>
+                  <div class="input-group" id="sgPercBox"><input class="form-control" id="sgPerc" type="number" min="1" max="100" value="${e.sinal_percentual ?? 30}" style="border-radius:14px 0 0 14px" aria-label="Porcentagem do sinal"><span class="input-group-text" style="border-radius:0 14px 14px 0">% do serviço</span></div>
+                  <div class="input-group" id="sgFixoBox"><span class="input-group-text" style="border-radius:14px 0 0 14px">R$</span><input class="form-control" id="sgFixo" type="number" min="1" step="0.01" inputmode="decimal" value="${Number(e.sinal_fixo) > 0 ? Number(e.sinal_fixo).toFixed(2) : '30.00'}" style="border-radius:0 14px 14px 0" aria-label="Valor fixo do sinal"></div>
+                  <div class="muted small mt-1" id="sgJeitoAjuda"></div></div>
+                <div class="col-12 col-md-6 so-obrig"><label class="form-label">Prazo para pagar</label>
                   <select class="form-select" id="sgPrazo">${[[15, '15 minutos'], [30, '30 minutos'], [60, '1 hora'], [120, '2 horas'], [360, '6 horas'], [720, '12 horas'], [1440, '24 horas']]
                     .map(([v, t]) => `<option value="${v}" ${Number(e.sinal_prazo_min) === v ? 'selected' : ''}>${t}</option>`).join('')}</select>
                   <div class="muted small mt-1">Vale para quem agenda pelo link: se não pagar nesse prazo, o horário é liberado. Os horários que você lança na agenda não somem sozinhos.</div></div>
@@ -749,6 +753,14 @@
     };
     marcar();
     $('#modosSinal').onclick = (ev) => { const b = ev.target.closest('button'); if (b) { modo = b.dataset.m; marcar(); } };
+    // SINAL FIXO (1.51): o mesmo valor para reservar qualquer horário (ex.: R$ 30),
+    // em vez de uma % do serviço. O valor fixo de cada serviço continua valendo.
+    const verJeito = () => {
+      const fixo = $('#sgJeito').value === 'fixo';
+      $('#sgPercBox').classList.toggle('d-none', fixo); $('#sgFixoBox').classList.toggle('d-none', !fixo);
+      $('#sgJeitoAjuda').textContent = fixo ? 'O mesmo valor para reservar qualquer horário (nunca mais que o preço do serviço).' : 'Dá para pôr um valor fixo em cada serviço.';
+    };
+    $('#sgJeito').onchange = verJeito; verJeito();
     const dadosPix = () => ({ tipo: $('#sgTipo').value, chave: $('#sgChave').value.trim(), nome: $('#sgNome').value.trim(), cidade: $('#sgCidade').value.trim() });
     // QR DE TESTE: gera um Pix de R$ 1,00 com os dados digitados.
     // POR QUE: se você pagar e aparecer o SEU nome e cair na SUA conta,
@@ -768,10 +780,12 @@
       const p = dadosPix();
       if (modo !== 'desligado' && (!p.chave || !p.nome || !p.cidade)) return toast('Para cobrar sinal, preencha sua chave Pix, nome e cidade.', 'erro');
       const perc = Math.round(Number($('#sgPerc').value));
-      if (modo !== 'desligado' && !(perc >= 1 && perc <= 100)) return toast('O sinal precisa ser de 1% a 100%.', 'erro');
+      const fixo = $('#sgJeito').value === 'fixo' ? Math.round(Number(String($('#sgFixo').value).replace(',', '.')) * 100) / 100 : null;
+      if (modo !== 'desligado' && fixo === null && !(perc >= 1 && perc <= 100)) return toast('O sinal precisa ser de 1% a 100%.', 'erro');
+      if (modo !== 'desligado' && fixo !== null && !(fixo >= 1)) return toast('Informe o valor fixo do sinal (ex.: 30).', 'erro');
       const btn = $('#sgSalvar'); carregando(btn, true, 'Salvando...');
       await APP.salvarEmpresa({
-        sinal_modo: modo, sinal_percentual: perc || 30, sinal_prazo_min: Number($('#sgPrazo').value),
+        sinal_modo: modo, sinal_percentual: perc || 30, sinal_fixo: fixo, sinal_prazo_min: Number($('#sgPrazo').value),
         sinal_regras: $('#sgRegras').value.trim() || null,
         pix_tipo: p.tipo, pix_chave: p.chave || null, pix_nome: p.nome || null, pix_cidade: p.cidade || null,
       });

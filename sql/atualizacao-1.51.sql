@@ -149,3 +149,23 @@ end $$;
 -- (R$ 49,90); Diamante de Fundadora R$ 49,90 no 1º mês; Diamante normal R$ 79,90.
 update plataforma_config set lanc_preco = 49.90, lanc_meses = 0, lanc_preco_diamante = 49.90, lanc_meses_diamante = 1 where id = 1;
 update planos set preco = 79.90, preco_anual = 799.00 where id = 'diamante';
+
+-- ---------------------------------------------------------------------
+--  Sinal em valor fixo para o studio todo (ex.: R$ 30 para reservar)
+--  sinal_fixo > 0 → todo serviço sem sinal próprio cobra esse valor
+--  (nunca mais que o preço do serviço); vazio → usa a % (sinal_percentual).
+--  O valor fixo do próprio serviço (servicos.sinal_valor) continua mandando.
+-- ---------------------------------------------------------------------
+alter table empresas add column if not exists sinal_fixo numeric(10,2);
+do $$ begin
+  alter table empresas add constraint empresas_sinal_fixo_ck check (sinal_fixo is null or sinal_fixo >= 0);
+exception when duplicate_object then null; end $$;
+
+create or replace function _sinal_do_servico(e empresas, s servicos) returns numeric
+language sql stable set search_path = public, extensions as $$
+  select case
+    when _sinal_modo(e) = 'desligado' then 0
+    when s.sinal_valor is not null then greatest(0, least(s.sinal_valor, s.preco))
+    when coalesce(e.sinal_fixo, 0) > 0 then greatest(0, least(e.sinal_fixo, s.preco))
+    else greatest(0, round(s.preco * e.sinal_percentual / 100.0, 2)) end
+$$;
