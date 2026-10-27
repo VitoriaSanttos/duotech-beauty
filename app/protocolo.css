@@ -131,6 +131,11 @@
 .pt-precos.muitos { gap: 1.4cqw; } .pt-precos.muitos div { font-size: 3.2cqw; }
 
 /* agende pelo link: QR Code do link de agendamento */
-.pt-qr-link { width: 52cqw; background: #fff; border: .45cqw solid var(--pt-ouro); border-radius: 5cqw; padding: 4cqw; }
+.pt-qr-link { width: 62cqw; background: #fff; border: .45cqw solid var(--pt-ouro); border-radius: 5cqw; padding: 4cqw; }
 .pt-qr-link svg { display: block; width: 100%; height: auto; }
-.pt-link { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 4.6cqw; letter-spacing: .04em; color: var(--pt-cor); word-break: break-all; }
+
+/* paletas de cores (1.52) */
+.pt-paletas { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 6px; }
+.pt-paletas button { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 1.5px solid var(--line); background: #fff; border-radius: 12px; padding: 6px 4px; font-size: .68rem; color: var(--ink); line-height: 1.2; }
+.pt-paletas button.ativo { border-color: var(--plum); box-shadow: 0 0 0 1px var(--plum); }
+.pt-paletas i { width: 28px; height: 28px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--line); }

@@ -276,7 +276,7 @@
     $('#topoTitulo').textContent = p.titulo;
     document.title = `${p.titulo} · ${empresa.nome}`;
     $$('[data-pag]').forEach(a => a.classList.toggle('ativo', a.dataset.pag === nomePag ||
-      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo', 'protocolo'].includes(nomePag))));
+      (a.dataset.pag === 'mais' && ['servicos', 'relatorios', 'config', 'assinatura', 'perfil', 'avisos', 'aparencia', 'fidelidade', 'whatsapp', 'assistente', 'cabelo', 'protocolo', 'stories'].includes(nomePag))));
     // 5. Apaga o gráfico antigo, confere bloqueio e cadeados, e mostra itens de cabelo (se for o caso).
     if (grafico) { grafico.destroy(); grafico = null; }
     checarBloqueio(nomePag);
@@ -461,6 +461,7 @@
         <h2>${saud}${nome ? ', ' + esc(nome) : ''}! ✨</h2>
         <p>${esc(hojeTxt.charAt(0).toUpperCase() + hojeTxt.slice(1))} · ${r.agendamentos_hoje ? `${r.agendamentos_hoje} atendimento(s) hoje` : 'agenda livre hoje'}</p>
       </div>
+      <div id="inStory"></div>
 
       <div class="row g-3 mb-3">
         <div class="col-6 col-xl-3"><div class="kpi"><div class="ic"><i class="bi bi-calendar-check"></i></div>
@@ -507,6 +508,9 @@
 
     // Depois de colocar o HTML na tela, desenha o gráfico e liga os botões.
     desenharGrafico(r.semana || []);
+    // Horários livres hoje/amanhã? Aviso com o atalho para o story pronto (stories.js).
+    // Chega depois do resto da tela, para não atrasar o Início.
+    if (window.STORIES) STORIES.cartao({ empresa }).then(h => { const c = $('#inStory'); if (c) c.innerHTML = h; }).catch(() => {});
     $$('[data-meta]').forEach(b => b.onclick = editarMeta);
     // parabéns personalizado com vale (tela de Clientes)
     // Busca a ficha completa das aniversariantes (pelo WhatsApp), para o
@@ -541,6 +545,9 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.52', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Protocolo: novos modelos e cores', s: 'Mais → Meu protocolo: modelos de Boas-vindas, Fim de ano, Tabela de valores e Manutenção, 9 paletas de cores prontas e a página de agendar só com o QR Code', href: '#protocolo' },
+    { v: '1.52', ic: 'bi-instagram', cor: '#C2477A', t: 'Gerar stories', s: 'Mais → Gerar stories: 8 modelos prontos (horários livres, vagas da semana, relâmpago, serviço, antes e depois, avaliação, cupom e agenda do mês), em story ou feed, com sua logo e suas cores', href: '#stories' },
+    { v: '1.52', ic: 'bi-link-45deg', cor: '#C2477A', t: 'Quantas clientes vieram do story', s: 'Em Gerar stories, copie o link para a figurinha do Instagram: a tela conta quantos agendamentos vieram do story no mês', href: '#stories' },
     { v: '1.51', ic: 'bi-cash-coin', cor: '#3E9C74', t: 'Sinal com valor fixo', s: 'Serviços → Sinal e Pix → "Valor do sinal": escolha "Valor fixo" (ex.: R$ 30) para reservar qualquer horário, em vez de uma % do serviço', href: '#servicos?aba=sinal' },
     { v: '1.49', ic: 'bi-person-bounding-box', cor: '#9C6B53', t: 'Protocolo com sua foto e novos modelos', s: 'Meu protocolo: coloque sua foto na capa, escolha o modelo (Agenda do mês, Regras do studio ou Guia de cuidados) e use as páginas novas: Sobre mim, valores, cuidados, manutenção e QR Code do link', href: '#protocolo' },
     { v: '1.48', ic: 'bi-hand-thumbs-up', cor: '#6B8F71', t: 'A cliente confirma pelo link', s: 'Horários → "Pedir para a cliente confirmar pelo link": quando você marca o horário, a mensagem leva um link. Ela toca em Confirmar e a agenda fica Confirmado sozinha', href: '#servicos?aba=horarios' },
@@ -769,6 +776,7 @@
         ${linha('#servicos?aba=pacotes', 'bi-box2-heart', '#B76E79', 'Pacotes', 'Pacotes com valor por tipo/tamanho')}
         ${linha('#vitrine?aba=avaliacoes', 'bi-star', '#C9A45C', 'Avaliações', 'O que as clientes acharam do atendimento')}
         ${linha('#vitrine', 'bi-shop-window', '#C9A45C', 'Vitrine do link', 'Galeria, avaliações e horário relâmpago')}
+        ${linha('#stories', 'bi-instagram', '#C2477A', 'Gerar stories', 'Artes com seus horários livres, serviços e avaliações')}
         ${linha('#vendas', 'bi-bag-heart', '#B76E79', 'Vendas online', 'Vale-presente e clube de assinatura')}
         ${empresa.protocolo ? linha('#protocolo', 'bi-file-earmark-richtext', '#9C6B53', 'Meu protocolo', 'Guia de atendimento em PDF para as clientes') : ''}
       </div>

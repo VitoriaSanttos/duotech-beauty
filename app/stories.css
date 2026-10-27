@@ -1,0 +1,109 @@
+/* =====================================================================
+   GERAR STORIES (app/stories.js)
+   A arte tem formato de story (9:16). As medidas em "cqw" acompanham a
+   largura da arte, então ela fica igual na tela e na imagem baixada
+   (1080 × 1920). As cores --st-* vêm do studio, calculadas no JavaScript.
+   Sem color-mix, object-fit e "transparent" em degradê: o html2canvas,
+   que tira a "foto" da arte, não entende.
+   ===================================================================== */
+.st-grade { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 360px); gap: 18px; align-items: start; }
+@media (max-width: 767px) { .st-grade { grid-template-columns: minmax(0, 1fr); }
+  .st-lado { max-width: 360px; width: 100%; margin: 0 auto; order: 1; } .st-fig { order: 2; } }
+/* no computador: opções e figurinha à esquerda, arte à direita (fixa ao rolar).
+   no celular: opções, arte e, por último, a figurinha. */
+@media (min-width: 768px) {
+  .st-ed { grid-column: 1; grid-row: 1; } .st-fig { grid-column: 1; grid-row: 2; }
+  .st-lado { grid-column: 2; grid-row: 1 / span 2; position: sticky; top: 76px; }
+}
+.st-grade > .card-db { margin-bottom: 0; }
+
+.st-arte { position: relative; width: 100%; aspect-ratio: 9 / 16; overflow: hidden; container-type: inline-size; border-radius: 14px;
+  background: linear-gradient(165deg, var(--st-fundo) 55%, var(--st-fundo2) 130%); color: var(--st-tinta); font-family: "Poppins", system-ui, sans-serif;
+  box-shadow: 0 14px 34px -16px rgba(0, 0, 0, .4); }
+.st-arte.st-captura { border-radius: 0; box-shadow: none; }
+.st-luz { position: absolute; inset: 0; background: radial-gradient(60% 30% at 90% 6%, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 100%); }
+.st-cor .st-luz { background: radial-gradient(60% 30% at 90% 6%, rgba(255, 255, 255, .14), rgba(255, 255, 255, 0) 100%); }
+.st-conteudo { position: absolute; inset: 10cqw 8cqw 9cqw; display: flex; flex-direction: column; align-items: center; text-align: center; }
+
+/* topo: logo + nome do studio */
+.st-topo { display: flex; flex-direction: column; align-items: center; gap: 2.6cqw; }
+.st-logo { width: 19cqw; height: 19cqw; border-radius: 50%; background-size: cover; background-position: center; background-color: #fff; border: .8cqw solid var(--st-borda); }
+.st-nome { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 5.6cqw; letter-spacing: .14em; text-transform: uppercase; color: var(--st-cor); line-height: 1.15; }
+
+/* meio */
+.st-meio { flex: 1; min-height: 0; padding: 4cqw 0; width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3.4cqw; }
+.st-script { font-family: "Great Vibes", "Brush Script MT", cursive; font-size: 16cqw; line-height: 1.05; color: var(--st-cor); }
+.st-dia { font-weight: 600; font-size: 5cqw; color: var(--st-suave); margin-top: -2cqw; }
+.st-etiqueta { font-weight: 600; font-size: 3.8cqw; letter-spacing: .06em; text-transform: uppercase; padding: 1.6cqw 4cqw; border-radius: 99cqw; background: var(--st-cartao); border: .3cqw solid var(--st-borda); }
+.st-horas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3cqw; width: 100%; margin-top: 2cqw; }
+.st-horas span { font-weight: 600; font-size: 6.4cqw; padding: 3cqw 0; border-radius: 4cqw; background: var(--st-cartao); border: .35cqw solid var(--st-borda); color: var(--st-tinta); }
+.st-obs { font-size: 4cqw; color: var(--st-suave); }
+.st-cartao { width: 100%; background: var(--st-cartao); border: .35cqw solid var(--st-borda); border-radius: 6cqw; padding: 7cqw 6cqw; }
+.st-cheia-t { font-weight: 600; font-size: 7cqw; margin-bottom: 1.6cqw; }
+
+/* serviço em destaque */
+.st-foto { width: 52cqw; height: 52cqw; flex: none; border-radius: 6cqw; background-size: cover; background-position: center; border: 1cqw solid var(--st-borda); }
+.st-serv { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 9cqw; line-height: 1.05; color: var(--st-tinta); }
+.st-info { display: flex; gap: 3cqw; justify-content: center; flex-wrap: wrap; }
+.st-info span { font-weight: 600; font-size: 5cqw; padding: 1.8cqw 4.6cqw; border-radius: 99cqw; background: var(--st-cartao); border: .35cqw solid var(--st-borda); }
+.st-compacto { gap: 2.4cqw; }
+.st-compacto .st-script { font-size: 12cqw; }
+.st-compacto .st-serv { font-size: 8cqw; }
+.st-frase { font-size: 4.6cqw; color: var(--st-suave); }
+
+/* avaliação */
+.st-aval { display: flex; flex-direction: column; gap: 3.4cqw; }
+.st-estrelas { font-size: 8cqw; letter-spacing: .1em; color: #E0A93B; line-height: 1; }
+.st-estrelas span { color: var(--st-borda); }
+.st-coment { font-size: 5cqw; line-height: 1.55; font-style: italic; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 9; -webkit-box-orient: vertical; }
+.st-quem { font-weight: 600; font-size: 4cqw; color: var(--st-suave); }
+
+/* rodapé: o link */
+.st-rodape { display: flex; flex-direction: column; align-items: center; gap: 2.4cqw; }
+.st-botao { font-weight: 600; font-size: 4.6cqw; padding: 3cqw 7cqw; border-radius: 99cqw; background: var(--st-botao); color: var(--st-botao-txt); }
+.st-link { font-size: 3.8cqw; font-weight: 500; color: var(--st-suave); white-space: nowrap; }
+
+/* vagas da semana: uma linha por dia */
+.st-semana { width: 100%; display: grid; gap: 1.6cqw; }
+.st-semana > div { display: flex; justify-content: space-between; align-items: center; gap: 3cqw; padding: 1.8cqw 4cqw; border-radius: 3.4cqw; background: var(--st-cartao); border: .35cqw solid var(--st-borda); }
+.st-semana b { font-weight: 600; font-size: 4.2cqw; white-space: nowrap; }
+.st-semana span { font-size: 4cqw; text-align: right; }
+
+/* relâmpago e cupom */
+.st-selo { font-weight: 700; font-size: 11cqw; line-height: 1; padding: 3cqw 7cqw; border-radius: 99cqw; background: var(--st-botao); color: var(--st-botao-txt); }
+.st-precos { display: flex; gap: 4cqw; align-items: baseline; justify-content: center; }
+.st-precos s { font-size: 5cqw; color: var(--st-suave); }
+.st-precos b { font-weight: 700; font-size: 8cqw; }
+.st-cupom { display: flex; flex-direction: column; gap: 1cqw; padding: 4cqw 9cqw; border-radius: 5cqw; border: .7cqw dashed var(--st-cor); background: var(--st-cartao); }
+.st-cupom small { font-size: 3.6cqw; color: var(--st-suave); text-transform: uppercase; letter-spacing: .14em; }
+.st-cupom b { font-weight: 700; font-size: 9cqw; letter-spacing: .08em; }
+
+/* antes e depois */
+.st-par { display: flex; gap: 3cqw; width: 100%; justify-content: center; }
+.st-par-item { display: flex; flex-direction: column; align-items: center; gap: 2cqw; }
+.st-par-item span { font-weight: 600; font-size: 3.8cqw; letter-spacing: .12em; text-transform: uppercase; color: var(--st-suave); }
+.st-par-foto { width: 40cqw; height: 56cqw; border-radius: 5cqw; background-size: cover; background-position: center; border: .8cqw solid var(--st-borda); }
+.st-foto-grande { width: 64cqw; height: 72cqw; }
+
+/* agenda aberta */
+.st-mes { font-family: "Cormorant Garamond", Georgia, serif; font-weight: 600; font-size: 14cqw; line-height: 1; letter-spacing: .14em; text-transform: uppercase; color: var(--st-tinta); }
+.st-traco { width: 24cqw; height: .5cqw; background: var(--st-cor); }
+.st-floco { position: absolute; opacity: .55; }
+.st-floco i { position: absolute; left: 45%; top: 0; width: 10%; height: 100%; border-radius: 99cqw; background: var(--st-cor); }
+.st-floco i:nth-child(2) { transform: rotate(60deg); }
+.st-floco i:nth-child(3) { transform: rotate(120deg); }
+
+/* feed (4:5): a arte é mais baixa, então o conteúdo vira uma coluna mais
+   estreita e tudo encolhe junto (as medidas cqw passam a ser da coluna). */
+.st-arte.st-feed { aspect-ratio: 4 / 5; }
+.st-feed .st-conteudo { inset: 6cqw 14cqw; container-type: inline-size; }
+
+/* editor */
+.st-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); gap: 8px; }
+.st-galeria button { position: relative; aspect-ratio: 1; border-radius: 12px; border: 2px solid transparent; background-size: cover; background-position: center; padding: 0; }
+.st-galeria button.ativo { border-color: var(--rose); box-shadow: 0 0 0 2px #fff inset; }
+.st-galeria span { position: absolute; left: 4px; right: 4px; bottom: 4px; font-size: .58rem; font-weight: 600; color: #fff; background: rgba(0, 0, 0, .55); border-radius: 6px; padding: 1px 3px; }
+.st-conta { display: flex; align-items: center; gap: 10px; }
+.st-conta b { font-size: 1.6rem; color: var(--plum); line-height: 1; }
+.st-conta span { font-size: .85rem; color: var(--muted); }
+.st-faixa { margin-bottom: 1rem; }

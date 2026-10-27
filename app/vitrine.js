@@ -362,7 +362,7 @@
         </div></div>
         <div class="col-lg-6"><div class="card-db">
           <div class="card-titulo"><h3><i class="bi bi-megaphone me-1" style="color:var(--rose)"></i> No ar agora</h3>
-            ${lista.some(r => !r.agendamento_id && new Date(r.inicio) > new Date()) ? '<button class="btn btn-soft btn-sm" id="rlDivulgar"><i class="bi bi-share me-1"></i>Divulgar</button>' : ''}</div>
+            ${lista.some(r => !r.agendamento_id && new Date(r.inicio) > new Date()) ? '<div class="d-flex gap-2"><a class="btn btn-soft btn-sm" href="#stories?modelo=relampago"><i class="bi bi-instagram me-1"></i>Story</a><button class="btn btn-soft btn-sm" id="rlDivulgar"><i class="bi bi-share me-1"></i>Divulgar</button></div>' : ''}</div>
           <div class="lista">${lista.map(r => {
             const pego = !!r.agendamento_id, passou = new Date(r.inicio) < new Date();
             const final = Number(r.servicos?.preco || 0) * (100 - r.desconto_pct) / 100;

@@ -119,6 +119,17 @@
   // CHAVE é o nome da "gaveta" no localStorage onde guardamos a conta da cliente
   // (uma gaveta por studio, assim a mesma cliente pode ter contas em studios diferentes).
   const slug = decodeURIComponent(location.pathname.split('/').filter(Boolean)[0] || '').toLowerCase();
+  // CANAL (1.52): de onde a cliente veio, ex.: ?origem=story (a figurinha de link
+  // do Instagram, copiada em "Gerar stories"). Fica guardado na aba do navegador
+  // para não se perder ao trocar de tela ou entrar na conta, e é gravado no
+  // horário depois de marcado (rpc link_canal). Sem origem = null.
+  const CANAL = (() => {
+    try {
+      const q = String(new URLSearchParams(location.search).get('origem') || '').toLowerCase();
+      if (/^[a-z0-9_-]{1,20}$/.test(q)) sessionStorage.setItem('duo_canal', q);
+      return sessionStorage.getItem('duo_canal');
+    } catch (e) { return null; }
+  })();
   const CHAVE = 'duo_cli_' + slug;
   // S começa vazio (null) e é preenchido quando a rpc link_studio responder.
   // conta = a cliente logada neste celular (ou null se ninguém entrou).
@@ -853,6 +864,8 @@
         else { r.sinal = k.sinal; r.preco = k.preco; }
         E.cupom = null;
       }
+      // de onde ela veio (ex.: story): só registra, sem atrapalhar se der erro
+      if (!E.remarcar && CANAL) rpc('link_canal', { p_slug: slug, p_token: conta && conta.token, p_agendamento: r.id, p_canal: CANAL }).catch(() => {});
       funcao('notificar', { agendamento_id: r.id }).catch(() => {});   // avisa o celular da profissional
       // Guarda o resultado em E.feito para a tela #pronto. O "...r" copia todos
       // os campos da resposta e depois ajustamos alguns (remarcação não cobra sinal).
