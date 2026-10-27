@@ -1611,7 +1611,12 @@
       if (['cancelado', 'faltou'].includes(acao) && APP.temRecurso('espera') && new Date(a.inicio) > new Date()) {
         const dia = D.isoLocal(new Date(a.inicio));
         const n = await ESPERA.contar(APP, dia).catch(() => 0);
-        if (n && confirm(`Abriu uma vaga! ${n} cliente(s) na lista de espera desse dia. Ver agora?`)) ESPERA.abrir(APP, dia);
+        if (n && confirm(`Abriu uma vaga! ${n} cliente(s) na lista de espera desse dia. Ver agora?`)) { ESPERA.abrir(APP, dia); return; }
+      }
+      // vagou um horário nos próximos 7 dias: oferece a arte do story com as vagas desse dia
+      if (['cancelado', 'faltou'].includes(acao) && new Date(a.inicio) > new Date() && new Date(a.inicio) - new Date() < 7 * 864e5 && a.servico_id
+          && confirm(`Vagou o horário das ${D.horaBR(a.inicio)}. Quer divulgar no story?`)) {
+        location.hash = `#stories?modelo=horas&dia=${D.isoLocal(new Date(a.inicio))}&servico=${a.servico_id}`;
       }
     });
     // Tocar numa forma de pagamento: troca a forma e desliga pacote/clube
