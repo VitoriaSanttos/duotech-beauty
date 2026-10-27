@@ -7,8 +7,10 @@
  * regras do sinal, cancelamento, atraso, calendário, horários, formas de
  * pagamento e endereço. Desde a 1.49 também: foto da profissional (capa,
  * "Sobre mim" e encerramento), tabela de valores, cuidados antes e depois,
- * manutenção e garantia, QR Code do link de agendamento e 3 modelos prontos
- * (Agenda do mês, Regras do studio e Guia de cuidados).
+ * manutenção e garantia, QR Code do link de agendamento e modelos prontos
+ * (Agenda do mês, Regras do studio, Guia de cuidados e, desde a 1.52,
+ * Boas-vindas, Fim de ano, Tabela de valores e Manutenção). Na 1.52 também
+ * vieram as paletas de cores prontas (P.paleta; vazio = cores do studio).
  *
  * Como funciona:
  *  1. A tela já abre com um protocolo PRONTO, montado com os dados do studio:
@@ -46,8 +48,16 @@
   const rgbHex = (r) => '#' + r.map(v => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('');
   const mistura = (a, b, t) => { const x = hexRgb(a), y = hexRgb(b); return rgbHex(x.map((v, i) => v + (y[i] - v) * t)); };
   const valida = (c, padrao) => /^#[0-9a-f]{6}$/i.test(c || '') ? c : padrao;
-  function cores(e) {
-    const cor = valida(e.cor_principal, '#B76E79'), dest = valida(e.cor_destaque, '#C9A45C');
+  // PALETAS (1.52): cores prontas para o protocolo, além das do studio
+  // (Personalizar). [cor principal, cor dos detalhes "dourados"].
+  const PALETAS = {
+    rose: ['Rosé e dourado', '#B76E79', '#C9A45C'], nude: ['Nude', '#9C7B6B', '#D9B99B'], terracota: ['Terracota', '#A0522D', '#D8A47F'],
+    lilas: ['Lilás', '#7E5A8C', '#C2A3CF'], azul: ['Azul e prata', '#3E5C7A', '#A9B6C4'], oliva: ['Verde-oliva', '#5F6B45', '#B9A46A'],
+    natal: ['Vermelho Natal', '#9E2B35', '#C9A45C'], pinheiro: ['Verde Natal', '#2F5D46', '#C9A45C'], preto: ['Preto e dourado', '#2B2B2B', '#C9A45C'],
+  };
+  function cores(e, paleta) {
+    const pp = PALETAS[paleta];
+    const cor = pp ? pp[1] : valida(e.cor_principal, '#B76E79'), dest = pp ? pp[2] : valida(e.cor_destaque, '#C9A45C');
     const ouro = { claro: mistura(dest, '#FFFFFF', 0.45), medio: mistura(dest, cor, 0.22), escuro: mistura(dest, cor, 0.62) };
     const fundo = mistura(dest, '#FFFFFF', 0.94);
     return { ouro, vars: { '--pt-cor': mistura(cor, '#000000', 0.12), '--pt-tinta': mistura(cor, '#000000', 0.5), '--pt-fundo': fundo,
@@ -133,12 +143,12 @@
         valores: { on: false, titulo: 'Tabela de valores', itens: (servs || []).slice(0, 14).map(x => `${x.nome} | ${moeda(x.preco)}`).join('\n'), texto: 'Os valores podem mudar conforme o comprimento, o volume ou a técnica. Consulte!' },
         pagamento: { on: true, titulo: 'Formas de pagamento', pix: true, dinheiro: true, cartao: true, texto: 'Dinheiro: leve trocado, por favor.\nCartão: pode ter a taxa da maquininha.' },
         local: { on: true, titulo: 'Localização', endereco: e.endereco || '', referencia: e.cidade || '' },
-        agendar: { on: false, titulo: 'Agende seu horário', texto: 'Aponte a câmera do celular para o QR Code ou toque no link da minha bio. Escolha o serviço, o dia e o horário em poucos segundos!' },
+        agendar: { on: false, titulo: 'Agende seu horário', texto: 'Aponte a câmera do celular para o QR Code e escolha o serviço, o dia e o horário em poucos segundos. O link também está na minha bio!' },
         final: { on: true, titulo: 'Querida cliente', texto: 'Organize-se para que esse dia seja maravilhoso!\n\nSerá um prazer receber você no meu espaço.', foto: true },
       },
     };
   }
-  // MODELOS: os 3 jeitos mais comuns de protocolo. Escolher um liga as
+  // MODELOS: os jeitos mais comuns de protocolo. Escolher um liga as
   // páginas do modelo, desliga as outras e troca os textos da capa
   // (os textos das páginas continuam os que ela já escreveu).
   const MODELOS = {
@@ -148,6 +158,15 @@
       capa: { eyebrow: 'Seja bem-vinda', titulo: 'Protocolo de', script: 'Atendimento' } },
     cuidados: { nome: 'Guia de cuidados (antes e depois)', paginas: ['capa', 'antes', 'cuidados', 'manutencao', 'agendar', 'final'],
       capa: { eyebrow: 'Para você, cliente', titulo: 'Guia de', script: 'Cuidados' } },
+    // 1.52: mais 4 modelos
+    boasvindas: { nome: 'Boas-vindas (cliente nova)', paginas: ['capa', 'sobre', 'antes', 'sinal', 'info', 'local', 'agendar', 'final'],
+      capa: { eyebrow: 'Seja bem-vinda', titulo: 'Sua primeira', script: 'Visita' } },
+    festas: { nome: 'Fim de ano (fixas, horários extras e calendário)', paginas: ['capa', 'intro', 'fixas', 'calendario', 'adicionais', 'sinal', 'cancelamento', 'pagamento', 'final'],
+      capa: { eyebrow: 'Agenda de fim de ano', titulo: 'Agenda das', script: 'Festas' } },
+    valores: { nome: 'Tabela de valores', paginas: ['capa', 'valores', 'adicionais', 'sinal', 'pagamento', 'agendar', 'final'],
+      capa: { eyebrow: 'Serviços e valores', titulo: 'Tabela de', script: 'Valores' } },
+    manutencao: { nome: 'Manutenção e retorno', paginas: ['capa', 'manutencao', 'cuidados', 'cancelamento', 'valores', 'agendar', 'final'],
+      capa: { eyebrow: 'Para manter o resultado', titulo: 'Guia de', script: 'Manutenção' } },
   };
   // juntar(base, salvo): copia o que foi salvo por cima do padrão, página por página.
   function juntar(base, salvo) {
@@ -251,7 +270,7 @@
 
   function paginasHtml(e, P, cor, link) {
     const g = P.paginas, mes = MESES[P.mes], O = cor.ouro, out = [];
-    const tema = P.tema || (P.mes === 11 && (P.modelo || 'agenda') === 'agenda' ? 'natal' : 'elegante'), natal = tema === 'natal';
+    const tema = P.tema || (P.mes === 11 && ['agenda', 'festas'].includes(P.modelo || 'agenda') ? 'natal' : 'elegante'), natal = tema === 'natal';
     let v = 0;
     const pag = (id, miolo) => out.push(casca(id, g[id].on, O, tema, v++, miolo));
     // capa: a palavra cursiva é o nome do mês (ou o texto que ela escreveu).
@@ -302,8 +321,9 @@
     pag('local', `${titulo(g.local.titulo, O)}<div class="pt-espaco"></div>${icone('pin', O)}
       ${quadro(`<div class="pt-endereco">${esc(g.local.endereco || 'Seu endereço aqui')}</div>${g.local.referencia ? `<div class="pt-ref">${esc(g.local.referencia)}</div>` : ''}`)}
       <p class="pt-texto menor">Programe-se com antecedência para chegar no horário.</p><div class="pt-espaco"></div>${rodape(e)}`);
+    // agendar: só o QR Code do link de agendamento (sem o endereço escrito, 1.52).
     const qr = window.PIX && window.PIX.qrSvg ? window.PIX.qrSvg(link) : '';
-    pag('agendar', `${titulo(g.agendar.titulo, O)}<div class="pt-espaco"></div>${qr ? `<div class="pt-qr-link">${qr}</div>` : ''}<div class="pt-link">${esc(link.replace(/^https?:\/\//, ''))}</div>
+    pag('agendar', `${titulo(g.agendar.titulo, O)}<div class="pt-espaco"></div>${qr ? `<div class="pt-qr-link">${qr}</div>` : ''}
       <p class="pt-texto menor">${esc(g.agendar.texto)}</p><div class="pt-espaco"></div>${rodape(e)}`);
     pag('final', `<div class="pt-espaco"></div>${titulo(g.final.titulo, O)}<p class="pt-texto grande">${esc(g.final.texto)}</p><div class="pt-espaco"></div>${temFoto && g.final.foto ? foto(P.foto, 'pt-foto-redonda') : logo(e)}<div class="pt-assina" style="font-size:${Math.min(13, 165 / Math.max(1, nomeBonito(e.nome || e.profissional).length)).toFixed(1)}cqw">${esc(nomeBonito(e.nome || e.profissional))}</div>${divisor()}${e.whatsapp ? `<div class="pt-zap">${esc(foneBonito(e.whatsapp))}</div>` : ''}`);
     return out.join('');
@@ -336,10 +356,13 @@
         <div class="col-7"><label class="form-label small fw-600 mb-1">Mês do protocolo</label><select class="form-select" id="ptMes">${mesOpts}</select></div>
         <div class="col-5"><label class="form-label small fw-600 mb-1">Ano</label><input class="form-control" id="ptAno" type="number" value="${P.ano}"></div>
         <div class="col-12"><label class="form-label small fw-600 mb-1">Enfeites</label><select class="form-select" id="ptTema">
-          <option value="" ${!P.tema ? 'selected' : ''}>Automático (Natal em dezembro)</option><option value="natal" ${P.tema === 'natal' ? 'selected' : ''}>Natal: bolas, flocos e árvore dourada</option>
+          <option value="" ${!P.tema ? 'selected' : ''}>Automático (Natal em dezembro na agenda e no fim de ano)</option><option value="natal" ${P.tema === 'natal' ? 'selected' : ''}>Natal: bolas, flocos e árvore dourada</option>
           <option value="elegante" ${P.tema === 'elegante' ? 'selected' : ''}>Elegante: só estrelinhas douradas</option>
           <option value="folhas" ${P.tema === 'folhas' ? 'selected' : ''}>Folhas: galhinhos dourados nos cantos</option>
-          <option value="limpo" ${P.tema === 'limpo' ? 'selected' : ''}>Limpo: sem enfeites</option></select></div></div>
+          <option value="limpo" ${P.tema === 'limpo' ? 'selected' : ''}>Limpo: sem enfeites</option></select></div>
+        <div class="col-12"><label class="form-label small fw-600 mb-1">Cores</label>
+          <div class="pt-paletas" id="ptPaletas">${[['', 'Minhas cores', valida(e.cor_principal, '#B76E79'), valida(e.cor_destaque, '#C9A45C')], ...Object.entries(PALETAS).map(([k, x]) => [k, ...x])]
+            .map(([k, nome, a, b]) => `<button type="button" data-paleta="${k}" class="${(P.paleta || '') === k ? 'ativo' : ''}" title="${nome}"><i style="background:linear-gradient(135deg, ${a} 50%, ${b} 50%)"></i><span>${nome}</span></button>`).join('')}</div></div></div>
         <div class="small muted mt-2">Logo, cores, horários, sinal e Pix vêm do seu cadastro. Para trocar a logo ou as cores, vá em <a href="#aparencia">Personalizar</a>.</div></div>
       <div class="card-db mb-3"><label class="form-label small fw-600 mb-1">Sua foto (opcional)</label>
         <div class="d-flex gap-3 align-items-center">
@@ -410,10 +433,11 @@
         <div class="d-flex gap-2 flex-wrap"><button class="btn btn-soft btn-sm" id="ptRestaurar"><i class="bi bi-arrow-counterclockwise me-1"></i>Voltar ao padrão</button>
           <button class="btn btn-rose" id="ptBaixar"><i class="bi bi-file-earmark-arrow-down me-1"></i>Baixar PDF</button></div></div>
       <div class="pt-grade"><div id="ptEditor"></div><div><div class="pt-paginas" id="ptPaginas"></div></div></div>`;
-    const corP = cores(e);
+    let corP = cores(e, P.paleta);
 
     const desenhar = () => {
       const area = $('#ptPaginas');
+      corP = cores(e, P.paleta);
       area.innerHTML = paginasHtml(e, P, corP, link);
       $$('.pt-pag', area).forEach(p => Object.entries(corP.vars).forEach(([k, v]) => p.style.setProperty(k, v)));
     };
@@ -445,6 +469,8 @@
       };
       $('#ptMes').onchange = () => { P.mes = Number($('#ptMes').value); diasEditor(); desenhar(); salvar(); };
       $('#ptTema').onchange = () => { P.tema = $('#ptTema').value; desenhar(); salvar(); };
+      $('#ptPaletas').onclick = (ev) => { const b = ev.target.closest('[data-paleta]'); if (!b) return; P.paleta = b.dataset.paleta;
+        $$('#ptPaletas button').forEach(x => x.classList.toggle('ativo', x === b)); desenhar(); salvar(); };
       $('#ptModelo').onchange = () => {
         const m = MODELOS[$('#ptModelo').value]; P.modelo = $('#ptModelo').value;
         Object.keys(P.paginas).forEach(k => { P.paginas[k].on = m.paginas.includes(k); });
