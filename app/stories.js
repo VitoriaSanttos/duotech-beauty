@@ -48,14 +48,16 @@
   const MAX_HORAS = 15;   // mais que isso não cabe bonito na arte
 
   // ---------- a arte ----------
-  // topo: logo (ou foto) e nome do studio. rodape: o link de agendamento.
+  // topo: logo (ou foto) e nome do studio. rodape: a caixinha do link, onde a
+  // profissional cola a figurinha de link do Instagram. O endereço escrito por
+  // baixo só aparece se ela ligar (link vazio = sem endereço).
   function topo(e) {
     const img = e.logo_url || e.foto_url;
     return `<div class="st-topo">${img ? `<div class="st-logo" style="background-image:${D.cssUrl(img)}"></div>` : ''}<div class="st-nome">${esc(e.nome)}</div></div>`;
   }
   // A letra do link diminui quando o endereço é comprido, para caber numa linha só.
   const rodape = (link, txt) => { const curto = String(link).replace(/^https?:\/\//, '');
-    return `<div class="st-rodape"><div class="st-botao">${esc(txt)}</div><div class="st-link" style="font-size:${Math.min(3.8, 150 / curto.length).toFixed(2)}cqw">${esc(curto)}</div></div>`; };
+    return `<div class="st-rodape"><div class="st-botao">${esc(txt)}</div>${curto ? `<div class="st-link" style="font-size:${Math.min(3.8, 150 / curto.length).toFixed(2)}cqw">${esc(curto)}</div>` : ''}</div>`; };
 
   function arteHoras(e, S, link) {
     const horas = S.horas.filter(t => !S.fora.has(t));
@@ -135,7 +137,7 @@
     const servs = rs.data || [];
     const avals = (ra.data || []).filter(a => a.publica !== false && Number(a.nota) >= 4 && String(a.comentario || '').trim());
     const S = { modelo: 'horas', estilo: 'claro', dia: dias[0], servico: servs[0]?.id || '', mostrarServ: false, horas: [], fora: new Set(), servs, titulo: 'Horários livres',
-      servicoD: servs[0]?.id || '', tituloD: 'Em destaque', frase: 'Reserve o seu horário', mostrarPreco: true,
+      servicoD: servs[0]?.id || '', tituloD: 'Em destaque', frase: 'Reserve o seu horário', mostrarPreco: true, mostrarLink: false,
       avals, aval: avals[0]?.id || '', tituloA: 'O que dizem' };
     const pedido = new URLSearchParams((location.hash.split('?')[1] || '')).get('modelo');
     if (['horas', 'servico', 'avaliacao'].includes(pedido)) S.modelo = pedido;
@@ -154,7 +156,9 @@
           <div id="stCampos"></div>
           <label class="form-label mt-3">Cores</label>
           <div class="filtros mb-1" id="stEstilos"><button data-e="claro">Fundo claro</button><button data-e="cor">Fundo na minha cor</button></div>
-          <div class="small muted">As cores e a logo vêm de Mais → Personalizar.</div>
+          <div class="small muted mb-3">As cores e a logo vêm de Mais → Personalizar.</div>
+          <div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" id="stMostrarLink"><label class="form-check-label" for="stMostrarLink">Escrever o endereço do link na arte</label></div>
+          <div class="small muted">No Instagram, deixe desligado e cole a figurinha de link em cima do botão da arte. Ligue para o status do WhatsApp, onde não tem figurinha de link.</div>
         </div>
         <div class="st-lado">
           <div class="st-arte" id="stArte"></div>
@@ -169,7 +173,7 @@
       const arte = $('#stArte');
       arte.className = `st-arte st-${S.estilo}`;
       Object.entries(cores(e, S.estilo)).forEach(([k, v]) => arte.style.setProperty(k, v));
-      arte.innerHTML = `<div class="st-luz"></div><div class="st-conteudo">${(S.modelo === 'horas' ? arteHoras : S.modelo === 'servico' ? arteServico : arteAvaliacao)(e, S, link)}</div>`;
+      arte.innerHTML = `<div class="st-luz"></div><div class="st-conteudo">${(S.modelo === 'horas' ? arteHoras : S.modelo === 'servico' ? arteServico : arteAvaliacao)(e, S, S.mostrarLink ? link : '')}</div>`;
       $$('#stModelos button').forEach(b => b.classList.toggle('ativo', b.dataset.m === S.modelo));
       $$('#stEstilos button').forEach(b => b.classList.toggle('ativo', b.dataset.e === S.estilo));
     };
@@ -242,6 +246,7 @@
     };
 
     $('#stModelos').onclick = (ev) => { const b = ev.target.closest('[data-m]'); if (!b) return; S.modelo = b.dataset.m; montarCampos(); desenhar(); };
+    $('#stMostrarLink').onchange = () => { S.mostrarLink = $('#stMostrarLink').checked; desenhar(); };
     $('#stEstilos').onclick = (ev) => { const b = ev.target.closest('[data-e]'); if (!b) return; S.estilo = b.dataset.e; desenhar(); };
     montarCampos(); desenhar();
 

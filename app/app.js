@@ -541,7 +541,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
-    { v: '1.52', ic: 'bi-instagram', cor: '#C2477A', t: 'Gerar stories', s: 'Mais → Gerar stories: artes prontas com seus horários livres do dia, um serviço em destaque ou uma avaliação de cliente, com sua logo, suas cores e seu link. É só baixar e postar', href: '#stories' },
+    { v: '1.52', ic: 'bi-instagram', cor: '#C2477A', t: 'Gerar stories', s: 'Mais → Gerar stories: artes prontas com seus horários livres do dia, um serviço em destaque ou uma avaliação de cliente, com sua logo e suas cores. É só baixar, postar e colar a figurinha de link do Instagram no botão', href: '#stories' },
     { v: '1.51', ic: 'bi-cash-coin', cor: '#3E9C74', t: 'Sinal com valor fixo', s: 'Serviços → Sinal e Pix → "Valor do sinal": escolha "Valor fixo" (ex.: R$ 30) para reservar qualquer horário, em vez de uma % do serviço', href: '#servicos?aba=sinal' },
     { v: '1.49', ic: 'bi-person-bounding-box', cor: '#9C6B53', t: 'Protocolo com sua foto e novos modelos', s: 'Meu protocolo: coloque sua foto na capa, escolha o modelo (Agenda do mês, Regras do studio ou Guia de cuidados) e use as páginas novas: Sobre mim, valores, cuidados, manutenção e QR Code do link', href: '#protocolo' },
     { v: '1.48', ic: 'bi-hand-thumbs-up', cor: '#6B8F71', t: 'A cliente confirma pelo link', s: 'Horários → "Pedir para a cliente confirmar pelo link": quando você marca o horário, a mensagem leva um link. Ela toca em Confirmar e a agenda fica Confirmado sozinha', href: '#servicos?aba=horarios' },
