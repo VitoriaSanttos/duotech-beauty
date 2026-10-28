@@ -246,7 +246,8 @@
       return;
     }
     // BUSCAR (parte 1): os serviços do studio, com as regras de retorno.
-    const { data: servs, error } = await sb.from('servicos').select('id, nome, categoria, retorno_horas, retorno_nome, retorno_min, cuidados').eq('empresa_id', app.empresa.id);
+    // select('*'): traz também as orientações (1.53) sem quebrar um banco que ainda não tem a coluna
+    const { data: servs, error } = await sb.from('servicos').select('*').eq('empresa_id', app.empresa.id);
     if (error) throw error;
     // sQuimica = serviços com prazo de retorno (as "químicas").
     // idsCabelo = serviços de cabelo (categoria cabelo ou com retorno), para o
@@ -318,6 +319,16 @@
         "A cliente precisa voltar depois". Ao concluir, o sistema já oferece marcar a lavagem de 72h e manda os cuidados no WhatsApp.</div>
         <a href="#servicos" class="btn btn-soft btn-sm mt-2"><i class="bi bi-magic me-1"></i>Ir para Serviços</a></div></div>` : ''}
 
+      <div class="card-db p-2 mb-3">
+        <div class="cab-t"><i class="bi bi-clipboard2-heart me-1"></i>Orientações dos procedimentos</div>
+        <div class="small muted px-1 mb-1">O que você escrever aqui aparece para a cliente no link assim que ela escolhe o procedimento (ela marca "Li as orientações" antes de confirmar) e vai junto no lembrete do WhatsApp.</div>
+        <div class="lista">${(servs || []).filter(s => s.ativo !== false && (s.categoria === 'cabelo' || s.retorno_horas)).sort((x, y) => (!!y.retorno_horas - !!x.retorno_horas) || x.nome.localeCompare(y.nome)).map(s => `<div class="item">
+            <div class="corpo"><div class="t">${esc(s.nome)}</div>
+              <div class="s">${String(s.orientacoes || '').trim() ? `<span style="color:var(--ok)"><i class="bi bi-check-circle me-1"></i>${esc(String(s.orientacoes).trim().split('\n').filter(Boolean).slice(0, 2).join(' · ').slice(0, 90))}…</span>` : '<span class="muted">Sem orientações para a cliente</span>'}</div></div>
+            <button class="btn ${String(s.orientacoes || '').trim() ? 'btn-soft' : 'btn-rose'} btn-sm flex-shrink-0" data-orient="${s.id}"><i class="bi bi-pencil me-1"></i>${String(s.orientacoes || '').trim() ? 'Editar' : 'Escrever'}</button>
+          </div>`).join('') || '<div class="vazio py-3"><i class="bi bi-scissors"></i>Cadastre seus serviços de cabelo em Serviços.</div>'}</div>
+      </div>
+
       <div class="card-db p-2 mb-3 cab-pend">
         <div class="cab-t"><i class="bi bi-exclamation-circle me-1"></i>Precisa marcar o retorno</div>
         <div class="lista">${pendentes.map(a => {
@@ -375,6 +386,10 @@
       const a = pendentes.find(x => x.id === el.dataset.cuid);
       el.href = linkWa(a.clientes.whatsapp, msgCuidados(app, a.clientes, a, servDe(a.servico_id), null));
     });
+    // Orientações (1.53): abre a janela de escrever/editar o protocolo do procedimento.
+    $$('[data-orient]', box).forEach(b => b.onclick = async () => {
+      if (await editarOrientacoes(servDe(b.dataset.orient))) app.recarregarPagina();
+    });
     // Botão Marcar: abre a janela de retorno; se marcou, recarrega o painel.
     $$('[data-marcar]', box).forEach(b => b.onclick = async () => {
       const a = pendentes.find(x => x.id === b.dataset.marcar);
@@ -390,6 +405,41 @@
     });
   }
 
+  // editarOrientacoes(s): janela para a cabeleireira escrever as orientações do
+  // procedimento (ex.: "Não lave o cabelo por 72 horas"). Grava em
+  // servicos.orientacoes. Devolve uma Promise que resolve true se salvou.
+  function editarOrientacoes(s) {
+    if (!$('#mOrient')) document.body.insertAdjacentHTML('beforeend', '<div class="modal fade" id="mOrient" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"></div></div>');
+    $('#mOrient .modal-dialog').innerHTML = `<div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-clipboard2-heart me-1" style="color:var(--rose)"></i>Orientações · ${esc(s.nome)}</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <p class="small muted mb-2">A cliente vê este texto no link quando escolhe <b>${esc(s.nome)}</b>, marca "Li as orientações" e recebe de novo no lembrete do WhatsApp. Escreva do seu jeito: cada linha com • vira um item.</p>
+        <textarea class="form-control" id="orTexto" rows="11" maxlength="1500" placeholder="Ex.: • Não lave o cabelo por 72 horas">${esc(s.orientacoes || '')}</textarea>
+        <div class="d-flex justify-content-between align-items-center mt-1">
+          <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="orModelo"><i class="bi bi-magic me-1"></i>Usar um modelo pronto</button>
+          <span class="small muted" id="orConta"></span></div>
+      </div>
+      <div class="modal-footer"><button type="button" class="btn btn-ghost" data-bs-dismiss="modal">Cancelar</button>
+        <button type="button" class="btn btn-rose" id="orOk"><i class="bi bi-check-lg me-1"></i>Salvar orientações</button></div></div>`;
+    const el = $('#mOrient'), m = bootstrap.Modal.getOrCreateInstance(el);
+    const conta = () => { $('#orConta').textContent = $('#orTexto').value.length + '/1500'; };
+    $('#orTexto').oninput = conta; conta();
+    $('#orModelo').onclick = () => {
+      if ($('#orTexto').value.trim() && !confirm('Trocar o texto atual pelo modelo?')) return;
+      $('#orTexto').value = window.ORIENT_MODELO ? window.ORIENT_MODELO('cabelo', s.retorno_horas || 72) : (window.CUIDADOS_PADRAO ? window.CUIDADOS_PADRAO(s.retorno_horas) : ''); conta();
+    };
+    let salvou = false;
+    $('#orOk').onclick = async () => {
+      const btn = $('#orOk'); carregando(btn, true, 'Salvando...');
+      const txt = $('#orTexto').value.trim() || null;
+      const { error: e } = await sb.from('servicos').update({ orientacoes: txt }).eq('id', s.id);
+      carregando(btn, false);
+      if (e) return toast(/orientacoes/.test(e.message || '') ? 'Falta atualizar o banco (versão 1.53) para salvar as orientações.' : erroPt(e), 'erro');
+      salvou = true; toast(txt ? 'Orientações salvas! A cliente já vê no link. 💖' : 'Orientações apagadas.', 'ok'); m.hide();
+    };
+    return new Promise(res => { el.addEventListener('hidden.bs.modal', () => res(salvou), { once: true }); m.show(); });
+  }
+
   // Publica as funções para app.js e agenda.js usarem.
-  window.CABELO = { revelar, oferecerRetorno, editarFicha, msgCuidados };
+  window.CABELO = { revelar, oferecerRetorno, editarFicha, msgCuidados, editarOrientacoes };
 })();

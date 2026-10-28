@@ -715,6 +715,7 @@
         ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}${S.cidade ? `<div class="muted small">${esc(S.cidade)}</div>` : ''}</div></div>` : ''}
         ${E.relampago ? '<a href="#" class="small" id="sairRelampago">Escolher outro horário</a>' : '<a href="#horario" class="small">Trocar horário</a>'}
       </div>
+      ${orientHtml(s, !E.remarcar)}
       ${E.remarcar || E.relampago || !S.cupons ? '' : `<div class="card-db cupom-box">
         ${E.cupom ? `<div class="d-flex align-items-center gap-2"><i class="bi bi-ticket-perforated fs-4" style="color:var(--rose)"></i>
             <div class="flex-grow-1"><b style="color:var(--plum)">Cupom ${esc(E.cupom.codigo)} aplicado!</b><div class="muted small">${esc(E.cupom.texto)} · você economiza ${moeda(E.cupom.desconto)}</div></div>
@@ -795,6 +796,32 @@
     op.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.pagarSinal = b.dataset.p === '1'; marcar(); } };
   }
 
+  // ORIENTAÇÕES DO PROCEDIMENTO (1.53)
+  // orientHtml(s, pedirOk): o "protocolo" que a profissional escreveu no
+  // serviço (Serviços ou Painel Cabelo), ex.: "Não lave o cabelo por 72 horas".
+  // Aparece sozinho quando a cliente escolhe o procedimento. Em um agendamento
+  // novo, ela marca "Li as orientações" antes de confirmar (pedirOk = true).
+  // POR QUÊ? A cliente chega sabendo os cuidados e o resultado dura mais.
+  function orientHtml(s, pedirOk) {
+    const txt = s && String(s.orientacoes || '').trim();
+    if (!txt) return '';
+    return `<div class="card-db orient-box" id="orientBox">
+      <div class="orient-tit"><i class="bi bi-clipboard2-heart"></i><b>Orientações para o seu ${esc(s.nome)}</b></div>
+      <div class="orient-txt">${esc(txt)}</div>
+      ${pedirOk ? `<label class="orient-ok"><input type="checkbox" id="orientOk"${E.orientLida === s.id ? ' checked' : ''}> <span>Li as orientações e vou seguir</span></label>` : ''}
+    </div>`;
+  }
+  // a marcação sobrevive a redesenhar a tela (ex.: aplicar cupom)
+  document.addEventListener('change', (ev) => { if (ev.target.id === 'orientOk') E.orientLida = ev.target.checked && E.servico ? E.servico.id : null; });
+  function orientFaltaLer() {
+    const ok = $('#orientOk');
+    if (!ok || ok.checked) return false;
+    toast('Antes de confirmar, leia as orientações e marque "Li as orientações".', 'info');
+    $('#orientBox').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    $('#orientBox').classList.add('piscar'); setTimeout(() => { const b = $('#orientBox'); if (b) b.classList.remove('piscar'); }, 1600);
+    return true;
+  }
+
   // tolerância de atraso do studio (1.36)
   // tolHtml(): aviso "Tolerância de 15 min de atraso..." (só se o studio
   // configurou). POR QUÊ mostrar antes de confirmar? Para a regra ficar clara
@@ -839,7 +866,9 @@
   // Resposta de sucesso, ex.: { id: 'ab12...', servico: 'Manicure',
   //   inicio: '2026-10-15T17:00:00Z', sinal: 20, sinal_ate: '...' }
   async function confirmar() {
-    const btn = $('#btnConfirmar'); carregando(btn, true, 'Confirmando...');
+    const btn = $('#btnConfirmar');
+    if (orientFaltaLer()) return;
+    carregando(btn, true, 'Confirmando...');
     try {
       const r = E.remarcar
         ? await rpc('cliente_remarcar', { p_slug: slug, p_token: conta && conta.token, p_agendamento: E.remarcar.id, p_inicio: E.horario })
@@ -869,7 +898,8 @@
       funcao('notificar', { agendamento_id: r.id }).catch(() => {});   // avisa o celular da profissional
       // Guarda o resultado em E.feito para a tela #pronto. O "...r" copia todos
       // os campos da resposta e depois ajustamos alguns (remarcação não cobra sinal).
-      E.feito = { ...r, sinal: E.remarcar ? 0 : Number(r.sinal || 0), remarcado: !!E.remarcar, duracao: E.servico.duracao_min, preco: E.servico.preco };
+      E.feito = { ...r, sinal: E.remarcar ? 0 : Number(r.sinal || 0), remarcado: !!E.remarcar, duracao: E.servico.duracao_min, preco: E.servico.preco, orientacoes: String(E.servico.orientacoes || '').trim() };
+      E.orientLida = null;
       if (E.relampago) { S.relampago = (S.relampago || []).filter(x => x.id !== E.relampago.id); E.relampago = null; }
       E.remarcar = null;
       location.hash = '#pronto';
@@ -1000,6 +1030,7 @@
           ${S.endereco ? `<div class="linha-r"><i class="bi bi-geo-alt"></i><div>${esc(S.endereco)}</div></div>` : ''}
         </div>
         ${tolHtml('mt-3 text-start')}
+        ${f.orientacoes ? `<div class="orient-box text-start mt-3"><div class="orient-tit"><i class="bi bi-clipboard2-heart"></i><b>Não esqueça das orientações</b></div><div class="orient-txt">${esc(f.orientacoes)}</div><div class="muted small mt-2">Elas também vão junto quando você salvar o horário na agenda do celular.</div></div>` : ''}
         <div class="d-grid gap-2 mt-3">
           <div class="d-flex gap-2">
             <a class="btn btn-soft flex-fill" target="_blank" rel="noopener" href="${linkGoogle(f, ini, fim)}"><i class="bi bi-google me-1"></i>Google Agenda</a>
@@ -1020,7 +1051,7 @@
   const utc = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
   function linkGoogle(f, ini, fim) {
     const p = new URLSearchParams({ action: 'TEMPLATE', text: `${f.servico} — ${S.nome}`, dates: `${utc(ini)}/${utc(fim)}`,
-      details: `Agendado pelo link ${location.origin}/${slug}`, location: [S.endereco, S.cidade].filter(Boolean).join(', ') });
+      details: (f.orientacoes ? `Orientações:\n${f.orientacoes}\n\n` : '') + `Agendado pelo link ${location.origin}/${slug}`, location: [S.endereco, S.cidade].filter(Boolean).join(', ') });
     return 'https://calendar.google.com/calendar/render?' + p.toString();
   }
   // baixarIcs(...): cria na hora um arquivo "meu-horario.ics" (formato padrão
@@ -1029,10 +1060,12 @@
   // e ponto-e-vírgula, que têm significado especial nesse formato.
   // Blob = um "arquivo" criado na memória; createObjectURL dá um link para ele.
   const icsTxt = (t) => String(t || '').replace(/[\r\n]+/g, ' ').replace(/([,;\\])/g, '\\$1');
+  // na descrição, as quebras de linha viram "\n" (o padrão do formato) para a lista continuar em linhas
+  const icsDesc = (t) => String(t || '').replace(/([,;\\])/g, '\\$1').replace(/\r?\n/g, '\\n');
   function baixarIcs(f, ini, fim) {
     const txt = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//DuoTech Beauty//PT-BR', 'BEGIN:VEVENT',
       `UID:${f.id}@duotechbeauty`, `DTSTAMP:${utc(new Date())}`, `DTSTART:${utc(ini)}`, `DTEND:${utc(fim)}`,
-      `SUMMARY:${icsTxt(f.servico + ' — ' + S.nome)}`, `LOCATION:${icsTxt([S.endereco, S.cidade].filter(Boolean).join(', '))}`,
+      `SUMMARY:${icsTxt(f.servico + ' — ' + S.nome)}`, ...(f.orientacoes ? [`DESCRIPTION:${icsDesc('Orientações: ' + f.orientacoes)}`] : []), `LOCATION:${icsTxt([S.endereco, S.cidade].filter(Boolean).join(', '))}`,
       'BEGIN:VALARM', 'TRIGGER:-PT2H', 'ACTION:DISPLAY', 'DESCRIPTION:Seu horário é daqui a 2 horas', 'END:VALARM',
       'END:VEVENT', 'END:VCALENDAR'].join('\r\n');
     const url = URL.createObjectURL(new Blob([txt], { type: 'text/calendar;charset=utf-8' }));
@@ -1131,6 +1164,8 @@
               <span class="selo ${a.status}">${NOME[a.status]}</span>
             </div>
             ${sinalConta(a)}
+            ${(() => { const sv = (S.servicos || []).find(x => x.id === a.servico_id); const o = sv && String(sv.orientacoes || '').trim();
+              return o ? `<details class="orient-det mt-2"><summary><i class="bi bi-clipboard2-heart me-1"></i>Orientações do procedimento</summary><div class="orient-txt">${esc(o)}</div></details>` : ''; })()}
             ${a.pode_mexer ? `<div class="d-flex gap-2 mt-2">
                 <button class="btn btn-soft btn-sm flex-fill" data-rem="${a.id}"><i class="bi bi-arrow-repeat me-1"></i>Remarcar</button>
                 <button class="btn btn-ghost btn-sm flex-fill" data-can="${a.id}">Cancelar</button></div>`

@@ -1143,8 +1143,16 @@
   const linkConfirmar = (a) => APP.empresa.pedir_confirmacao && a && a.status === 'agendado' && a.confirmar_token
     ? `${APP.linkAgendamento()}#cf/${a.id}/${a.confirmar_token}` : '';
   const pedirConf = (a, padrao) => linkConfirmar(a) ? `👉 Toque aqui para *confirmar*:\n${linkConfirmar(a)}` : padrao;
+  // ORIENTAÇÕES DO PROCEDIMENTO (1.53): o texto do serviço (Serviços ou Painel
+  // Cabelo) vai junto na confirmação e no lembrete. Ex.: "Não lave o cabelo por 72 horas".
+  const linhaOrient = (a) => {
+    const id = a && (a.servico_id || (Array.isArray(a) && a[0] && a[0].servico_id));
+    const s = id && servicos.find(x => x.id === id);
+    const txt = s && String(s.orientacoes || '').trim();
+    return txt ? `\n\n📋 *Orientações para o seu ${s.nome}:*\n${txt}` : '';
+  };
   const msgConfirmacao = (nome, itens, d, a) =>
-    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}${linhaTol()}\n\n${pedirConf(a, 'Você *confirma*? 💖')}\n_${APP.empresa.nome}_`;
+    `Oi, ${pn(nome)}! ✨ Seu horário está agendado:\n\n${fichaAgendamento(nome, itens, d)}${linhaTol()}${linhaOrient(a)}\n\n${pedirConf(a, 'Você *confirma*? 💖')}\n_${APP.empresa.nome}_`;
   const msgSerie = (nome, serv, datas) =>
     `Oi, ${pn(nome)}! ✨ Seu horário fixo de *${serv}* está marcado:\n\n${datas.map(d => `📅 ${new Date(d).toLocaleDateString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit' }).replace('.', '')} às ${horaBR(d)}`).join('\n')}${endereco()}\n\nQualquer imprevisto, me avise por aqui. 💖\n_${APP.empresa.nome}_`;
   // próxima vez do horário fixo: a cada N dias ou todo mês no mesmo dia (31 vira o último dia do mês)
@@ -1157,7 +1165,7 @@
   }
   // Lembrete e aviso de remarcação: textos curtos, com o dia escrito por quando().
   const msgLembrete = (nome, serv, d, a) =>
-    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. ${linkConfirmar(a) ? `😊\n\n${pedirConf(a)}` : 'Posso confirmar? 😊'}${linhaTol()}`;
+    `Oi, ${pn(nome)}! Passando para lembrar do seu horário de *${serv}* ${quando(d)}. ${linkConfirmar(a) ? `😊\n\n${pedirConf(a)}` : 'Posso confirmar? 😊'}${linhaTol()}${linhaOrient(a)}`;
   const msgRemarcacao = (nome, serv, d, a) =>
     `Oi, ${pn(nome)}! Seu horário de *${serv}* foi remarcado para *${quando(d)}*. ${linkConfirmar(a) ? `\n\n${pedirConf(a)}` : 'Fica bom para você? 💖'}`;
   // PEDIR AVALIAÇÃO: só funciona se o plano tem a vitrine (o link público),
