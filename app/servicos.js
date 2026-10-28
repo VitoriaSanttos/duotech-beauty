@@ -77,6 +77,33 @@
 • Se puder, durma de barriga para cima
 • Manutenção a cada 15 a 21 dias`;
 
+  // ORIENTAÇÕES DO PROCEDIMENTO (1.53): o "protocolo" que a cliente vê no link
+  // ao escolher o serviço (e marca "Li as orientações" antes de confirmar).
+  // Também vai no lembrete do WhatsApp. Modelos prontos, que a profissional edita:
+  const ORIENT_QUIMICA = (h) => `ANTES DO PROCEDIMENTO
+• Me avise se fez coloração, descoloração ou outra química nos últimos meses
+• Venha com o cabelo seco, sem creme e sem óleo
+• Reserve o tempo todo do atendimento
+
+DEPOIS DO PROCEDIMENTO
+• Não lave o cabelo por ${h || 72} horas
+• Não prenda: nada de elástico, piranha, grampo ou boné
+• Não coloque o cabelo atrás da orelha
+• Evite suor, chuva, piscina e mar nesse período
+• Use os produtos indicados na manutenção`;
+  const ORIENT_LASH = `ANTES DO PROCEDIMENTO
+• Venha sem maquiagem nos olhos
+• Se usa lente de contato, traga o estojo
+
+DEPOIS DO PROCEDIMENTO
+` + CUIDADOS_LASH;
+  const ORIENT_GERAL = `ANTES DO PROCEDIMENTO
+• Chegue com 5 minutos de antecedência
+
+DEPOIS DO PROCEDIMENTO
+• `;
+  window.ORIENT_MODELO = (cat, h) => cat === 'cilios' ? ORIENT_LASH : cat === 'cabelo' ? ORIENT_QUIMICA(h) : ORIENT_GERAL;
+
   // DIAS é um ARRAY (lista entre colchetes [ ]). Cada item é outro array
   // com [número do dia, nome]. No JavaScript domingo é 0, segunda é 1...
   // Colocamos domingo por último para a tela começar na segunda.
@@ -320,6 +347,11 @@
                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sCuidLashPadrao"><i class="bi bi-magic me-1"></i>Usar o texto sugerido</button>
               </div></div>
               <div class="col-12"><div class="ret-quimica">
+                <label class="form-label mb-1" for="sOrient"><b><i class="bi bi-clipboard2-heart me-1"></i>Orientações para a cliente</b> <span class="muted small">(aparecem no link quando ela escolhe este serviço e vão no lembrete)</span></label>
+                <textarea class="form-control" id="sOrient" rows="6" maxlength="1500" placeholder="Ex.: Não lave o cabelo por 72 horas depois do procedimento. Deixe em branco para não mostrar."></textarea>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sOrientModelo"><i class="bi bi-magic me-1"></i>Usar um modelo pronto (você pode mudar tudo)</button>
+              </div></div>
+              <div class="col-12"><div class="ret-quimica">
                 <div class="form-check form-switch mb-0"><input class="form-check-input" type="checkbox" id="sPromo">
                   <label class="form-check-label" for="sPromo"><b>Promoção em destaque no link</b> <span class="muted small">(aparece no topo, com a foto)</span></label></div>
                 <div class="row g-2 mt-1 d-none" id="sPromoBox">
@@ -388,6 +420,12 @@
       $('#sLashCol').classList.toggle('d-none', !lash);
     };
     $('#sCat').onchange = verBlocos; verBlocos();
+    // orientações do procedimento (1.53): o modelo usa a categoria e as horas do retorno
+    $('#sOrient').value = s?.orientacoes || '';
+    $('#sOrientModelo').onclick = () => {
+      if ($('#sOrient').value.trim() && !confirm('Trocar o texto atual pelo modelo?')) return;
+      $('#sOrient').value = window.ORIENT_MODELO($('#sCat').value, $('#sRetQ').checked ? $('#sRetH').value : 72);
+    };
     $('#sCuidLash').value = s?.categoria === 'cilios' ? (s?.cuidados || '') : '';
     $('#sCuidLashPadrao').onclick = () => { $('#sCuidLash').value = CUIDADOS_LASH; };
     // RETORNO PÓS-QUÍMICA: se o serviço tem retorno_horas, a chave vem ligada.
@@ -504,6 +542,10 @@
         // Os cuidados só são gravados para o tipo de serviço que mostra o bloco
         // (lash ou cabelo). Object.assign "soma" campos novos ao objeto dados.
         if ($('#sPromo').checked && !dados.promo_ate) throw new Error('Escolha até quando vale a promoção.');
+        // orientações (1.53): só manda o campo se tiver texto ou se o serviço já tinha
+        // (assim um banco ainda sem a atualização 1.53 continua salvando o resto)
+        const orient = $('#sOrient').value.trim();
+        if (orient || (s && s.orientacoes)) dados.orientacoes = orient || null;
         if (lash) dados.cuidados = $('#sCuidLash').value.trim() || null;
         if (cabelo) Object.assign(dados, {
           retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,

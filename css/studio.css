@@ -359,3 +359,15 @@ body.tema-rosa {
 .tema-rosa .barra-agendar { background: transparent; border: 0; }
 .tema-rosa .barra-agendar .btn-rose { height: 54px; box-shadow: 0 16px 30px -14px var(--rose); }
 .tema-rosa .barra-agendar .btn-wa { border-radius: 50%; width: 54px; height: 54px; }
+
+/* ===== Orientações do procedimento (1.53) ===== */
+.orient-box { border: 1.5px solid var(--rose); background: var(--nude-2); border-radius: 16px; padding: 1rem 1.1rem; }
+.orient-tit { display: flex; gap: .5rem; align-items: center; color: var(--plum); margin-bottom: .5rem; }
+.orient-tit i { color: var(--rose); font-size: 1.15rem; }
+.orient-txt { white-space: pre-line; font-size: .92rem; line-height: 1.55; color: var(--ink); }
+.orient-ok { display: flex; gap: .55rem; align-items: center; margin-top: .85rem; padding: .65rem .8rem; border-radius: 12px; background: var(--card); font-weight: 600; color: var(--plum); cursor: pointer; }
+.orient-ok input { width: 1.25rem; height: 1.25rem; accent-color: var(--rose); flex-shrink: 0; }
+.orient-box.piscar { animation: orientPiscar .5s ease-in-out 3; }
+@keyframes orientPiscar { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--rose) 40%, transparent); } }
+.orient-det summary { cursor: pointer; font-size: .85rem; font-weight: 600; color: var(--plum); }
+.orient-det .orient-txt { margin-top: .4rem; padding: .6rem .75rem; border-radius: 10px; background: var(--nude-2); font-size: .85rem; }
