@@ -377,13 +377,13 @@
     // Histórico: cada atendimento com data, serviço, valor, aviso de "não pago"
     // e o resumo/botão da ficha técnica (fichatec.js) nos concluídos.
     const abas = {
-      historico: () => f.historico.length ? `<div class="lista">${f.historico.map(a => `
+      historico: () => `<div class="d-flex justify-content-between align-items-center mb-2 gap-2"><span class="muted small">Errou algo? Toque em <i class="bi bi-pencil"></i> para corrigir.</span>${window.CORRIGIR ? '<button class="btn btn-soft btn-sm" id="fRegistrar"><i class="bi bi-plus-lg me-1"></i>Registrar atendimento</button>' : ''}</div>` + (f.historico.length ? `<div class="lista">${f.historico.map(a => `
           <div class="item"><div class="hora" style="min-width:64px;font-size:.78rem">${new Date(a.inicio).toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' })}</div>
             <div class="corpo"><div class="t">${esc(a.servico)}</div><div class="s">${horaBR(a.inicio)} · ${moeda(a.valor)}${a.status === 'concluido' && !a.pago ? ' · <b class="text-danger">não pago</b>' : ''}</div>
               ${window.FICHA_TEC && FICHA_TEC.disponivel(APP) ? FICHA_TEC.resumoHtml(a) : ''}
               ${window.FICHA_TEC && FICHA_TEC.disponivel(APP) && a.status === 'concluido' ? `<button class="btn btn-link btn-sm p-0 text-decoration-none" data-ficha-tec="${a.id}"><i class="bi bi-clipboard2-pulse me-1"></i>${FICHA_TEC.vazia(FICHA_TEC.daAg(a)) ? 'Anotar ficha técnica' : 'Editar ficha técnica'}</button>` : ''}</div>
-            <span class="selo ${a.status}">${STATUS[a.status]}</span></div>`).join('')}</div>`
-        : '<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento ainda.</div>',
+            <div class="d-flex flex-column align-items-end gap-1"><span class="selo ${a.status}">${STATUS[a.status]}</span>${a.pacote_id ? '<span class="small muted"><i class="bi bi-box2-heart me-1"></i>pacote</span>' : ''}${window.CORRIGIR ? `<button class="btn btn-ghost btn-sm py-0 px-2" data-corrigir="${a.id}" title="Editar atendimento" aria-label="Editar atendimento"><i class="bi bi-pencil"></i></button>` : ''}</div></div>`).join('')}</div>`
+        : '<div class="vazio"><i class="bi bi-calendar-heart"></i>Nenhum atendimento ainda.</div>'),
       // Pontos: saldo, botões Resgatar/Ajustar e o extrato (+ entrada, - saída).
       pontos: () => !APP.temRecurso('fidelidade') ? APP.travado('fidelidade', true) : `
         <div class="d-flex align-items-center gap-3 mb-3">
@@ -451,6 +451,12 @@
         bootstrap.Modal.getInstance('#mFicha')?.hide();
         FICHA_TEC.editar(APP, { ...a, servico_nome: a.servico, cliente_id: c.id }, c, () => abrirFicha(c.id));
       });
+      // 1.54: corrigir um atendimento do histórico ou registrar um que faltou
+      $$('[data-corrigir]', $('#fConteudo')).forEach(b => b.onclick = () => {
+        const a = f.historico.find(x => x.id === b.dataset.corrigir);
+        CORRIGIR.atendimento(APP, a, c, () => abrirFicha(c.id));
+      });
+      const rg = $('#fRegistrar'); if (rg) rg.onclick = () => CORRIGIR.atendimento(APP, null, c, () => abrirFicha(c.id));
       const na = $('#fNovaAnam'); if (na) na.onclick = () => ANAMNESE.nova(APP, c, () => abrirFicha(c.id));
       if (fichaAba === 'anamnese') ANAMNESE.ligarLista($('#fConteudo'), APP, c);
       // Ajustar pontos: prompt() abre uma caixinha do navegador para digitar.

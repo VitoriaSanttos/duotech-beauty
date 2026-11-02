@@ -545,6 +545,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.54', ic: 'bi-pencil-square', cor: '#C2477A', t: 'Corrigir o histórico e o pacote', s: 'Ficha da cliente → Histórico: toque no lápis para mudar data, serviço, valor, pagamento e se o atendimento conta como sessão do pacote. Em Pacotes: "Editar pacote" (início, sessões usadas, validade, valor)', href: '#clientes' },
     { v: '1.52', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Protocolo: novos modelos e cores', s: 'Mais → Meu protocolo: modelos de Boas-vindas, Fim de ano, Tabela de valores e Manutenção, 9 paletas de cores prontas e a página de agendar só com o QR Code', href: '#protocolo' },
     { v: '1.52', ic: 'bi-instagram', cor: '#C2477A', t: 'Gerar stories', s: 'Mais → Gerar stories: 8 modelos prontos (horários livres, vagas da semana, relâmpago, serviço, antes e depois, avaliação, cupom e agenda do mês), em story ou feed, com sua logo e suas cores', href: '#stories' },
     { v: '1.52', ic: 'bi-link-45deg', cor: '#C2477A', t: 'Quantas clientes vieram do story', s: 'Em Gerar stories, copie o link para a figurinha do Instagram: a tela conta quantos agendamentos vieram do story no mês', href: '#stories' },
