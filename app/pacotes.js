@@ -85,7 +85,9 @@
   // cartoes(lista): devolve o HTML (texto) dos cartões da aba Pacotes.
   // Não desenha nada sozinho: quem chama (clientes.js) coloca na tela.
   // Lista vazia -> uma mensagem convidando a vender o primeiro pacote.
+  let ultimaLista = [];
   function cartoes(lista) {
+    ultimaLista = lista;
     if (!lista.length) return '<div class="vazio py-2"><i class="bi bi-box2-heart"></i>Nenhum pacote ainda. Venda sessões adiantadas e garanta o retorno dela.</div>';
     // Para cada pacote: r = sessões que restam; pct = % já usada (barrinha).
     // situacao = Encerrado / Venceu em ... / Todas usadas / vale até ... / sem validade.
@@ -108,9 +110,10 @@
           <div class="text-end"><b style="color:var(--plum);font-size:1.1rem">${r}</b><div class="small muted">de ${p.sessoes_total}</div></div>
         </div>
         <div class="pacote-barra"><span style="width:${pct}%"></span></div>
-        ${emUso(p) || aReceber(p) > 0 ? `<div class="d-flex justify-content-end gap-3 mt-1">
+        <div class="d-flex justify-content-end align-items-center gap-3 mt-1">
+          ${window.CORRIGIR ? `<button class="btn btn-link btn-sm text-decoration-none p-0 me-auto" data-editar-pac="${p.id}"><i class="bi bi-pencil me-1"></i>Editar pacote</button>` : ''}
           ${aReceber(p) > 0 ? `<button class="btn btn-soft btn-sm" data-receber="${p.id}"><i class="bi bi-cash-coin me-1"></i>Receber</button>` : ''}
-          ${emUso(p) ? `<button class="btn btn-link btn-sm text-decoration-none text-danger p-0" data-encerrar="${p.id}">Encerrar pacote</button>` : ''}</div>` : ''}
+          ${emUso(p) ? `<button class="btn btn-link btn-sm text-decoration-none text-danger p-0" data-encerrar="${p.id}">Encerrar pacote</button>` : ''}</div>
       </div>`; }).join('')}</div>`;
   }
 
@@ -119,6 +122,10 @@
   // "Receber" abre receberFim; "Encerrar" marca ativo = false (as sessões que
   // sobraram deixam de valer, mas o pacote continua no histórico).
   function ligarCartoes(box, depois, app) {
+    $$('[data-editar-pac]', box).forEach(b => b.onclick = () => {
+      const p = ultimaLista.find(x => x.id === b.dataset.editarPac);
+      if (p) CORRIGIR.pacote(app || window.APP, p, () => depois && depois());
+    });
     $$('[data-receber]', box).forEach(b => b.onclick = async () => { if (await receberFim(app || window.APP, b.dataset.receber)) depois && depois(); });
     $$('[data-encerrar]', box).forEach(b => b.onclick = async () => {
       if (!confirm('Encerrar este pacote? As sessões que sobraram não poderão mais ser usadas.')) return;
