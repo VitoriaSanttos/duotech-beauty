@@ -94,6 +94,7 @@
       sb.from('plataforma_config').select('tolerancia_dias').eq('id', 1).maybeSingle(),
     ]);
     if (r4 && r4.data && r4.data.tolerancia_dias != null) TOL = Number(r4.data.tolerancia_dias);
+    await precoReal(studios.filter(e => renovacao(e)));
     if (r1.error) return toast(erroPt(r1.error), 'erro');
     studios = r1.data || [];
     (r2.data || []).forEach(p => planos[p.id] = p);
@@ -147,7 +148,9 @@
     if (!e.pago_ate) return null;
     const d = diasAte(e.pago_ate);
     if (d > 7) return null;
-    const valor = valorPlano(e) && !e.lancamento ? ` (${moeda(valorPlano(e))})` : '';   // fundadora paga outro valor: não mostra
+    // valor de verdade da mensalidade dela (oferta de lançamento, desconto próprio...),
+    // o mesmo de "Minha assinatura": vem do banco em precoReal(). Sem ele, não mostra valor.
+    const valor = e._valor != null ? ` (${moeda(e._valor)})` : '';
     const limite = dataMaisDias(e.pago_ate, TOL), dl = diasAte(limite);
     let rotulo, nivel, txt;
     if (d > 0) {
@@ -164,6 +167,17 @@
       txt = `Oi, ${pn}! 💖 O seu acesso ao DuoTech Beauty está pausado porque a mensalidade${valor} venceu dia ${dataBR(e.pago_ate)}.\n\n${passo}\n\n${guarda}`;
     }
     return { d, rotulo, nivel, msg: txt + '\n\nQualquer dúvida, é só me chamar. 😉' };
+  }
+
+  // precoReal(lista): pergunta ao banco (minha_assinatura) quanto CADA studio
+  // paga de verdade (R$ 49,90 na oferta de lançamento, desconto próprio etc.)
+  // e guarda em e._valor. Só para quem vai receber aviso, então são poucas.
+  async function precoReal(lista) {
+    await Promise.all(lista.map(async (e) => {
+      if (e.situacao === 'teste') return;
+      const { data } = await sb.rpc('minha_assinatura', { p_empresa: e.id });
+      if (data && data.valor != null) e._valor = Number(data.valor);
+    }));
   }
 
   // vencimentoTexto: a frase de vencimento do cartão.
