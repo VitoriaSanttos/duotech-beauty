@@ -87,11 +87,13 @@
   // (pagando, em teste, atrasadas, MRR), desenha a lista e atualiza as
   // bolinhas de contagem do menu (pagamentos pendentes, leads novas, risco).
   async function carregar() {
-    const [r1, r2, r3] = await Promise.all([
+    const [r1, r2, r3, r4] = await Promise.all([
       sb.from('empresas').select('*').order('criado_em', { ascending: false }),
       sb.from('planos').select('*'),
       sb.rpc('resumo_plataforma'),
+      sb.from('plataforma_config').select('tolerancia_dias').eq('id', 1).maybeSingle(),
     ]);
+    if (r4 && r4.data && r4.data.tolerancia_dias != null) TOL = Number(r4.data.tolerancia_dias);
     if (r1.error) return toast(erroPt(r1.error), 'erro');
     studios = r1.data || [];
     (r2.data || []).forEach(p => planos[p.id] = p);
@@ -120,6 +122,50 @@
     return e.situacao;
   }
 
+  // ---------- renovação (1.54) ----------
+  // TOL = dias de tolerância depois do vencimento antes de pausar o acesso
+  // (o mesmo número de "Meu Pix e planos"). renovacao(e) devolve a mensagem
+  // pronta de WhatsApp quando o vencimento está chegando (até 7 dias antes),
+  // é hoje, já passou (ainda na tolerância) ou o acesso já pausou.
+  // Devolve null quando ainda falta mais de 7 dias (nada a avisar).
+  let TOL = 5;
+  function dataMaisDias(iso, n) { const d = new Date(iso + 'T12:00:00'); d.setDate(d.getDate() + n); return D.isoLocal(d); }
+  function renovacao(e) {
+    if (['bloqueada', 'cancelada'].includes(e.situacao)) return null;
+    if (e.analise_ate && e.analise_ate >= D.hojeISO()) return null;   // já disse que pagou: aguardando você conferir
+    const pn = (e.profissional || e.nome || '').split(' ')[0] || 'tudo bem';
+    const entrar = `${location.origin}/entrar`;
+    const passo = `Para renovar é rapidinho:\n1️⃣ Abra o sistema: ${entrar}\n2️⃣ Toque em *Minha assinatura*\n3️⃣ Pague pelo Pix e toque em *Já paguei*`;
+    const guarda = 'Seus dados (clientes, agenda, histórico) ficam guardados e voltam na hora quando renovar.';
+    if (e.situacao === 'teste') {
+      const d = diasAte(e.teste_ate);
+      if (d > 5) return null;
+      const quando = d < 0 ? `terminou dia ${dataBR(e.teste_ate)}` : d === 0 ? 'termina *hoje*' : `termina em *${d} dia(s)* (${dataBR(e.teste_ate)})`;
+      return { d, rotulo: d < 0 ? 'Teste acabou' : d === 0 ? 'Teste acaba hoje' : `Teste acaba em ${d}d`, nivel: d <= 0 ? 'bad' : 'warn',
+        msg: `Oi, ${pn}! 💖 Seu teste grátis do DuoTech Beauty ${quando}.\n\n${d < 0 ? 'Seu acesso à agenda e ao link de agendamento está pausado.' : 'Para *não perder o acesso* à agenda, ao link de agendamento e aos lembretes, é só ativar o seu plano.'}\n\n${passo}\n\n${guarda} Qualquer dúvida, me chama! 💖` };
+    }
+    if (!e.pago_ate) return null;
+    const d = diasAte(e.pago_ate);
+    if (d > 7) return null;
+    const valor = valorPlano(e) && !e.lancamento ? ` (${moeda(valorPlano(e))})` : '';   // fundadora paga outro valor: não mostra
+    const limite = dataMaisDias(e.pago_ate, TOL), dl = diasAte(limite);
+    let rotulo, nivel, txt;
+    if (d > 0) {
+      rotulo = `Vence em ${d}d`; nivel = 'warn';
+      txt = `Oi, ${pn}! 💖 Passando para lembrar que a sua mensalidade do DuoTech Beauty${valor} vence em *${d} dia(s)*, dia *${dataBR(e.pago_ate)}*.\n\n${passo}\n\nSe não renovar, o acesso à agenda, ao link de agendamento e aos lembretes *fica pausado* depois do dia ${dataBR(limite)}. ${guarda}`;
+    } else if (d === 0) {
+      rotulo = 'Vence hoje'; nivel = 'warn';
+      txt = `Oi, ${pn}! 💖 Hoje é o dia de renovar a sua mensalidade do DuoTech Beauty${valor}.\n\n${passo}\n\nPara você *não perder o acesso*: se não renovar, a agenda, o link de agendamento e os lembretes ficam pausados depois do dia ${dataBR(limite)}. ${guarda}`;
+    } else if (dl >= 0) {
+      rotulo = `Venceu há ${-d}d`; nivel = 'bad';
+      txt = `Oi, ${pn}! 💖 A sua mensalidade do DuoTech Beauty${valor} venceu dia ${dataBR(e.pago_ate)}.\n\nSeu acesso continua liberado só até *${dataBR(limite)}*${dl === 0 ? ' (hoje)' : ''}. Depois disso, a agenda, o link de agendamento e os lembretes *ficam pausados*.\n\n${passo}\n\n${guarda}`;
+    } else {
+      rotulo = 'Acesso pausado'; nivel = 'bad';
+      txt = `Oi, ${pn}! 💖 O seu acesso ao DuoTech Beauty está pausado porque a mensalidade${valor} venceu dia ${dataBR(e.pago_ate)}.\n\n${passo}\n\n${guarda}`;
+    }
+    return { d, rotulo, nivel, msg: txt + '\n\nQualquer dúvida, é só me chamar. 😉' };
+  }
+
   // vencimentoTexto: a frase de vencimento do cartão.
   // Ex.: "Teste: faltam 4 dia(s)", "Venceu há 2 dia(s)", "Pago até 10/11/2026".
   function vencimentoTexto(e) {
@@ -142,7 +188,8 @@
     const q = $('#busca').value.trim().toLowerCase();
     const lista = studios.filter(e => {
       if (filtro === 'bloqueada' && !['bloqueada', 'cancelada'].includes(sit(e))) return false;
-      if (!['todos', 'bloqueada'].includes(filtro) && sit(e) !== filtro) return false;
+      if (filtro === 'vencendo') { if (!renovacao(e)) return false; }
+      else if (!['todos', 'bloqueada'].includes(filtro) && sit(e) !== filtro) return false;
       if (!q) return true;
       return [e.nome, e.profissional, e.cidade, e.email, e.slug].some(v => (v || '').toLowerCase().includes(q));
     });
@@ -163,6 +210,7 @@
     // Tudo que veio do banco passa pelo esc(...), para ninguém conseguir
     // "injetar" código na sua página pelo nome de um studio.
     box.innerHTML = lista.map(e => {
+      const ren = renovacao(e);
       const ini = esc((e.nome || '?').trim()[0].toUpperCase());
       const img = e.logo_url || e.foto_url;
       const logo = img
@@ -186,10 +234,12 @@
             ${e.cidade ? `<span><i class="bi bi-geo-alt me-1"></i>${esc(e.cidade)}</span>` : ''}
             ${e.whatsapp ? `<span><i class="bi bi-whatsapp me-1"></i>${esc(foneBonito(e.whatsapp))}</span>` : ''}
           </div>
+          ${ren ? `<div class="small fw-600 px-1 pb-2" style="color:${ren.nivel === 'bad' ? 'var(--bad)' : '#B7791F'}"><i class="bi bi-alarm me-1"></i>${esc(ren.rotulo)}${e.whatsapp ? ' · toque em Renovar para mandar o aviso' : ' · cadastre o WhatsApp para avisar'}</div>` : ''}
           <div class="acoes">
             <button class="btn btn-rose" data-entrar="${e.id}"><i class="bi bi-box-arrow-in-right me-1"></i>Entrar</button>
             <button class="btn btn-soft" data-editar="${e.id}"><i class="bi bi-pencil me-1"></i>Editar</button>
-            ${e.whatsapp ? `<a class="btn btn-wa btn-icon" style="flex:0 0 40px" href="${linkWa(e.whatsapp)}" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>` : ''}
+            ${e.whatsapp && ren ? `<a class="btn btn-wa" href="${linkWa(e.whatsapp, ren.msg)}" target="_blank" rel="noopener" title="Mandar aviso de renovação"><i class="bi bi-whatsapp me-1"></i>Renovar</a>`
+              : e.whatsapp ? `<a class="btn btn-wa btn-icon" style="flex:0 0 40px" href="${linkWa(e.whatsapp)}" target="_blank" rel="noopener" title="WhatsApp"><i class="bi bi-whatsapp"></i></a>` : ''}
           </div>
         </div>
       </div>`;
@@ -535,11 +585,13 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     const link = `${location.origin}/${s.slug}`;
     if (!s.servicos) p.push({ n: 'risco', t: 'Nenhum serviço cadastrado', m: `Oi, ${pn}! 💖 Vi que os seus serviços ainda não estão no DuoTech. Quer que eu cadastre com você? Me manda a sua tabela de preços em foto.` });
     if (semAg >= 7) p.push({ n: 'risco', t: `Nenhum agendamento novo há ${semAg} dias`, m: `Oi, ${pn}! Tudo bem? 💖 Passando para saber como está sendo usar o DuoTech. Posso te ajudar em alguma coisa?` });
-    if (s.situacao === 'ativa' && s.pago_ate && s.pago_ate < D.hojeISO()) p.push({ n: 'risco', t: `Mensalidade venceu em ${dataBR(s.pago_ate)}`, m: `Oi, ${pn}! 💖 Sua mensalidade do DuoTech venceu dia ${dataBR(s.pago_ate)}. Para não pausar seu acesso, é só pagar pelo Pix em Minha assinatura. Qualquer dúvida, me chama!` });
+    const ren = renovacao({ ...(studios.find(x => x.id === s.id) || {}), ...s });
+    if (s.situacao === 'ativa' && s.pago_ate && s.pago_ate < D.hojeISO()) p.push({ n: 'risco', t: `Mensalidade venceu em ${dataBR(s.pago_ate)}`, m: ren ? ren.msg : `Oi, ${pn}! 💖 Sua mensalidade do DuoTech venceu dia ${dataBR(s.pago_ate)}. Para não pausar seu acesso, é só pagar pelo Pix em Minha assinatura.` });
+    else if (s.situacao === 'ativa' && ren) p.push({ n: 'atencao', t: ren.d === 0 ? 'Mensalidade vence hoje' : `Mensalidade vence em ${ren.d} dia(s)`, m: ren.msg });
     if (s.situacao === 'teste') {
       const d = diasAte(s.teste_ate);
-      if (d < 0) p.push({ n: 'risco', t: `O teste acabou há ${-d} dia(s)`, m: `Oi, ${pn}! 💖 Seu teste grátis do DuoTech terminou. Para continuar com tudo o que você cadastrou, é só entrar em Minha assinatura e pagar pelo Pix. Te ajudo?` });
-      else if (d <= 5) p.push({ n: 'atencao', t: d === 0 ? 'O teste acaba hoje' : `O teste acaba em ${d} dia(s)`, m: `Oi, ${pn}! 💖 Seu teste grátis termina dia ${dataBR(s.teste_ate)}. Para continuar, é só entrar em Minha assinatura e pagar pelo Pix. Ficou alguma dúvida?` });
+      if (d < 0) p.push({ n: 'risco', t: `O teste acabou há ${-d} dia(s)`, m: ren ? ren.msg : `Oi, ${pn}! 💖 Seu teste grátis do DuoTech terminou. Para continuar, é só entrar em Minha assinatura e pagar pelo Pix.` });
+      else if (d <= 5) p.push({ n: 'atencao', t: d === 0 ? 'O teste acaba hoje' : `O teste acaba em ${d} dia(s)`, m: ren ? ren.msg : `Oi, ${pn}! 💖 Seu teste grátis termina dia ${dataBR(s.teste_ate)}. Para continuar, é só entrar em Minha assinatura e pagar pelo Pix.` });
     }
     if (!s.link_total && idade >= 3) p.push({ n: 'atencao', t: 'Ainda não recebeu agendamento pelo link', m: `Oi, ${pn}! 💖 Já colocou o seu link na bio do Instagram? É ele que faz as clientes agendarem sozinhas: ${link} . Quer que eu te ajude? Leva 2 minutinhos.` });
     if (!s.tem_pix) p.push({ n: 'atencao', t: 'Sem chave Pix (o sinal não funciona)', m: `Oi, ${pn}! 💖 Faltou só colocar a sua chave Pix no DuoTech (Serviços → Sinal e Pix). Com ela, as clientes pagam o sinal e quase ninguém falta. Te ajudo?` });
@@ -777,9 +829,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
           <div class="card-titulo"><h3><i class="bi bi-calendar-event me-1" style="color:var(--rose)"></i> Vencimentos próximos</h3></div>
           <div class="lista">${vencendo.map(e => {
             const data = e.situacao === 'teste' ? e.teste_ate : e.pago_ate, d = diasAte(data);
-            const msg = e.situacao === 'teste'
-              ? `Oi, ${(e.profissional || e.nome).split(' ')[0]}! Seu teste grátis do DuoTech Beauty ${d < 0 ? 'terminou' : d === 0 ? 'termina hoje' : `termina em ${d} dia(s)`}. Para continuar, é só abrir o sistema em Minha assinatura e pagar pelo Pix 💖`
-              : `Oi, ${(e.profissional || e.nome).split(' ')[0]}! Sua mensalidade do DuoTech Beauty (${moeda(valorPlano(e))}) ${d < 0 ? `venceu há ${-d} dia(s)` : d === 0 ? 'vence hoje' : `vence em ${d} dia(s)`}. O Pix está em Minha assinatura, no sistema 💖`;
+            const msg = (renovacao(e) || {}).msg || `Oi, ${(e.profissional || e.nome).split(' ')[0]}! 💖 Passando para lembrar da renovação do DuoTech Beauty: é em Minha assinatura, no sistema.`;
             return `<div class="item"><div class="corpo"><div class="t">${esc(e.nome)}</div>
               <div class="s">${e.situacao === 'teste' ? 'teste' : 'mensalidade'} · ${d < 0 ? `<b class="text-danger">venceu há ${-d} dia(s)</b>` : d === 0 ? '<b>hoje</b>' : `em ${d} dia(s)`}</div></div>
               ${e.whatsapp ? `<a class="btn btn-wa btn-sm" target="_blank" rel="noopener" href="${linkWa(e.whatsapp, msg)}"><i class="bi bi-whatsapp me-1"></i>Cobrar</a>` : ''}</div>`;
