@@ -122,12 +122,13 @@
   // ---------- o que cada plano libera ----------
   // telas inteiras que pedem um recurso do plano (o banco diz quais recursos cada plano tem)
   const PAG_RECURSO = { financeiro: 'financeiro', relatorios: 'relatorios', estoque: 'estoque', fidelidade: 'fidelidade',
-    vitrine: 'vitrine', vendas: 'vendas', aparencia: 'aparencia', cabelo: 'cabelo' };
+    vitrine: 'vitrine', vendas: 'vendas', aparencia: 'aparencia', cabelo: 'cabelo', equipe: 'equipe' };
   // VENDE: título e frase de venda que aparecem no cartão de cadeado de cada recurso.
   const VENDE = {
     financeiro: ['Financeiro', 'Entradas, despesas, contas a pagar e o lucro do mês, tudo calculado sozinho.'],
     relatorios: ['Relatórios', 'Faturamento, serviços que mais vendem e melhores clientes por dia, semana e mês.'],
     estoque: ['Estoque', 'Controle de produtos, baixa automática a cada atendimento e alerta de reposição.'],
+    equipe: ['Equipe', 'Cadastre uma 2ª profissional: cada uma com sua agenda e suas cores, e a cliente escolhe com quem agendar no link.'],
     fidelidade: ['Clube fidelidade', 'Pontos a cada atendimento, prêmios e ranking: a cliente volta mais vezes.'],
     vitrine: ['Vitrine do link', 'Galeria de trabalhos, avaliações das clientes e horário relâmpago com desconto.'],
     vendas: ['Vendas online', 'Venda vale-presente e clube de assinatura pelo seu link, com pagamento no Pix.'],
@@ -148,7 +149,7 @@
   // temRecurso(k): o plano do studio libera o recurso k? Lê plano.recursos,
   // um objeto vindo do banco, ex.: { financeiro: true, estoque: true }.
   // O "!!" transforma qualquer coisa em true/false. Ex.: temRecurso('estoque').
-  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : 'Pro';
+  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : k === 'equipe' ? 'Dupla' : 'Pro';
   const temRecurso = (k) => !!(plano && plano.recursos && plano.recursos[k]);
   // travado(k, compacto): devolve o HTML do cartão "🔒 Recurso · plano Pro",
   // com a frase de venda e um botão para #assinatura.
@@ -545,6 +546,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.56', ic: 'bi-people', cor: '#6B8F71', t: 'Mais de uma profissional (plano Dupla)', s: 'Menu → Equipe: cadastre uma 2ª profissional, cada uma com sua cor na agenda. A cliente escolhe com quem agendar no link. Ligue "Atendem na mesma sala" se vocês dividem o espaço', href: '#equipe' },
     { v: '1.55', ic: 'bi-arrow-repeat', cor: '#8E6C8A', area: 'cilios', t: 'Valores de manutenção no serviço', s: 'Serviços → abra um serviço de cílios → "Valores de manutenção": coloque, por exemplo, "Até 15 dias R$ 75" e "Após 15 dias R$ 90". Aparecem embaixo do preço, na lista e no seu link de agendamento', href: '#servicos' },
     { v: '1.54', ic: 'bi-pencil-square', cor: '#C2477A', t: 'Corrigir o histórico e o pacote', s: 'Ficha da cliente → Histórico: toque no lápis para mudar data, serviço, valor, pagamento e se o atendimento conta como sessão do pacote. Em Pacotes: "Editar pacote" (início, sessões usadas, validade, valor)', href: '#clientes' },
     { v: '1.52', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Protocolo: novos modelos e cores', s: 'Mais → Meu protocolo: modelos de Boas-vindas, Fim de ano, Tabela de valores e Manutenção, 9 paletas de cores prontas e a página de agendar só com o QR Code', href: '#protocolo' },
