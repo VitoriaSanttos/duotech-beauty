@@ -38,7 +38,7 @@
 (function () {
   // Dias de teste grátis mostrados nos textos montados por este script.
   // (as vagas de fundadora esgotaram em 07/10: teste de 15 dias)
-  const TESTE_DIAS = 15;
+  const TESTE_DIAS = 7;
 
   // Conexão com o banco. persistSession: false porque aqui ninguém faz login:
   // é só uma visitante olhando a página.
