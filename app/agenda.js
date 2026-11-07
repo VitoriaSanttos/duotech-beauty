@@ -88,7 +88,11 @@
   //   servicos -> lista de serviços ativos, carregada ao abrir a tela
   //   mostrarCancelados -> se a chavinha "Mostrar cancelados e faltas" está ligada
   //   durAg    -> o campo de duração da janela de agendar
-  let APP, cal = null, servicos = [], mostrarCancelados = false, durAg = null;
+  let APP, cal = null, servicos = [], profissionais = [], mostrarCancelados = false, durAg = null;
+  // profAtivas(): as profissionais ativas do studio (vazio = studio sem equipe).
+  const profAtivas = () => profissionais.filter(p => p.ativo);
+  // corProf(id): a cor da profissional no calendário (ou null).
+  const corProf = (id) => (profissionais.find(p => p.id === id) || {}).cor || null;
   // celular() responde true se a tela é estreita (celular), para escolher a vista "Dia".
   const celular = () => window.matchMedia('(max-width: 767.98px)').matches;
 
@@ -119,6 +123,11 @@
       .eq('ativo', true).order('ordem').order('nome');
     if (error) throw error;
     servicos = data || [];
+    // profissionais (equipe): só quando o plano libera. Studio sem equipe fica com [].
+    if (APP.temRecurso('equipe')) {
+      const rp = await sb.from('profissionais').select('*').eq('empresa_id', APP.empresa.id).order('ordem').order('nome');
+      profissionais = rp.data || [];
+    } else profissionais = [];
 
     // localStorage é uma "gavetinha" do navegador: lembra qual vista ela usou
     // por último (Dia/Semana...). Se não tiver nada salvo: celular abre em
@@ -145,6 +154,7 @@
       ${expirados ? `<div class="faixa" id="faixaSinal"><i class="bi bi-hourglass-bottom ic"></i><div class="txt"><b>${expirados} horário(s) cancelado(s) sozinho(s)</b>: o sinal não foi marcado como pago dentro do prazo. Se a cliente vem mesmo, abra o horário e toque em "Reativar".</div><button class="btn btn-gold btn-sm" id="verSinalCanc">Ver</button></div>` : ''}
       ${servicos.length ? '' : `<div class="faixa"><i class="bi bi-info-circle ic"></i><div class="txt">Cadastre seus serviços para agendar mais rápido.</div><a href="#servicos" class="btn btn-gold btn-sm">Cadastrar</a></div>`}
       <div class="card-db p-2 p-md-3"><div id="calendario"></div></div>
+      ${profAtivas().length >= 2 ? `<div class="mt-2 d-flex flex-wrap gap-3 small muted" style="align-items:center"><span class="fw-600" style="color:var(--plum)">Profissionais:</span>${profAtivas().map(p => `<span class="d-inline-flex align-items-center gap-1"><span style="width:12px;height:12px;border-radius:50%;background:${esc(p.cor || '#C2477A')};display:inline-block"></span>${esc(p.nome)}</span>`).join('')}</div>` : ''}
       <div class="form-check form-switch mt-2 small"><input class="form-check-input" type="checkbox" id="verCanc">
         <label class="form-check-label muted" for="verCanc">Mostrar cancelados e faltas</label></div>
       <button class="fab" id="fabNovo" title="Novo agendamento"><i class="bi bi-plus-lg"></i></button>`;
@@ -307,7 +317,7 @@
       //   .gt('fim', inicioDoPeriodo)   -> termina DEPOIS do início (gt = greater than, maior que)
       //   Juntos: "tudo que encosta neste período".
       let q = sb.from('agendamentos')
-        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, pago, origem, cliente_id, encaixe, grupo_id, sinal_valor, sinal_pago, sinal_informado_em, clientes(nome, whatsapp), servicos(categoria)')
+        .select('id, inicio, fim, status, preco, desconto, servico_nome, servico_id, profissional_id, pago, origem, cliente_id, encaixe, grupo_id, sinal_valor, sinal_pago, sinal_informado_em, clientes(nome, whatsapp), servicos(categoria)')
         .eq('empresa_id', APP.empresa.id)
         .lt('inicio', info.end.toISOString()).gt('fim', info.start.toISOString());
       // .not('status', 'in', '(cancelado,faltou)') = "status NÃO está entre
@@ -329,13 +339,16 @@
       // conferir) ou 'pendente'. Só conta enquanto o horário está ativo.
       const eventos = (ra.data || []).map(a => {
         const cat = CATEGORIAS[a.servicos?.categoria] || CATEGORIAS.outros;
+        // Com equipe, a cor do evento é a da PROFISSIONAL (cada uma a sua);
+        // sem equipe, continua a cor da categoria do serviço.
+        const cor = (profissionais.length && corProf(a.profissional_id)) || cat.cor;
         return {
           id: a.id, start: a.inicio, end: a.fim,
           title: `${a.encaixe ? '⤵ ' : ''}${a.clientes?.nome || 'Cliente'} · ${a.servico_nome}`,
-          backgroundColor: cat.cor, borderColor: cat.cor,
+          backgroundColor: cor, borderColor: cor,
           classNames: ['ev-' + a.status],
           editable: ['agendado', 'confirmado'].includes(a.status),
-          extendedProps: { tipo: 'ag', status: a.status, cliente: a.clientes?.nome, servico: a.servico_nome, preco: a.preco - (a.desconto || 0), origem: a.origem,
+          extendedProps: { tipo: 'ag', status: a.status, cliente: a.clientes?.nome, servico: a.servico_nome, profissional_id: a.profissional_id, preco: a.preco - (a.desconto || 0), origem: a.origem,
             sinal: Number(a.sinal_valor || 0) > 0 && ['agendado', 'confirmado'].includes(a.status) ? (a.sinal_pago ? 'pago' : a.sinal_informado_em ? 'informado' : 'pendente') : null },
         };
       });
@@ -439,16 +452,20 @@
   //     tipo 'erro' (vermelho): choca com outra cliente.
   //   Exemplo: marcar Ana às 14:00 quando a Bia está 13:30–14:30 gera
   //   "Choca com Bia (13:30–14:30)." Para marcar mesmo assim, só como ENCAIXE.
-  async function avisos(ini, fim, ignorarId) {
+  async function avisos(ini, fim, ignorarId, profId) {
     const lista = [];
     if (!dentroDoHorario(ini, fim)) lista.push({ tipo: 'aviso', txt: 'Fora do seu horário de trabalho (encaixe).' });
     const [rb, ra] = await Promise.all([
       sb.from('bloqueios').select('motivo').eq('empresa_id', APP.empresa.id).lt('inicio', fim.toISOString()).gt('fim', ini.toISOString()),
-      sb.from('agendamentos').select('id, inicio, fim, clientes(nome)').eq('empresa_id', APP.empresa.id)
+      sb.from('agendamentos').select('id, inicio, fim, profissional_id, clientes(nome)').eq('empresa_id', APP.empresa.id)
         .not('status', 'in', '(cancelado,faltou)').lt('inicio', fim.toISOString()).gt('fim', ini.toISOString()),
     ]);
     (rb.data || []).forEach(b => lista.push({ tipo: 'aviso', txt: `Horário bloqueado: ${b.motivo || 'bloqueio'}.` }));
-    (ra.data || []).filter(a => a.id !== ignorarId).forEach(a =>
+    // MESMA SALA (ou sem profissional escolhida): o horário ocupado por qualquer
+    // uma bloqueia (comportamento de sempre). SALAS SEPARADAS: só choca com a
+    // MESMA profissional — a outra pode atender no mesmo horário.
+    const porProf = profId && !APP.empresa.mesma_sala;
+    (ra.data || []).filter(a => a.id !== ignorarId && (!porProf || a.profissional_id === profId)).forEach(a =>
       lista.push({ tipo: 'erro', txt: `Choca com ${a.clientes?.nome || 'outro atendimento'} (${horaBR(a.inicio)}–${horaBR(a.fim)}).` }));
     return lista;
   }
@@ -500,6 +517,8 @@
             </div>
 
             <div class="row g-3 mt-1">
+              <div class="col-12 so-cliente" id="agProfCol" hidden><label class="form-label">Profissional</label>
+                <select class="form-select" id="agProf"></select></div>
               <div class="col-12 so-cliente"><label class="form-label">Serviço</label>
                 <select class="form-select" id="agServ">
                   <option value="">Escolha…</option>
@@ -601,6 +620,13 @@
     $('#agServ').value = ag ? (ag.servico_id || 'outro') : '';
     $('#agServNome').value = ag ? ag.servico_nome : '';
     $('#agServNome').classList.toggle('d-none', !(ag && !ag.servico_id));
+    // Profissional (equipe): o seletor só aparece quando há 2+ profissionais ativas.
+    const _profs = profAtivas();
+    $('#agProfCol').hidden = _profs.length < 2;
+    if (_profs.length) {
+      $('#agProf').innerHTML = _profs.map(p => `<option value="${p.id}">${esc(p.nome)}</option>`).join('');
+      $('#agProf').value = (ag && ag.profissional_id) || _profs[0].id;
+    }
     const durSel = fim ? Math.round((new Date(fim) - ini) / 60000) : null;
     durAg.set(ag ? Math.round((new Date(ag.fim) - new Date(ag.inicio)) / 60000) : (durSel && durSel > 30 ? durSel : 60));
     $('#agPreco').value = ag ? Number(ag.preco).toFixed(2) : '';
@@ -633,6 +659,7 @@
     $('#agPreco').oninput = sugerirSinal;
     ['agData', 'agHora'].forEach(id => $('#' + id).onchange = checar);
     $('#agEncaixe').onchange = checar;
+    $('#agProf').onchange = checar;   // trocar de profissional reavalia o horário (mesma sala)
     // VÁRIOS SERVIÇOS: "Adicionar outro serviço para a mesma cliente" cria
     // uma linha nova com uma lista de serviços e um X para tirar.
     // Ex.: Ana quer Design de sobrancelha + Lash lifting no mesmo dia.
@@ -917,7 +944,8 @@
     if (!$('#agData').value || !$('#agHora').value || !$('#agDur').value) return [];
     const [ini, fim] = lerHorario();
     if (isNaN(ini)) return [];
-    let lista = await avisos(ini, fim, agEditando?.id);
+    const profId = (modo !== 'eu' && $('#agProfCol') && !$('#agProfCol').hidden) ? $('#agProf').value : null;
+    let lista = await avisos(ini, fim, agEditando?.id, profId);
     infoExtras();
     if (modo !== 'eu' && $('#agEncaixe') && $('#agEncaixe').checked) lista = lista.map(a => a.tipo === 'erro' ? { tipo: 'aviso', txt: a.txt.replace('Choca com', 'Encaixe junto com') } : a);
     else if (lista.some(a => a.tipo === 'erro') && modo !== 'eu') lista.push({ tipo: 'aviso', txt: 'É um encaixe (ex.: mãe e filha)? Ligue "Encaixe" abaixo para marcar mesmo assim.' });
@@ -989,6 +1017,7 @@
       const dados = {
         empresa_id: APP.empresa.id, cliente_id: cli.id,
         servico_id: serv ? serv.id : null, servico_nome: servNome,
+        profissional_id: (profAtivas().length && $('#agProfCol') && !$('#agProfCol').hidden) ? ($('#agProf').value || null) : null,
         inicio: ini.toISOString(), fim: fim1.toISOString(),
         preco: Number($('#agPreco').value || 0),
         observacoes: $('#agObs').value.trim() || null,
