@@ -146,7 +146,7 @@
   //   cupom    → cupom de desconto aplicado
   let S = null;                      // dados do studio
   let conta = lerConta();            // { token, nome, whatsapp }
-  const E = { servico: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null, relampago: null, cupom: null };
+  const E = { servico: null, profissional: null, dia: null, horario: null, remarcar: null, cat: 'todas', diasCarregados: [], feito: null, pagarSinal: null, relampago: null, cupom: null };
 
   // ---------- lembrar a conta da cliente neste celular ----------
   // localStorage é um "caderninho" que o navegador guarda no próprio celular,
@@ -502,11 +502,14 @@
     // abaixo. Cada cartão mostra foto (ou ícone da categoria), selo "Mais pedido",
     // duração, preço, o chip "Livre hoje..." e o chip do sinal, quando houver.
     // O .map(...).join('') transforma a lista de serviços numa sequência de cartões.
+    if ((S.profissionais || []).length && !E.profissional) E.profissional = S.profissionais[0];
     $('#miolo').innerHTML = `
       ${blocoSobre()}
       ${blocoPromo()}
       ${blocoRelampago()}
       ${etapas(1)}
+      ${(S.profissionais || []).length >= 2 ? `<div class="mb-3"><div class="muted small mb-1"><i class="bi bi-person-heart me-1"></i>Com quem você quer agendar?</div>
+        <div class="filtros" id="profChips">${S.profissionais.map(p => `<button type="button" data-p="${p.id}" class="${E.profissional && E.profissional.id === p.id ? 'ativo' : ''}"><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${esc(p.cor || '#C2477A')};margin-right:6px;vertical-align:middle"></span>${esc(p.nome)}</button>`).join('')}</div></div>` : ''}
       <h2 class="titulo-etapa">Qual serviço você quer?</h2>
       ${cats.length > 1 ? `<div class="filtros mb-3" id="cats"><button data-c="todas" class="${E.cat === 'todas' ? 'ativo' : ''}">Todos</button>
         ${cats.map(c => `<button data-c="${c}" class="${E.cat === c ? 'ativo' : ''}"><i class="bi ${CATEGORIAS[c]?.icone || 'bi-heart'} me-1"></i>${CATEGORIAS[c]?.nome || c}</button>`).join('')}</div>` : ''}
@@ -518,6 +521,7 @@
           <div class="info">${s.id === S.mais_pedido ? '<div class="selo-top">Mais pedido</div>' : ''}<div class="t">${esc(s.nome)}</div>
             ${s.descricao ? `<div class="d">${esc(s.descricao)}</div>` : ''}
             <div class="m"><span><i class="bi bi-clock"></i> ${duracaoTxt(s.duracao_min)}</span><b>${moeda(s.preco)}</b></div>
+            ${Array.isArray(s.manutencao) && s.manutencao.length ? `<div class="manut">${s.manutencao.map(m => `<span><i class="bi bi-arrow-repeat"></i> ${esc(m.rotulo)}</span><b>${moeda(m.preco)}</b>`).join('')}</div>` : ''}
             <div class="livre-chip" data-livre="${s.id}">${livreTxt((S.proximos || {})[s.id])}</div>
             ${sinalDe(s) ? `<div class="chip-sinal"><i class="bi bi-shield-check"></i>Sinal ${moeda(sinalDe(s))}${modoSinal() === 'opcional' ? ' (opcional)' : ''}</div>` : ''}</div>
           <i class="bi bi-chevron-right seta"></i></button>`;
@@ -527,6 +531,7 @@
     $('#miolo').insertAdjacentHTML('beforeend', blocoVitrine());
     ligarRelampago(); ligarGaleria($('#miolo')); carregarProximos();
     const c = $('#cats'); if (c) c.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.cat = b.dataset.c; telaServicos(); } };
+    const pc = $('#profChips'); if (pc) pc.onclick = (ev) => { const b = ev.target.closest('button'); if (b) { E.profissional = (S.profissionais || []).find(p => p.id === b.dataset.p) || null; telaServicos(); } };
     $$('[data-s]').forEach(b => b.onclick = () => {
       E.servico = S.servicos.find(s => s.id === b.dataset.s); E.dia = null; E.horario = null; E.diasCarregados = []; E.pagarSinal = null; E.relampago = null;
       location.hash = '#horario';
@@ -547,7 +552,7 @@
     const s = E.servico;
     $('#miolo').innerHTML = `
       ${E.remarcar ? '<div class="faixa"><i class="bi bi-arrow-repeat ic"></i><div class="txt"><b>Remarcando</b> — escolha o novo dia e horário.</div></div>' : etapas(2)}
-      <div class="resumo-serv"><div><div class="t">${esc(s.nome)}</div><div class="muted small">${duracaoTxt(s.duracao_min)} · ${moeda(s.preco)}</div></div>
+      <div class="resumo-serv"><div><div class="t">${esc(s.nome)}</div><div class="muted small">${duracaoTxt(s.duracao_min)} · ${moeda(s.preco)}${(S.profissionais || []).length >= 2 && E.profissional ? ' · com ' + esc(E.profissional.nome) : ''}</div></div>
         ${E.remarcar ? '' : '<a href="#" id="trocarServ">Trocar</a>'}</div>
       <h2 class="titulo-etapa">Escolha o dia</h2>
       <div class="dias" id="dias"><div class="esqueleto" style="height:78px;width:100%"></div></div>
@@ -574,7 +579,7 @@
     const fim = somaDias(S.hoje, S.dias_abertos);
     if (de > fim) return;
     const qtd = Math.min(14, Math.round((new Date(fim) - new Date(de)) / 86400000) + 1);
-    const lista = await rpc('link_dias', { p_slug: slug, p_servico: E.servico.id, p_de: de, p_qtd: qtd });
+    const lista = await rpc('link_dias', { p_slug: slug, p_servico: E.servico.id, p_de: de, p_qtd: qtd, p_profissional: E.profissional ? E.profissional.id : null });
     E.diasCarregados = E.diasCarregados.concat(lista || []);
   }
 
@@ -611,7 +616,7 @@
     $('#tituloHoras').textContent = `Horários livres · ${new Date(E.dia + 'T12:00:00').toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' })}`;
     let lista;
     try {
-      const { data, error } = await sb.rpc('link_horarios', { p_slug: slug, p_servico: E.servico.id, p_data: E.dia, p_ignorar: E.remarcar ? E.remarcar.id : null });
+      const { data, error } = await sb.rpc('link_horarios', { p_slug: slug, p_servico: E.servico.id, p_data: E.dia, p_ignorar: E.remarcar ? E.remarcar.id : null, p_profissional: E.profissional ? E.profissional.id : null });
       if (error) throw error; lista = data || [];
     } catch (e) { box.innerHTML = `<div class="card-db vazio"><i class="bi bi-wifi-off"></i>${esc(e.message)}</div>`; return; }
     if (!lista.length) { box.innerHTML = '<div class="card-db vazio"><i class="bi bi-emoji-frown"></i>Esse dia lotou. Escolha outro dia.</div>'; return; }
@@ -873,7 +878,7 @@
       const r = E.remarcar
         ? await rpc('cliente_remarcar', { p_slug: slug, p_token: conta && conta.token, p_agendamento: E.remarcar.id, p_inicio: E.horario })
         : await rpc('link_agendar', { p_slug: slug, p_token: conta && conta.token, p_servico: E.servico.id, p_inicio: E.horario, p_obs: ($('#obs') || {}).value || null,
-            p_pagar_sinal: modoSinal() === 'opcional' ? !!E.pagarSinal : null, p_relampago: E.relampago ? E.relampago.id : null });
+            p_pagar_sinal: modoSinal() === 'opcional' ? !!E.pagarSinal : null, p_relampago: E.relampago ? E.relampago.id : null, p_profissional: E.profissional ? E.profissional.id : null });
       // Deu erro? Se for "ocupado" (outra pessoa pegou o horário segundos
       // antes), limpamos as escolhas e devolvemos a cliente para escolher outro
       // horário. Se o relâmpago foi pego por outra, ele some da lista.
