@@ -271,6 +271,7 @@ DEPOIS DO PROCEDIMENTO
               ${!s.ativo ? '<span class="selo cancelada">Inativo</span>' : !s.aparece_no_link ? '<span class="selo agendado">Só no balcão</span>' : ''}
               ${s.promo_ate && s.promo_ate >= D.hojeISO() ? `<span class="selo confirmado"><i class="bi bi-stars"></i>${esc(s.promo_titulo || 'Promoção')} até ${D.dataBR(s.promo_ate).slice(0, 5)}</span>` : ''}
             </div>
+            ${Array.isArray(s.manutencao) && s.manutencao.length ? `<div class="s muted mt-1"><i class="bi bi-arrow-repeat me-1"></i>${s.manutencao.map(m => `${esc(m.rotulo)} <b>${moeda(m.preco)}</b>`).join(' · ')}</div>` : ''}
           </div>
           <i class="bi bi-chevron-right muted"></i>
         </button>
@@ -346,6 +347,12 @@ DEPOIS DO PROCEDIMENTO
                 <textarea class="form-control" id="sCuidLash" rows="6" maxlength="1000" placeholder="Deixe em branco para não mandar"></textarea>
                 <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sCuidLashPadrao"><i class="bi bi-magic me-1"></i>Usar o texto sugerido</button>
               </div></div>
+              <div class="col-12 d-none" id="sManutCol"><div class="ret-quimica">
+                <label class="form-label mb-1"><b><i class="bi bi-arrow-repeat me-1"></i>Valores de manutenção</b> <span class="muted small">(aparecem embaixo do preço, no link e na lista — ex.: Até 15 dias, Após 15 dias)</span></label>
+                <datalist id="sManutRotulos"><option value="Até 15 dias"><option value="Após 15 dias"><option value="Até 30 dias"><option value="Manutenção"></datalist>
+                <div id="sManutLista"></div>
+                <button type="button" class="btn btn-link btn-sm p-0 text-decoration-none" id="sManutAdd"><i class="bi bi-plus-circle me-1"></i>Adicionar manutenção</button>
+              </div></div>
               <div class="col-12"><div class="ret-quimica">
                 <label class="form-label mb-1" for="sOrient"><b><i class="bi bi-clipboard2-heart me-1"></i>Orientações para a cliente</b> <span class="muted small">(aparecem no link quando ela escolhe este serviço e vão no lembrete)</span></label>
                 <textarea class="form-control" id="sOrient" rows="6" maxlength="1500" placeholder="Ex.: Não lave o cabelo por 72 horas depois do procedimento. Deixe em branco para não mostrar."></textarea>
@@ -418,6 +425,7 @@ DEPOIS DO PROCEDIMENTO
       lash = APP.temArea('cilios') && cat === 'cilios';
       $('#sRetQCol').classList.toggle('d-none', !cabelo);
       $('#sLashCol').classList.toggle('d-none', !lash);
+      $('#sManutCol').classList.toggle('d-none', !lash);
     };
     $('#sCat').onchange = verBlocos; verBlocos();
     // orientações do procedimento (1.53): o modelo usa a categoria e as horas do retorno
@@ -428,6 +436,25 @@ DEPOIS DO PROCEDIMENTO
     };
     $('#sCuidLash').value = s?.categoria === 'cilios' ? (s?.cuidados || '') : '';
     $('#sCuidLashPadrao').onclick = () => { $('#sCuidLash').value = CUIDADOS_LASH; };
+    // VALORES DE MANUTENÇÃO (lash): uma lista de { rotulo, preco } que aparece
+    // embaixo do preço no link e na lista (ex.: "Até 15 dias R$ 75"). Cada toque
+    // em "Adicionar manutenção" cria uma linha; o X remove. Máximo 4 linhas.
+    const manutLista = $('#sManutLista');
+    const addManut = (rotulo = '', preco = '') => {
+      if (manutLista.children.length >= 4) return;
+      const row = document.createElement('div');
+      row.className = 'row g-2 mb-2 align-items-center';
+      row.innerHTML = `
+        <div class="col-6"><input class="form-control form-control-sm" list="sManutRotulos" data-mrot maxlength="40" placeholder="Ex.: Até 15 dias" value="${esc(rotulo)}"></div>
+        <div class="col-5"><div class="input-group input-group-sm"><span class="input-group-text">R$</span>
+          <input class="form-control" data-mpreco type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${preco !== '' && preco != null ? Number(preco).toFixed(2) : ''}"></div></div>
+        <div class="col-1 px-0 text-center"><button type="button" class="btn btn-link btn-sm text-danger p-0" data-mdel title="Remover"><i class="bi bi-x-lg"></i></button></div>`;
+      manutLista.appendChild(row);
+    };
+    manutLista.innerHTML = '';
+    (Array.isArray(s?.manutencao) ? s.manutencao : []).forEach(m => addManut(m?.rotulo || '', m?.preco));
+    $('#sManutAdd').onclick = () => addManut();
+    manutLista.onclick = (ev) => { const b = ev.target.closest('[data-mdel]'); if (b) b.closest('.row').remove(); };
     // RETORNO PÓS-QUÍMICA: se o serviço tem retorno_horas, a chave vem ligada.
     // "!!" transforma qualquer valor em verdadeiro/falso.
     // Ao ligar a chave com o texto vazio, já sugerimos os cuidados padrão,
@@ -547,6 +574,16 @@ DEPOIS DO PROCEDIMENTO
         const orient = $('#sOrient').value.trim();
         if (orient || (s && s.orientacoes)) dados.orientacoes = orient || null;
         if (lash) dados.cuidados = $('#sCuidLash').value.trim() || null;
+        // VALORES DE MANUTENÇÃO (lash): monta a lista a partir das linhas. Guarda só
+        // as que têm preço. Mesmo cuidado das orientações: só manda a coluna se tiver
+        // algo ou se o serviço já tinha (um banco ainda sem a atualização 1.55 segue salvando o resto).
+        if (lash) {
+          const manut = $$('#sManutLista .row').map(r => ({
+            rotulo: ($('[data-mrot]', r).value || '').trim() || 'Manutenção',
+            preco: Number($('[data-mpreco]', r).value || 0),
+          })).filter(m => m.preco > 0);
+          if (manut.length || (s && s.manutencao)) dados.manutencao = manut.length ? manut : null;
+        }
         if (cabelo) Object.assign(dados, {
           retorno_horas: $('#sRetQ').checked ? (Number($('#sRetH').value) || 72) : null,
           retorno_min: $('#sRetQ').checked ? (Number($('#sRetMin').value) || 30) : null,

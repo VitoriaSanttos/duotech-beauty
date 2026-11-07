@@ -518,6 +518,7 @@
           <div class="info">${s.id === S.mais_pedido ? '<div class="selo-top">Mais pedido</div>' : ''}<div class="t">${esc(s.nome)}</div>
             ${s.descricao ? `<div class="d">${esc(s.descricao)}</div>` : ''}
             <div class="m"><span><i class="bi bi-clock"></i> ${duracaoTxt(s.duracao_min)}</span><b>${moeda(s.preco)}</b></div>
+            ${Array.isArray(s.manutencao) && s.manutencao.length ? `<div class="manut">${s.manutencao.map(m => `<span><i class="bi bi-arrow-repeat"></i> ${esc(m.rotulo)}</span><b>${moeda(m.preco)}</b>`).join('')}</div>` : ''}
             <div class="livre-chip" data-livre="${s.id}">${livreTxt((S.proximos || {})[s.id])}</div>
             ${sinalDe(s) ? `<div class="chip-sinal"><i class="bi bi-shield-check"></i>Sinal ${moeda(sinalDe(s))}${modoSinal() === 'opcional' ? ' (opcional)' : ''}</div>` : ''}</div>
           <i class="bi bi-chevron-right seta"></i></button>`;

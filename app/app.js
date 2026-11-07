@@ -545,6 +545,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.55', ic: 'bi-arrow-repeat', cor: '#8E6C8A', area: 'cilios', t: 'Valores de manutenção no serviço', s: 'Serviços → abra um serviço de cílios → "Valores de manutenção": coloque, por exemplo, "Até 15 dias R$ 75" e "Após 15 dias R$ 90". Aparecem embaixo do preço, na lista e no seu link de agendamento', href: '#servicos' },
     { v: '1.54', ic: 'bi-pencil-square', cor: '#C2477A', t: 'Corrigir o histórico e o pacote', s: 'Ficha da cliente → Histórico: toque no lápis para mudar data, serviço, valor, pagamento e se o atendimento conta como sessão do pacote. Em Pacotes: "Editar pacote" (início, sessões usadas, validade, valor)', href: '#clientes' },
     { v: '1.52', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Protocolo: novos modelos e cores', s: 'Mais → Meu protocolo: modelos de Boas-vindas, Fim de ano, Tabela de valores e Manutenção, 9 paletas de cores prontas e a página de agendar só com o QR Code', href: '#protocolo' },
     { v: '1.52', ic: 'bi-instagram', cor: '#C2477A', t: 'Gerar stories', s: 'Mais → Gerar stories: 8 modelos prontos (horários livres, vagas da semana, relâmpago, serviço, antes e depois, avaliação, cupom e agenda do mês), em story ou feed, com sua logo e suas cores', href: '#stories' },
