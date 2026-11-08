@@ -546,6 +546,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.58', ic: 'bi-stars', cor: '#C2477A', t: 'Assistente IA que marca horário', s: 'WhatsApp → Assistente IA → "Ela pode marcar o horário": a assistente confere os horários livres, confirma com a cliente e já marca na sua agenda (com sinal, se você usa)', href: '#whatsapp' },
     { v: '1.56', ic: 'bi-people', cor: '#6B8F71', t: 'Mais de uma profissional (plano Dupla)', s: 'Menu → Equipe: cadastre uma 2ª profissional, cada uma com sua cor na agenda. A cliente escolhe com quem agendar no link. Ligue "Atendem na mesma sala" se vocês dividem o espaço', href: '#equipe' },
     { v: '1.55', ic: 'bi-arrow-repeat', cor: '#8E6C8A', area: 'cilios', t: 'Valores de manutenção no serviço', s: 'Serviços → abra um serviço de cílios → "Valores de manutenção": coloque, por exemplo, "Até 15 dias R$ 75" e "Após 15 dias R$ 90". Aparecem embaixo do preço, na lista e no seu link de agendamento', href: '#servicos' },
     { v: '1.54', ic: 'bi-pencil-square', cor: '#C2477A', t: 'Corrigir o histórico e o pacote', s: 'Ficha da cliente → Histórico: toque no lápis para mudar data, serviço, valor, pagamento e se o atendimento conta como sessão do pacote. Em Pacotes: "Editar pacote" (início, sessões usadas, validade, valor)', href: '#clientes' },
