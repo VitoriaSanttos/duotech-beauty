@@ -2,7 +2,7 @@
  * PARA QUE SERVE ESTE ARQUIVO
  * ---------------------------
  * É a tela "Equipe" do painel (endereço #equipe). Só aparece no plano que
- * libera o recurso "equipe" (Dupla). Nela o studio:
+ * libera o recurso "equipe" (Pro + Equipe; id "dupla" no banco). Nela o studio:
  *   - liga/desliga "Atendem na mesma sala" (empresa.mesma_sala);
  *   - cadastra as profissionais (nome, cor no calendário, se aparece no link, ativa).
  *

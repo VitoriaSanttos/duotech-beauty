@@ -4,7 +4,9 @@
 //
 //  1) Evolution → webhook MESSAGES_UPSERT → POST ?i=INSTANCIA&k=ASSINATURA (HMAC do IA_TOKEN, por studio)
 //     A IA responde com base nos serviços, preços, horários livres e regras do studio.
-//     Ela NÃO marca horário: manda o link para a cliente confirmar.
+//     Com "Assistente marca horário" ligado (empresas.ia_agenda), ela MARCA na agenda
+//     depois que a cliente confirma o resumo (função SQL ia_agendar, mesma regra do link).
+//     Desligado: não marca, manda o link para a cliente confirmar.
 //     Se a profissional responder na conversa, a IA fica quieta por 3 horas.
 //     Se a cliente pedir para falar com a profissional, a IA avisa e para por 12 horas.
 //  2) Painel (login da profissional): { acao: 'simular', historico: [...], instrucoes? } → { resposta }
@@ -142,6 +144,12 @@ async function contexto(e: any, instrucoesExtra?: string | null) {
     .eq('empresa_id', e.id).eq('ativo', true).eq('aparece_no_link', true).order('ordem').order('nome');
   const { data: est } = await admin.rpc('link_studio', { p_slug: e.slug });
   const link = await linkDoStudio(e);
+  // Equipe (plano Dupla): as profissionais que aparecem no link. Com 2 ou mais,
+  // a IA pergunta com quem a cliente quer marcar.
+  const { data: profs } = await admin.from('profissionais').select('id, nome').eq('empresa_id', e.id)
+    .eq('ativo', true).eq('aparece_no_link', true).order('ordem').order('nome');
+  const equipe = (profs || []).length > 1 ? profs! : [];
+  const agenda = !!e.ia_agenda && est?.aberto !== false;
   const agora = new Date().toLocaleString('pt-BR', { timeZone: fuso, weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   const hojeIso = new Date().toLocaleDateString('en-CA', { timeZone: fuso });
   const sinalDe = (s: any) => (est?.servicos || []).find((x: any) => x.id === s.id)?.sinal || 0;
@@ -172,7 +180,7 @@ SOBRE O STUDIO
 ${est?.aberto === false ? '- ATENÇÃO: a agenda online está pausada agora. Não mande o link; diga que a profissional vai responder.\n' : ''}
 SERVIÇOS (id | nome | duração | preço | sinal para reservar)
 ${(servs || []).map((s: any) => `- ${s.id} | ${s.nome} | ${s.duracao_min} min | R$ ${Number(s.preco).toFixed(2)}${sinalDe(s) ? ` | sinal R$ ${Number(sinalDe(s)).toFixed(2)}` : ''}${s.descricao ? ` | ${s.descricao}` : ''}`).join('\n') || '- (nenhum serviço cadastrado)'}
-${est?.sinal_modo === 'obrigatorio' ? '\nSINAL: para garantir o horário, a cliente paga o sinal pelo Pix logo depois de agendar no link.' : est?.sinal_modo === 'opcional' ? '\nSINAL: no link a cliente pode pagar um sinal pelo Pix ou pagar tudo no dia.' : ''}${est?.sinal_regras ? `\nRegras do sinal: ${est.sinal_regras}` : ''}
+${equipe.length ? `\nPROFISSIONAIS (id | nome) — pergunte com quem a cliente prefere e use o id nas ferramentas:\n${equipe.map((p: any) => `- ${p.id} | ${p.nome}`).join('\n')}${e.mesma_sala ? '\n(Atendem na mesma sala: o horário livre já considera as duas.)' : ''}\n` : ''}${est?.sinal_modo === 'obrigatorio' ? '\nSINAL: para garantir o horário, a cliente paga o sinal pelo Pix logo depois de agendar no link.' : est?.sinal_modo === 'opcional' ? '\nSINAL: no link a cliente pode pagar um sinal pelo Pix ou pagar tudo no dia.' : ''}${est?.sinal_regras ? `\nRegras do sinal: ${est.sinal_regras}` : ''}
 ${relampagos ? `\nHORÁRIOS RELÂMPAGO (com desconto, agendar pelo link):\n${relampagos}` : ''}
 ${est?.presente ? '\nVende vale-presente pelo link (botão "Vale-presente").' : ''}${(est?.clube || []).length ? `\nTem clube de assinatura: ${(est.clube as any[]).map(p => `${p.nome} R$ ${Number(p.preco).toFixed(2)}/mês`).join('; ')} (botão "Clube" no link).` : ''}
 ${(instrucoesExtra ?? e.ia_instrucoes) ? `\nINSTRUÇÕES DA PROFISSIONAL (siga sempre):\n${instrucoesExtra ?? e.ia_instrucoes}` : ''}
@@ -182,10 +190,12 @@ COMO RESPONDER
 - Na primeira resposta da conversa, diga que é a assistente virtual do studio.
 - Use SOMENTE as informações acima. Nunca invente preço, serviço, promoção, endereço ou horário.
 - Para saber horários livres, use as ferramentas (nunca chute). Mostre no máximo 6 horários.
-- Você NÃO marca, remarca nem cancela horários. Para agendar, mande o link direto do serviço: ${link || '(link)'}#s=ID_DO_SERVIÇO (troque pelo id). Para remarcar/cancelar: ${link || '(link)'}#conta
+${agenda ? `- Você PODE MARCAR horário com a ferramenta agendar. Antes, descubra o serviço, o dia e o horário${equipe.length ? ', a profissional' : ''} e o nome da cliente. Use só horários que vieram de horarios_livres. Mande um resumo (serviço, dia da semana e data, horário, valor) e pergunte "Posso confirmar?". Só chame agendar depois que a cliente disser que sim.
+- Depois de marcar, confirme em 1 ou 2 frases. Se o resultado tiver sinal, diga o valor e passe a chave Pix que veio no resultado, avisando o prazo para pagar.
+- Você não remarca nem cancela: para isso mande ${link || '(link)'}#conta` : `- Você NÃO marca, remarca nem cancela horários. Para agendar, mande o link direto do serviço: ${link || '(link)'}#s=ID_DO_SERVIÇO (troque pelo id). Para remarcar/cancelar: ${link || '(link)'}#conta`}
 - Não dê orientação médica. Dúvidas de saúde, alergia, gestação, pele sensível, reclamação, pedido de desconto, pagamento, ou se a cliente pedir para falar com a profissional: use chamar_profissional e diga que ela vai responder em breve.
 - Se não souber, use chamar_profissional. Não prometa nada que não está aqui.`;
-  return { texto, servs: servs || [], link };
+  return { texto, servs: servs || [], link, agenda };
 }
 
 // FERRAMENTAS (conceito novo, "tools"): são botões que a IA pode "apertar"
@@ -200,23 +210,43 @@ COMO RESPONDER
 //  Ferramentas que a IA pode usar
 // ---------------------------------------------------------------------
 const FERRAMENTAS = [
-  { name: 'horarios_livres', description: 'Lista os horários livres de um serviço em uma data (YYYY-MM-DD).',
-    input_schema: { type: 'object', properties: { servico_id: { type: 'string' }, data: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['servico_id', 'data'] } },
+  { name: 'horarios_livres', description: 'Lista os horários livres de um serviço em uma data (YYYY-MM-DD). Com equipe, informe profissional_id.',
+    input_schema: { type: 'object', properties: { servico_id: { type: 'string' }, data: { type: 'string', description: 'YYYY-MM-DD' },
+      profissional_id: { type: 'string', description: 'id da profissional (só quando o studio tem equipe)' } }, required: ['servico_id', 'data'] } },
   { name: 'proximos_dias_livres', description: 'Mostra os próximos dias (até 14) que têm horário livre para um serviço, com a quantidade de vagas.',
-    input_schema: { type: 'object', properties: { servico_id: { type: 'string' } }, required: ['servico_id'] } },
+    input_schema: { type: 'object', properties: { servico_id: { type: 'string' },
+      profissional_id: { type: 'string', description: 'id da profissional (só quando o studio tem equipe)' } }, required: ['servico_id'] } },
   { name: 'chamar_profissional', description: 'Passa a conversa para a profissional (ela responde pessoalmente). A assistente para de responder esta cliente por 12 horas.',
     input_schema: { type: 'object', properties: { motivo: { type: 'string' } }, required: ['motivo'] } },
 ];
+
+// AGENDAR: só entra na lista quando o studio liga "Assistente marca horário".
+// "hora" vem como HH:MM no fuso do studio; a função confere de novo se o
+// horário está livre antes de marcar (a IA nunca escolhe um horário sozinha).
+const FERRAMENTA_AGENDAR = { name: 'agendar',
+  description: 'Marca o horário na agenda do studio. Use SOMENTE depois que a cliente confirmou o resumo (serviço, data, horário). O horário precisa ter vindo de horarios_livres.',
+  input_schema: { type: 'object', properties: {
+    servico_id: { type: 'string' }, data: { type: 'string', description: 'YYYY-MM-DD' }, hora: { type: 'string', description: 'HH:MM, ex.: 14:30' },
+    nome_cliente: { type: 'string', description: 'Nome que a cliente informou' },
+    profissional_id: { type: 'string', description: 'id da profissional (só quando o studio tem equipe)' },
+    observacao: { type: 'string', description: 'Observação curta da cliente (opcional)' } },
+    required: ['servico_id', 'data', 'hora', 'nome_cliente'] } };
 
 // usarFerramenta: quando a IA "aperta" uma ferramenta, é este código que
 // faz o trabalho de verdade e devolve a resposta em texto para a IA.
 // Ex.: a IA pede horarios_livres { servico_id: 'abc', data: '2026-10-25' }
 // → consulta o banco (rpc link_horarios, a mesma do link de agendamento)
 // → devolve "Livres em 2026-10-25: 09:00, 10:30, 14:00".
-async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: string; simulando: boolean }) {
+const uuidOk = (v: unknown) => typeof v === 'string' && /^[0-9a-f-]{36}$/i.test(v) ? v : null;
+const dataOk = (v: unknown) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: string; nome?: string | null; simulando: boolean }) {
   const fuso = e.fuso || 'America/Sao_Paulo';
+  const prof = uuidOk(inp.profissional_id);
+  if ((nome === 'horarios_livres' || nome === 'proximos_dias_livres' || nome === 'agendar') && !uuidOk(inp.servico_id)) return 'servico_id inválido: use o id da lista de serviços.';
+  if ((nome === 'horarios_livres' || nome === 'agendar') && !dataOk(inp.data)) return 'data inválida: use YYYY-MM-DD.';
   if (nome === 'horarios_livres') {
-    const { data, error } = await admin.rpc('link_horarios', { p_slug: e.slug, p_servico: inp.servico_id, p_data: inp.data, p_ignorar: null });
+    const { data, error } = await admin.rpc('link_horarios', { p_slug: e.slug, p_servico: inp.servico_id, p_data: inp.data, p_ignorar: null, p_profissional: prof });
     if (error) return 'Não consegui consultar agora.';
     const h = (data || []).map((t: string) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fuso }));
     return h.length ? `Livres em ${inp.data}: ${h.join(', ')}` : `Nenhum horário livre em ${inp.data}.`;
@@ -224,10 +254,29 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
   // Próximos 14 dias com vaga. Ex.: "2026-10-24 (sexta): 3 vaga(s)".
   if (nome === 'proximos_dias_livres') {
     const hoje = new Date().toLocaleDateString('en-CA', { timeZone: fuso });
-    const { data, error } = await admin.rpc('link_dias', { p_slug: e.slug, p_servico: inp.servico_id, p_de: hoje, p_qtd: 14 });
+    const { data, error } = await admin.rpc('link_dias', { p_slug: e.slug, p_servico: inp.servico_id, p_de: hoje, p_qtd: 14, p_profissional: prof });
     if (error) return 'Não consegui consultar agora.';
     const l = (data || []).filter((d: any) => d.livres > 0).map((d: any) => `${d.dia} (${DIAS[new Date(d.dia + 'T12:00:00').getDay()]}): ${d.livres} vaga(s)`);
     return l.length ? l.join('\n') : 'Sem vagas nos próximos 14 dias.';
+  }
+  // Agendar: acha o horário livre exato (mesma consulta do link), e só então
+  // chama ia_agendar no banco. No simulador não marca nada de verdade.
+  if (nome === 'agendar') {
+    if (!e.ia_agenda) return 'Agendamento pela assistente está desligado. Mande o link.';
+    const hora = String(inp.hora || '').slice(0, 5);
+    const { data, error } = await admin.rpc('link_horarios', { p_slug: e.slug, p_servico: inp.servico_id, p_data: inp.data, p_ignorar: null, p_profissional: prof });
+    if (error) return 'Não consegui consultar a agenda agora. Peça desculpas e mande o link.';
+    const slot = (data || []).find((t: string) => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', timeZone: fuso }) === hora);
+    if (!slot) return `O horário ${hora} de ${inp.data} não está livre. Consulte horarios_livres e ofereça outros.`;
+    if (ctx.simulando) return `(SIMULAÇÃO — nada foi marcado) Agendamento ok: ${inp.data} às ${hora}. Confirme para a cliente.`;
+    const { data: r, error: er } = await admin.rpc('ia_agendar', { p_empresa: e.id, p_telefone: ctx.telefone, p_nome: String(inp.nome_cliente || ctx.nome || '').slice(0, 80),
+      p_servico: inp.servico_id, p_inicio: slot, p_profissional: prof, p_obs: inp.observacao ? String(inp.observacao).slice(0, 200) : null });
+    if (er) { console.error('ia_agendar', er.message); return 'Não consegui marcar agora. Peça desculpas e chame a profissional (chamar_profissional).'; }
+    if (r?.erro) return `Não marcou: ${r.erro}`;
+    const quando = new Date(r.inicio).toLocaleString('pt-BR', { timeZone: fuso, weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    let txt = `MARCADO: ${r.servico}, ${quando}, valor R$ ${Number(r.preco).toFixed(2)}, cliente ${r.cliente}.`;
+    if (Number(r.sinal) > 0) txt += ` Sinal de R$ ${Number(r.sinal).toFixed(2)}${r.sinal_ate ? ` até ${new Date(r.sinal_ate).toLocaleString('pt-BR', { timeZone: fuso, hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })}` : ''}${r.pix ? `, Pix: ${r.pix.chave}${r.pix.nome ? ` (${r.pix.nome})` : ''}` : ', pagar pelo link #conta'}.`;
+    return txt;
   }
   // Chamar a profissional: grava uma PAUSA de 12 horas para esta cliente
   // (tabela ia_pausas). Enquanto a pausa valer, a IA não responde mais ela.
@@ -252,9 +301,10 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
 // A API exige que as falas se alternem e que a 1ª seja da cliente ("user"),
 // por isso falas seguidas do mesmo lado são juntadas e as do começo que não
 // são da cliente são descartadas.
-async function responder(e: any, historico: { papel: string; texto: string }[], ctx: { telefone?: string; simulando: boolean; instrucoes?: string | null }) {
+async function responder(e: any, historico: { papel: string; texto: string }[], ctx: { telefone?: string; nome?: string | null; simulando: boolean; instrucoes?: string | null }) {
   if (!IA_KEY) throw new Error('Falta o segredo ANTHROPIC_API_KEY na função whatsapp-ia.');
-  const { texto: sistema } = await contexto(e, ctx.instrucoes);
+  const { texto: sistema, agenda } = await contexto(e, ctx.instrucoes);
+  const ferramentas = agenda ? [...FERRAMENTAS, FERRAMENTA_AGENDAR] : FERRAMENTAS;
   // junta mensagens seguidas do mesmo lado (a API pede alternância)
   const msgs: any[] = [];
   for (const m of historico) {
@@ -267,16 +317,16 @@ async function responder(e: any, historico: { papel: string; texto: string }[], 
   if (!msgs.length) return null;
 
   // A CHAMADA À API DA IA, com a chave secreta no cabeçalho "x-api-key".
-  // Pode dar até 5 "voltas": se a IA responder "quero usar uma ferramenta"
+  // Pode dar até 6 "voltas": se a IA responder "quero usar uma ferramenta"
   // (stop_reason = 'tool_use'), a função executa a ferramenta, devolve o
   // resultado para a IA e pergunta de novo. Quando a IA responde com texto
-  // normal, esse texto é a resposta final. O limite de 5 voltas evita ficar
-  // num vaivém sem fim (e gastando). max_tokens: 600 = resposta curtinha.
-  for (let volta = 0; volta < 5; volta++) {
+  // normal, esse texto é a resposta final. O limite de 6 voltas evita ficar
+  // num vaivém sem fim (e gastando). max_tokens: 800 = resposta curtinha.
+  for (let volta = 0; volta < 6; volta++) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': IA_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: MODELO, max_tokens: 600, system: sistema, tools: FERRAMENTAS, messages: msgs }),
+      body: JSON.stringify({ model: MODELO, max_tokens: 800, system: sistema, tools: ferramentas, messages: msgs }),
     });
     const j = await r.json();
     if (!r.ok) { console.error('anthropic', r.status, j?.error?.message); throw new Error('IA indisponível agora.'); }
@@ -460,7 +510,7 @@ Deno.serve(async (req) => {
     // envia pelo WhatsApp.
     const { data: hist } = await admin.from('ia_conversas').select('papel, texto').eq('empresa_id', e.id).eq('telefone', telefone)
       .gte('criado_em', umDia).order('criado_em', { ascending: false }).limit(14);
-    const resposta = await responder(e, (hist || []).reverse(), { telefone, simulando: false });
+    const resposta = await responder(e, (hist || []).reverse(), { telefone, nome: d?.pushName ? String(d.pushName).slice(0, 80) : null, simulando: false });
     if (!resposta) return resp({ ok: true, ignorado: 'sem resposta' });
     await admin.from('ia_conversas').insert({ empresa_id: e.id, telefone, papel: 'ia', texto: resposta.slice(0, 2000) });
     await espera(1500 + Math.random() * 2000);

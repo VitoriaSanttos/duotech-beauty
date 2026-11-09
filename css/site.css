@@ -272,3 +272,9 @@ a { color: var(--rose); }
 .doc-atual { color: var(--muted); font-size: .85rem; margin-bottom: 1.5rem; }
 .doc-indice { display: grid; gap: .35rem; background: var(--nude); border: 1px solid var(--line); border-radius: 18px; padding: 1rem 1.2rem; margin: 1.5rem 0; }
 .doc-indice a { text-decoration: none; font-size: .92rem; }
+
+/* 4 planos (Essencial, Pro, Diamante, Pro + Equipe) */
+.planos-4 { grid-template-columns: repeat(4, minmax(0, 290px)); }
+.plano-selo.verde { background: #E3F1EA; color: #2F6B4F; }
+@media (max-width: 1240px) { .planos-4 { grid-template-columns: repeat(2, minmax(0, 380px)); } }
+@media (max-width: 760px) { .planos-4 { grid-template-columns: minmax(0, 420px); } }

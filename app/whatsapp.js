@@ -404,10 +404,13 @@
         <div class="col-lg-5">
           <div class="card-db">
             <div class="card-titulo"><h3><i class="bi bi-stars me-1" style="color:var(--rose)"></i> Assistente IA</h3></div>
-            <p class="small muted">Responde dúvidas das clientes no seu WhatsApp (o mesmo conectado na aba <b>Automático</b>). Ela <b>não marca</b> horário sozinha:
-              mostra os horários livres e manda o seu link para a cliente confirmar. Se você responder a conversa, ela fica quietinha por 3 horas.</p>
+            <p class="small muted">Responde dúvidas das clientes no seu WhatsApp (o mesmo conectado na aba <b>Automático</b>). Ela mostra os horários livres e, se você deixar,
+              <b>marca o horário direto na sua agenda</b> depois que a cliente confirma. Se você responder a conversa, ela fica quietinha por 3 horas.</p>
             <div class="form-check form-switch mb-3"><input class="form-check-input" type="checkbox" id="iaAtivo" ${e.ia_ativo ? 'checked' : ''}>
               <label class="form-check-label" for="iaAtivo"><b>Assistente ligada</b></label></div>
+            <div class="form-check form-switch mb-1"><input class="form-check-input" type="checkbox" id="iaAgenda" ${e.ia_agenda ? 'checked' : ''}>
+              <label class="form-check-label" for="iaAgenda"><b>Ela pode marcar o horário</b></label></div>
+            <div class="muted small mb-3">Ligado: ela confirma serviço, dia e horário com a cliente e já marca na agenda (com sinal, se você usa). Desligado: ela manda o seu link.</div>
             <label class="form-label">Quando responder</label>
             <select class="form-select mb-3" id="iaModo">
               <option value="sempre" ${e.ia_modo === 'sempre' ? 'selected' : ''}>Sempre (24 horas)</option>
@@ -437,10 +440,10 @@
           </div>
         </div>
       </div>`;
-    // Salvar: grava as 3 configurações no studio. Se ligou a assistente, pede ao
+    // Salvar: grava as 4 configurações no studio. Se ligou a assistente, pede ao
     // servidor para a Evolution avisar quando chegar mensagem (o "webhook").
     $('#iaSalvar').onclick = async () => {
-      await APP.salvarEmpresa({ ia_ativo: $('#iaAtivo').checked, ia_modo: $('#iaModo').value, ia_instrucoes: $('#iaInstr').value.trim() || null });
+      await APP.salvarEmpresa({ ia_ativo: $('#iaAtivo').checked, ia_agenda: $('#iaAgenda').checked, ia_modo: $('#iaModo').value, ia_instrucoes: $('#iaInstr').value.trim() || null });
       if ($('#iaAtivo').checked) funcao('whatsapp', { acao: 'ia_webhook', empresa_id: e.id }).catch(() => {});   // liga o aviso de mensagens na Evolution
     };
     // hist = histórico do simulador: [{ papel: 'cliente' | 'ia', texto }].

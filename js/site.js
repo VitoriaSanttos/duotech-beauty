@@ -112,6 +112,8 @@
         $('#precoDiamante').innerHTML = `${precoHtml(d.diamante.preco)}<span>/mês</span>`;
         if (d.diamante.liberado) { $('#proSelo').textContent = 'Tudo no automático'; $('#proSelo').classList.remove('cinza'); $('#proBtn').textContent = `Testar ${TESTE_DIAS} dias grátis`; }
       }
+      // Pro + Equipe (id "dupla"): preço vem do banco, se a função já mandar
+      if (d.dupla && $('#precoDupla')) $('#precoDupla').innerHTML = `${precoHtml(d.dupla.preco)}<span>/mês</span>`;
       // OFERTA DE FUNDADORA (regra de negócio): as primeiras clientes ganham
       // o Pro com preço especial, por alguns meses (o.meses) ou "travado para
       // sempre" (quando não há meses). Há um número limitado de vagas
