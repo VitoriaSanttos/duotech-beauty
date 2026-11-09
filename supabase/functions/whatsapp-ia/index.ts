@@ -11,7 +11,7 @@
 //     Se a cliente pedir para falar com a profissional, a IA avisa e para por 12 horas.
 //  2) Painel (login da profissional): { acao: 'simular', historico: [...], instrucoes? } → { resposta }
 //
-//  Segredos: ANTHROPIC_API_KEY, IA_TOKEN, EVOLUTION_URL, EVOLUTION_APIKEY
+//  Segredos: OPENAI_API_KEY (ChatGPT) ou ANTHROPIC_API_KEY (Claude), IA_TOKEN, EVOLUTION_URL, EVOLUTION_APIKEY
 // =====================================================================
 //
 // ---------------------------------------------------------------------
@@ -41,7 +41,10 @@
 // "assinar" abaixo); no simulador, pelo login da profissional.
 //
 // SEGREDOS (Edge Functions > Secrets):
-//   ANTHROPIC_API_KEY → chave da IA (cada resposta custa um pouquinho);
+//   OPENAI_API_KEY    → chave da API do ChatGPT (platform.openai.com). Se existir,
+//                       a assistente usa o ChatGPT (modelo padrão gpt-4o-mini);
+//   ANTHROPIC_API_KEY → chave do Claude, usada só se NÃO houver a do ChatGPT
+//                       (cada resposta custa um pouquinho, nas duas);
 //   IA_TOKEN          → senha usada para criar a assinatura de cada studio;
 //   EVOLUTION_URL / EVOLUTION_APIKEY → endereço e chave da Evolution
 //                       (com elas dá para mandar mensagem de QUALQUER número
@@ -67,9 +70,11 @@ const resp = (obj: unknown, status = 200) =>
 // tira uma barra "/" sobrando no fim do endereço, para não ficar "//" depois.
 const EVO = (Deno.env.get('EVOLUTION_URL') || '').replace(/\/+$/, '');
 const EVO_KEY = Deno.env.get('EVOLUTION_APIKEY') || '';
+const OPENAI_KEY = Deno.env.get('OPENAI_API_KEY') || '';
 const IA_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
+const USA_OPENAI = !!OPENAI_KEY;
 const IA_TOKEN = Deno.env.get('IA_TOKEN') || '';
-const MODELO = Deno.env.get('IA_MODELO') || 'claude-haiku-4-5';
+const MODELO = Deno.env.get('IA_MODELO') || (USA_OPENAI ? 'gpt-4o-mini' : 'claude-haiku-4-5');
 const SITE = (Deno.env.get('SITE_URL') || '').replace(/\/+$/, '');
 
 // "admin": acesso ao banco com a chave-mestra (SERVICE ROLE). Por isso a
@@ -292,7 +297,7 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
 }
 
 // ---------------------------------------------------------------------
-//  Conversa com a IA (Claude)
+//  Conversa com a IA (ChatGPT ou Claude)
 // ---------------------------------------------------------------------
 // responder: conduz a conversa com a IA e devolve o texto final da resposta.
 // Primeiro monta o prompt de sistema (contexto) e arruma o histórico:
@@ -302,7 +307,7 @@ async function usarFerramenta(e: any, nome: string, inp: any, ctx: { telefone?: 
 // por isso falas seguidas do mesmo lado são juntadas e as do começo que não
 // são da cliente são descartadas.
 async function responder(e: any, historico: { papel: string; texto: string }[], ctx: { telefone?: string; nome?: string | null; simulando: boolean; instrucoes?: string | null }) {
-  if (!IA_KEY) throw new Error('Falta o segredo ANTHROPIC_API_KEY na função whatsapp-ia.');
+  if (!OPENAI_KEY && !IA_KEY) throw new Error('Falta o segredo OPENAI_API_KEY (ChatGPT) na função whatsapp-ia.');
   const { texto: sistema, agenda } = await contexto(e, ctx.instrucoes);
   const ferramentas = agenda ? [...FERRAMENTAS, FERRAMENTA_AGENDAR] : FERRAMENTAS;
   // junta mensagens seguidas do mesmo lado (a API pede alternância)
@@ -315,6 +320,7 @@ async function responder(e: any, historico: { papel: string; texto: string }[], 
   }
   while (msgs.length && msgs[0].role !== 'user') msgs.shift();
   if (!msgs.length) return null;
+  if (USA_OPENAI) return responderOpenAI(e, sistema, ferramentas, msgs, ctx);
 
   // A CHAMADA À API DA IA, com a chave secreta no cabeçalho "x-api-key".
   // Pode dar até 6 "voltas": se a IA responder "quero usar uma ferramenta"
@@ -340,6 +346,37 @@ async function responder(e: any, historico: { papel: string; texto: string }[], 
       resultados.push({ type: 'tool_result', tool_use_id: c.id, content: await usarFerramenta(e, c.name, c.input || {}, ctx) });
     }
     msgs.push({ role: 'user', content: resultados });
+  }
+  return null;
+}
+
+// responderOpenAI: o mesmo vaivém, mas com o ChatGPT (API da OpenAI).
+// As ferramentas viram "functions"; quando o ChatGPT pede uma (tool_calls),
+// a função executa e devolve o resultado numa mensagem role "tool".
+async function responderOpenAI(e: any, sistema: string, ferramentas: any[], msgs: any[], ctx: { telefone?: string; nome?: string | null; simulando: boolean }) {
+  const tools = ferramentas.map(f => ({ type: 'function', function: { name: f.name, description: f.description, parameters: f.input_schema } }));
+  const conversa: any[] = [{ role: 'system', content: sistema }, ...msgs];
+  for (let volta = 0; volta < 6; volta++) {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: MODELO, max_tokens: 800, temperature: 0.4, tools, messages: conversa }),
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      const m = String(j?.error?.message || ''); console.error('openai', r.status, m);
+      if (r.status === 401) throw new Error('IA indisponível agora: a chave OPENAI_API_KEY não foi aceita.');
+      if (r.status === 429 && /quota|billing|credit/i.test(m)) throw new Error('IA indisponível agora: acabaram os créditos da API da OpenAI.');
+      throw new Error('IA indisponível agora.');
+    }
+    const msg = j.choices?.[0]?.message || {};
+    conversa.push(msg);
+    if (!msg.tool_calls?.length) return String(msg.content || '').trim() || null;
+    for (const c of msg.tool_calls) {
+      let args: any = {};
+      try { args = JSON.parse(c.function?.arguments || '{}'); } catch { args = {}; }
+      conversa.push({ role: 'tool', tool_call_id: c.id, content: await usarFerramenta(e, c.function?.name, args, ctx) });
+    }
   }
   return null;
 }
