@@ -86,6 +86,21 @@
   // por mês com quem está pagando). Depois preenche os números do topo
   // (pagando, em teste, atrasadas, MRR), desenha a lista e atualiza as
   // bolinhas de contagem do menu (pagamentos pendentes, leads novas, risco).
+  // preencherPlanos(): monta as opções de plano (Novo studio e Editar studio)
+  // a partir da tabela planos. Assim, qualquer plano novo (ex.: Pro + Equipe)
+  // aparece sozinho, sem mexer no HTML. Mantém o que estava escolhido.
+  function preencherPlanos() {
+    const lista = Object.values(planos).filter(p => p.ativo !== false).sort((a, b) => (a.ordem || 0) - (b.ordem || 0) || a.preco - b.preco);
+    if (!lista.length) return;
+    const rot = (p) => `${p.nome} · ${moeda(p.preco)}/mês${p.id === 'pro' ? ' (recomendado para o teste)' : p.id === 'dupla' ? ' · 2 profissionais' : ''}`;
+    ['#nPlano', '#ePlano'].forEach(sel => {
+      const el = $(sel); if (!el) return;
+      const atual = el.value;
+      el.innerHTML = lista.map(p => `<option value="${esc(p.id)}">${esc(rot(p))}</option>`).join('');
+      if (atual && lista.some(p => p.id === atual)) el.value = atual;
+    });
+  }
+
   async function carregar() {
     const [r1, r2, r3, r4] = await Promise.all([
       sb.from('empresas').select('*').order('criado_em', { ascending: false }),
@@ -98,6 +113,7 @@
     if (r1.error) return toast(erroPt(r1.error), 'erro');
     studios = r1.data || [];
     (r2.data || []).forEach(p => planos[p.id] = p);
+    preencherPlanos();
     const k = r3.data || {};
     $('#kAtivas').textContent = studios.filter(e => sit(e) === 'ativa').length;
     $('#kTeste').textContent = studios.filter(e => sit(e) === 'teste').length;

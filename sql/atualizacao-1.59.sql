@@ -1,0 +1,31 @@
+-- =====================================================================
+-- DuoTech Beauty · atualização 1.59 · plano "Pro + Equipe"
+-- Rode no Supabase → SQL Editor. Pode rodar mais de uma vez.
+--  1) O plano "dupla" passa a se chamar "Pro + Equipe" (o id continua dupla).
+--  2) pagina_publica() passa a mandar também o preço do Pro + Equipe
+--     (o site mostra o preço que estiver no banco).
+-- =====================================================================
+update planos set nome = 'Pro + Equipe', ordem = 4 where id = 'dupla';
+
+create or replace function public.pagina_publica()
+ returns jsonb language plpgsql stable security definer set search_path to 'public'
+as $function$
+declare cfg plataforma_config; usadas int; b planos; p planos; d planos; q planos;
+begin
+  select * into cfg from plataforma_config where id = 1;
+  select count(*) into usadas from empresas where lancamento;
+  select * into b from planos where id = 'basico';
+  select * into p from planos where id = 'pro';
+  select * into d from planos where id = 'diamante';
+  select * into q from planos where id = 'dupla';
+  return jsonb_build_object(
+    'whatsapp', cfg.whatsapp, 'demo_slug', cfg.demo_slug,
+    'basico', jsonb_build_object('nome', b.nome, 'preco', b.preco, 'preco_anual', b.preco_anual),
+    'pro', jsonb_build_object('nome', p.nome, 'preco', p.preco, 'preco_anual', p.preco_anual),
+    'diamante', jsonb_build_object('nome', d.nome, 'preco', d.preco, 'preco_anual', d.preco_anual, 'liberado', coalesce(cfg.pro_liberado, false)),
+    'dupla', case when q.id is null then null else jsonb_build_object('nome', q.nome, 'preco', q.preco, 'preco_anual', q.preco_anual) end,
+    'oferta', case when coalesce(cfg.lanc_ativo, false) and cfg.lanc_vagas > usadas then jsonb_build_object(
+      'preco', cfg.lanc_preco, 'preco_diamante', cfg.lanc_preco_diamante, 'meses', cfg.lanc_meses,
+      'vagas_restantes', cfg.lanc_vagas - usadas, 'vagas', cfg.lanc_vagas) else null end
+  );
+end $function$;
