@@ -39,6 +39,9 @@ as $function$
 declare eid uuid := minha_empresa();
 begin
   if p_empresa is not null and sou_super() then eid := p_empresa; end if;
+  if eid is null and sou_super() then
+    raise exception 'Pela conta da DuoTech, troque o plano em Super → Editar studio → Plano.';
+  end if;
   if eid is null then raise exception 'Studio não encontrado para trocar o plano.'; end if;
   if not exists (select 1 from planos where id = p_plano and ativo) then raise exception 'Plano inválido'; end if;
   if p_plano = 'diamante' and not coalesce((select pro_liberado from plataforma_config where id = 1), false)
