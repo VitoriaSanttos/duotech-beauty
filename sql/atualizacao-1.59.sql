@@ -29,3 +29,25 @@ begin
       'vagas_restantes', cfg.lanc_vagas - usadas, 'vagas', cfg.lanc_vagas) else null end
   );
 end $function$;
+
+-- 3) escolher_plano aceita o studio (p_empresa) quando quem troca é a DuoTech
+--    (super), entrando no studio pelo /super. Para a dona do studio, nada muda.
+drop function if exists public.escolher_plano(text);
+create or replace function public.escolher_plano(p_plano text, p_empresa uuid default null)
+ returns jsonb language plpgsql security definer set search_path to 'public'
+as $function$
+declare eid uuid := minha_empresa();
+begin
+  if p_empresa is not null and sou_super() then eid := p_empresa; end if;
+  if eid is null then raise exception 'Studio não encontrado para trocar o plano.'; end if;
+  if not exists (select 1 from planos where id = p_plano and ativo) then raise exception 'Plano inválido'; end if;
+  if p_plano = 'diamante' and not coalesce((select pro_liberado from plataforma_config where id = 1), false)
+     and (select plano_id from empresas where id = eid) <> 'diamante' then
+    raise exception 'O Diamante chega em breve. Por enquanto, escolha o Pro.';
+  end if;
+  perform set_config('duotech.liberar', '1', true);
+  update empresas set plano_id = p_plano where id = eid;
+  return jsonb_build_object('ok', true, 'plano', p_plano);
+end $function$;
+revoke all on function public.escolher_plano(text, uuid) from public, anon;
+grant execute on function public.escolher_plano(text, uuid) to authenticated, service_role;
