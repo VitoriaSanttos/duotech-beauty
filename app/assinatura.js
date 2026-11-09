@@ -282,7 +282,7 @@ ${cfg.pix_chave ? `
     $$('[data-escolher]').forEach(b => b.onclick = async () => {
       const p = planos.find(x => x.id === b.dataset.escolher);
       if (!confirm(`Mudar para o plano ${p.nome} (${moeda(p.preco)}/mês)?`)) return;
-      const { data, error } = await sb.rpc('escolher_plano', { p_plano: p.id });
+      const { data, error } = await sb.rpc('escolher_plano', { p_plano: p.id, p_empresa: APP.empresa.id });   // p_empresa: vale quando a DuoTech entra pelo /super
       if (error) return toast(erroPt(error), 'erro');
       await APP.recarregarEmpresa();
       toast(data && data.pendente ? `Pedido registrado! O plano ${p.nome} começa quando o pagamento for confirmado.` : `Plano ${p.nome} escolhido! ✨`, 'ok');

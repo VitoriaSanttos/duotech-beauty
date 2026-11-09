@@ -10,7 +10,7 @@
 //   { acao: 'ajuda', pergunta, historico }          → tira dúvidas de como usar o sistema (manual.ts)   (1.37)
 //   (super: pode mandar empresa_id para testar em qualquer studio)
 //
-//  Segredos: ANTHROPIC_API_KEY  (opcional: ASSISTENTE_MODELO, SITE_URL)
+//  Segredos: OPENAI_API_KEY (ChatGPT) ou ANTHROPIC_API_KEY (Claude)  (opcional: ASSISTENTE_MODELO, SITE_URL)
 // =====================================================================
 //
 // ---------------------------------------------------------------------
@@ -66,8 +66,10 @@ const resp = (obj: unknown, status = 200) =>
 //                claude-haiku-4-5, que é rápido e barato (bom para textos curtos);
 //   SITE       → endereço do site, para montar o link de agendamento;
 //   LIMITE_DIA → quantas perguntas cada studio pode fazer por dia (40).
+const OPENAI_KEY = Deno.env.get('OPENAI_API_KEY') || '';
 const IA_KEY = Deno.env.get('ANTHROPIC_API_KEY') || '';
-const MODELO = Deno.env.get('ASSISTENTE_MODELO') || 'claude-haiku-4-5';
+const USA_OPENAI = !!OPENAI_KEY;   // com a chave do ChatGPT, ela tem preferência
+const MODELO = Deno.env.get('ASSISTENTE_MODELO') || (USA_OPENAI ? 'gpt-4o-mini' : 'claude-haiku-4-5');
 const SITE = (Deno.env.get('SITE_URL') || '').replace(/\/+$/, '');
 const LIMITE_DIA = 40;
 
@@ -201,8 +203,22 @@ do WhatsApp, listas com • e emojis com moderação.`;
 // mostra uma mensagem amigável; se der certo, junta os pedaços de texto da
 // resposta e devolve.
 async function perguntar(sistema: string, pedido: string | { role: string; content: string }[], max = 700) {
-  if (!IA_KEY) throw new Error('O assistente ainda não foi ligado (falta a chave da IA). Fale com a DuoTech.');
+  if (!OPENAI_KEY && !IA_KEY) throw new Error('O assistente ainda não foi ligado (falta a chave da IA). Fale com a DuoTech.');
   const messages = typeof pedido === 'string' ? [{ role: 'user', content: pedido }] : pedido;
+  if (USA_OPENAI) {   // ChatGPT (API da OpenAI)
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${OPENAI_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ model: MODELO, max_tokens: max, temperature: 0.6, messages: [{ role: 'system', content: sistema }, ...messages] }),
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      const m = String(j?.error?.message || ''); console.error('openai', r.status, m);
+      if (r.status === 429 && /quota|billing|credit/i.test(m)) throw new Error('A IA está sem créditos agora. Fale com a DuoTech.');
+      throw new Error('A IA está indisponível agora. Tente de novo em instantes.');
+    }
+    return String(j.choices?.[0]?.message?.content || '').trim();
+  }
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': IA_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
