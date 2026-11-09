@@ -149,7 +149,7 @@
   // temRecurso(k): o plano do studio libera o recurso k? Lê plano.recursos,
   // um objeto vindo do banco, ex.: { financeiro: true, estoque: true }.
   // O "!!" transforma qualquer coisa em true/false. Ex.: temRecurso('estoque').
-  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : k === 'equipe' ? 'Dupla' : 'Pro';
+  const PLANO_DO_RECURSO = (k) => ['whatsapp_auto', 'ia'].includes(k) ? 'Diamante' : k === 'equipe' ? 'Pro + Equipe' : 'Pro';
   const temRecurso = (k) => !!(plano && plano.recursos && plano.recursos[k]);
   // travado(k, compacto): devolve o HTML do cartão "🔒 Recurso · plano Pro",
   // com a frase de venda e um botão para #assinatura.
@@ -546,8 +546,9 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.59', ic: 'bi-people', cor: '#3E9C74', t: 'Plano Pro + Equipe', s: 'Para studios com duas profissionais: tudo do Pro, com agenda por profissional e a cliente escolhendo com quem agendar no link. Veja em Minha assinatura → Como funciona o Pro + Equipe.' },
     { v: '1.58', ic: 'bi-stars', cor: '#C2477A', t: 'Assistente IA que marca horário', s: 'WhatsApp → Assistente IA → "Ela pode marcar o horário": a assistente confere os horários livres, confirma com a cliente e já marca na sua agenda (com sinal, se você usa)', href: '#whatsapp' },
-    { v: '1.56', ic: 'bi-people', cor: '#6B8F71', t: 'Mais de uma profissional (plano Dupla)', s: 'Menu → Equipe: cadastre uma 2ª profissional, cada uma com sua cor na agenda. A cliente escolhe com quem agendar no link. Ligue "Atendem na mesma sala" se vocês dividem o espaço', href: '#equipe' },
+    { v: '1.56', ic: 'bi-people', cor: '#6B8F71', t: 'Mais de uma profissional (plano Pro + Equipe)', s: 'Menu → Equipe: cadastre uma 2ª profissional, cada uma com sua cor na agenda. A cliente escolhe com quem agendar no link. Ligue "Atendem na mesma sala" se vocês dividem o espaço', href: '#equipe' },
     { v: '1.55', ic: 'bi-arrow-repeat', cor: '#8E6C8A', area: 'cilios', t: 'Valores de manutenção no serviço', s: 'Serviços → abra um serviço de cílios → "Valores de manutenção": coloque, por exemplo, "Até 15 dias R$ 75" e "Após 15 dias R$ 90". Aparecem embaixo do preço, na lista e no seu link de agendamento', href: '#servicos' },
     { v: '1.54', ic: 'bi-pencil-square', cor: '#C2477A', t: 'Corrigir o histórico e o pacote', s: 'Ficha da cliente → Histórico: toque no lápis para mudar data, serviço, valor, pagamento e se o atendimento conta como sessão do pacote. Em Pacotes: "Editar pacote" (início, sessões usadas, validade, valor)', href: '#clientes' },
     { v: '1.52', ic: 'bi-file-earmark-richtext', cor: '#9C6B53', t: 'Protocolo: novos modelos e cores', s: 'Mais → Meu protocolo: modelos de Boas-vindas, Fim de ano, Tabela de valores e Manutenção, 9 paletas de cores prontas e a página de agendar só com o QR Code', href: '#protocolo' },

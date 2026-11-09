@@ -58,6 +58,9 @@
     pro: ['<b>Tudo do Essencial</b>', '<b>Sinal pelo Pix</b>: fim das faltas', 'Financeiro, relatórios e estoque', 'Fidelidade, vale-presente e aniversário',
       'Pacotes de sessões e clube de assinatura', 'Ficha de anamnese com assinatura', 'Galeria, avaliações e relâmpago', 'Sua logo e suas cores'],
     diamante: ['<b>Tudo do Pro</b>'],
+    // dupla = "Pro + Equipe" (o id no banco continua "dupla")
+    dupla: ['<b>Tudo do Pro</b>', '<b>2 profissionais</b> no mesmo studio', 'Cada uma com a sua agenda e a sua cor', 'No link, a cliente escolhe com quem agendar',
+      'Mesma sala ou salas separadas: você escolhe', 'Um login só, um pagamento só'],
   };
   // AUTOMACAO: os 2 itens exclusivos do Diamante. Enquanto não foram lançados
   // (cfg.pro_liberado = false), ganham o selo "em breve".
@@ -67,6 +70,21 @@
   // ciclo fica FORA da função para lembrar a escolha (Mensal/Anual) quando a
   // tela é redesenhada.
   let APP, ciclo = 'mensal';
+
+  // comoEquipe(): explica, em 3 passos, como funciona o plano Pro + Equipe
+  // (id "dupla" no banco). Quem já está nele vê o atalho para a tela Equipe.
+  function comoEquipe(jaTem) {
+    return `<details class="card-db equipe-como mb-3" ${jaTem ? 'open' : ''}>
+      <summary class="fw-600" style="color:var(--plum);cursor:pointer"><i class="bi bi-people me-1"></i>Como funciona o Pro + Equipe</summary>
+      <p class="small muted mt-2 mb-1">Para studios com <b>duas profissionais</b> (por exemplo, você e uma sócia ou ajudante). Tudo do Pro, com a agenda dividida entre as duas:</p>
+      <ol class="small">
+        <li><b>Cadastre a equipe</b> em Menu → Equipe: nome e uma cor para cada profissional.</li>
+        <li><b>Mesma sala ou salas separadas?</b> Na mesma sala, quando uma está atendendo, o horário fica ocupado para a outra. Em salas separadas, as duas podem atender no mesmo horário.</li>
+        <li><b>No link de agendamento</b>, a cliente escolhe com quem quer marcar e só vê os horários livres daquela profissional. Na agenda, cada horário aparece com a cor de quem atende.</li>
+      </ol>
+      <p class="small muted mb-0">Um login só e um pagamento só para o studio.${jaTem ? ' <a href="#equipe">Ir para a Equipe →</a>' : ''}</p>
+    </details>`;
+  }
 
   // 2) pagina(box, app): monta a tela inteira.
   // Promise.all faz as 5 buscas AO MESMO TEMPO (mais rápido do que uma por vez)
@@ -189,9 +207,9 @@
         const desc = atual && ciclo === 'mensal' ? Number(ma.desconto || 0) : 0;
         const v = Math.max(0, (ciclo === 'anual' ? Number(p.preco_anual || p.preco * 12) : comOferta ? Number(fundadora) : Number(p.preco)) - desc);
         const riscado = comOferta || desc ? `<span class="preco-riscado">${moeda(p.preco)}</span>` : '';
-        return `<div class="col-lg-4"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
+        return `<div class="${planos.length > 3 ? 'col-md-6 col-xl-3' : 'col-lg-4'}"><div class="card-db h-100 plano-card ${atual ? 'escolhido' : ''} ${emBreve(p) ? 'em-breve-plano' : ''}" data-plano="${p.id}">
           <div class="d-flex justify-content-between align-items-start">
-            <div><span class="selo ${p.id} mb-2">${{ pro: '<i class="bi bi-stars"></i> ', diamante: '<i class="bi bi-gem"></i> ' }[p.id] || ''}${esc(p.nome)}</span>
+            <div><span class="selo ${p.id} mb-2">${{ pro: '<i class="bi bi-stars"></i> ', diamante: '<i class="bi bi-gem"></i> ', dupla: '<i class="bi bi-people"></i> ' }[p.id] || ''}${esc(p.nome)}</span>
               <div class="h3 mb-0 mt-2" style="color:var(--plum)">${riscado}${moeda(v)}<span class="muted fs-6 fw-normal">/${ciclo === 'anual' ? 'ano' : 'mês'}</span></div>
               ${ciclo === 'anual' ? `<div class="muted small">= ${moeda(v / 12)} por mês</div>` : ''}</div>
             ${atual ? '<span class="selo ativa"><i class="bi bi-check2"></i>Seu plano</span>' : p.id === alvo.id ? '<span class="selo teste"><i class="bi bi-hourglass-split"></i>Após o pagamento</span>' : emBreve(p) ? '<span class="selo teste"><i class="bi bi-hourglass-split"></i>Em breve</span>' : ''}
@@ -202,6 +220,7 @@
           ${atual || p.id === alvo.id ? '' : emBreve(p) ? '<button class="btn btn-soft w-100" disabled><i class="bi bi-hourglass-split me-1"></i>Chega em breve · a DuoTech te avisa</button>'
             : `<button class="btn btn-soft w-100" data-escolher="${p.id}">Mudar para o ${esc(p.nome)}</button>`}
         </div></div>`; }).join('')}</div>
+      ${planos.some(p => p.id === 'dupla') ? comoEquipe(e.plano_id === 'dupla') : ''}
 
       <div class="row g-3">
         <div class="col-lg-6"><div class="card-db pix-box h-100">
