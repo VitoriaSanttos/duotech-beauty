@@ -39,6 +39,9 @@ as $function$
 declare eid uuid := minha_empresa();
 begin
   if p_empresa is not null and sou_super() then eid := p_empresa; end if;
+  if eid is null and sou_super() then
+    raise exception 'Pela conta da DuoTech, troque o plano em Super → Editar studio → Plano.';
+  end if;
   if eid is null then raise exception 'Studio não encontrado para trocar o plano.'; end if;
   if not exists (select 1 from planos where id = p_plano and ativo) then raise exception 'Plano inválido'; end if;
   if p_plano = 'diamante' and not coalesce((select pro_liberado from plataforma_config where id = 1), false)
@@ -51,3 +54,7 @@ begin
 end $function$;
 revoke all on function public.escolher_plano(text, uuid) from public, anon;
 grant execute on function public.escolher_plano(text, uuid) to authenticated, service_role;
+
+-- 4) Preços: Diamante (1 profissional, com IA) R$ 64,90 · Pro + Equipe (2 profissionais) R$ 89,90.
+--    O Diamante não tem Equipe (equipe é só do Pro + Equipe).
+update planos set preco = 64.90, preco_anual = 649.00, recursos = (recursos - 'equipe') || '{"max_profissionais": 1}'::jsonb where id = 'diamante';

@@ -59,7 +59,7 @@
       'Pacotes de sessões e clube de assinatura', 'Ficha de anamnese com assinatura', 'Galeria, avaliações e relâmpago', 'Sua logo e suas cores'],
     diamante: ['<b>Tudo do Pro</b>'],
     // dupla = "Pro + Equipe" (o id no banco continua "dupla")
-    dupla: ['<b>Tudo do Pro</b>', '<b>2 profissionais</b> no mesmo studio', 'Cada uma com a sua agenda e a sua cor', 'No link, a cliente escolhe com quem agendar',
+    dupla: ['<b>Tudo do Pro</b>', '<b>2 profissionais</b> no mesmo studio: sai <b>R$ 44,95 para cada uma</b>', 'Cada uma com a sua agenda e a sua cor', 'No link, a cliente escolhe com quem agendar',
       'Mesma sala ou salas separadas: você escolhe', 'Um login só, um pagamento só'],
   };
   // AUTOMACAO: os 2 itens exclusivos do Diamante. Enquanto não foram lançados
