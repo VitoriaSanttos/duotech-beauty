@@ -65,6 +65,14 @@
   const eu = await D.exigirLogin(['admin', 'super']);
   if (!eu) return;
 
+  // PAINEL DA PROFISSIONAL DA EQUIPE (1.60): no plano com equipe, a dona cria
+  // um login para a outra profissional (tela Equipe). Esse login tem
+  // eu.profissional_id e vê só o que é dela: agenda, clientes, caixa e a conta.
+  // O banco garante (regras da atualização 1.60); aqui só escondemos o resto.
+  const MEMBRO = !!eu.profissional_id;
+  const PODE_MEMBRO = ['inicio', 'agenda', 'clientes', 'financeiro', 'perfil', 'avisos', 'mais'];
+  let minhaProf = null;   // { id, nome, slug, cor } da profissional logada (só para MEMBRO)
+
   // ---------- qual studio abrir ----------
   // A profissional sempre abre o próprio studio (eu.empresa_id).
   // Você (super) não tem studio próprio: escolhe qual abrir no /super. O id
@@ -93,6 +101,10 @@
     const { data, error } = await sb.from('empresas').select('*, planos(*)').eq('id', empresaId).maybeSingle();
     if (error || !data) { toast('Studio não encontrado.', 'erro'); if (eu.tipo === 'super') location.href = '/super/'; return false; }
     empresa = data; plano = data.planos;
+    if (MEMBRO) {
+      const rp = await sb.from('profissionais').select('id, nome, slug, cor').eq('id', eu.profissional_id).maybeSingle();
+      minhaProf = rp.data || { id: eu.profissional_id, nome: eu.nome, slug: null };
+    }
     // Aplica as cores do studio, a cor da barra do celular (theme-color),
     // o nome e a logo na lateral e no topo.
     D.aplicarCores(empresa.cor_principal, empresa.cor_destaque);
@@ -103,16 +115,17 @@
     $('#logoLateral').classList.toggle('redondo', !empresa.logo_url && !!empresa.foto_url);
     // Avatar (bolinha no canto): a primeira letra do nome ou a foto da profissional.
     // Quando é você entrando pelo /super, aparece "DuoTech" e a faixa roxa de aviso.
-    const nome = eu.tipo === 'super' ? 'DuoTech' : (empresa.profissional || eu.nome || '');
+    const nome = eu.tipo === 'super' ? 'DuoTech' : MEMBRO ? (minhaProf?.nome || eu.nome || '') : (empresa.profissional || eu.nome || '');
     $('#avatar').textContent = (nome || '?')[0].toUpperCase();
-    if (empresa.foto_url && eu.tipo !== 'super') { $('#avatar').style.backgroundImage = `${D.cssUrl(empresa.foto_url)}`; $('#avatar').textContent = ''; }
+    if (empresa.foto_url && eu.tipo !== 'super' && !MEMBRO) { $('#avatar').style.backgroundImage = `${D.cssUrl(empresa.foto_url)}`; $('#avatar').textContent = ''; }
     $('#menuNome').textContent = nome;
     if (eu.tipo === 'super') { $('#faixaSuper').classList.remove('d-none'); $('#faixaSuper').style.display = 'flex'; $('#superNome').textContent = empresa.nome; }
     return true;
   }
 
   // linkAgendamento(): o link que vai na bio. Ex.: https://beauty.duotechsistem.com.br/kellystudio
-  const linkAgendamento = () => `${location.origin}/${empresa.slug}`;
+  // Profissional da equipe: o link dela abre só os horários dela (/studio/apelido).
+  const linkAgendamento = () => `${location.origin}/${empresa.slug}${MEMBRO && minhaProf?.slug ? '/' + minhaProf.slug : ''}`;
 
   // POR QUE travar por plano? O preço de cada plano depende do que ele libera.
   // O plano mais simples tem a agenda e o link; os extras (financeiro,
@@ -168,6 +181,7 @@
   // de destino exige um recurso que o plano não tem, coloca o cadeado 🔒
   // (e tira o cadeado quando o plano passa a ter). Roda a cada troca de tela.
   function marcarTravados(raiz = document) {
+    if (MEMBRO) esconderParaMembro(raiz);
     $$('a[href^="#"]', raiz).forEach(a => {
       const k = PAG_RECURSO[a.getAttribute('href').slice(1)];
       const fechado = k && !temRecurso(k);
@@ -175,6 +189,15 @@
       const ic = a.querySelector('.trava');
       if (fechado && !ic) a.insertAdjacentHTML('beforeend', '<i class="bi bi-lock-fill trava"></i>');
       if (!fechado && ic) ic.remove();
+    });
+  }
+
+  // esconderParaMembro(): some com os atalhos das telas que são só da dona
+  // (configurações, serviços, equipe, assinatura, relatórios...).
+  function esconderParaMembro(raiz = document) {
+    $$('a[href^="#"]', raiz).forEach(a => {
+      const pg = a.getAttribute('href').slice(1).split('?')[0];
+      if (pg && !PODE_MEMBRO.includes(pg)) (a.closest('li') || a).style.display = 'none';
     });
   }
 
@@ -188,6 +211,8 @@
   // ficaria preso ao valor do momento em que o APP foi criado.
   const APP = {
     eu,
+    membro: MEMBRO,                                   // true = login de uma profissional da equipe
+    get minhaProfissional() { return minhaProf; },   // { id, nome, slug, cor } (só para membro)
     get empresa() { return empresa; },
     get plano() { return plano; },
     temRecurso,
@@ -272,6 +297,7 @@
     const pag = (location.hash || '#inicio').slice(1).split('?')[0];
     const p = PAGINAS[pag] || PAGINAS.inicio;
     const nomePag = PAGINAS[pag] ? pag : 'inicio';
+    if (MEMBRO && !PODE_MEMBRO.includes(nomePag)) { location.hash = '#agenda'; return; }
     // 3. Atualiza o título do topo e da aba do navegador.
     // 4. Acende no menu o item da tela atual (várias telas acendem o botão "Mais" do celular).
     $('#topoTitulo').textContent = p.titulo;
@@ -546,6 +572,7 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.60', ic: 'bi-person-badge', cor: '#5B7DB1', t: 'Painel próprio para cada profissional', s: 'Pro + Equipe: em Menu → Equipe, toque em "Criar acesso". A outra profissional entra com o e-mail dela e vê só a agenda, as clientes e o caixa dela. Cada uma tem o próprio link de agendamento ("Copiar link dela").', href: '#equipe' },
     { v: '1.59', ic: 'bi-people', cor: '#3E9C74', t: 'Plano Pro + Equipe', s: 'Para studios com duas profissionais: tudo do Pro, com agenda por profissional e a cliente escolhendo com quem agendar no link. Veja em Minha assinatura → Como funciona o Pro + Equipe.' },
     { v: '1.58', ic: 'bi-stars', cor: '#C2477A', t: 'Assistente IA que marca horário', s: 'WhatsApp → Assistente IA → "Ela pode marcar o horário": a assistente confere os horários livres, confirma com a cliente e já marca na sua agenda (com sinal, se você usa)', href: '#whatsapp' },
     { v: '1.56', ic: 'bi-people', cor: '#6B8F71', t: 'Mais de uma profissional (plano Pro + Equipe)', s: 'Menu → Equipe: cadastre uma 2ª profissional, cada uma com sua cor na agenda. A cliente escolhe com quem agendar no link. Ligue "Atendem na mesma sala" se vocês dividem o espaço', href: '#equipe' },
@@ -615,6 +642,7 @@
   // "quanto falta". Exemplo: meta R$ 5.000, feito R$ 3.000, 20 atendimentos →
   // ticket médio R$ 150 → faltam R$ 2.000, uns 14 atendimentos.
   function cartaoMeta(feito, atend, voltar) {
+    if (MEMBRO) return '';   // a meta do mês é do studio (da dona)
     const meta = Number(empresa.meta_mensal) || 0;
     const dicaVoltar = voltar ? `<a href="#clientes?f=voltar" class="meta-dica"><i class="bi bi-arrow-repeat me-1"></i>${voltar} cliente(s) passaram do tempo de voltar. Chamar agora →</a>` : '';
     if (!meta) return `<div class="card-db meta-card"><div class="d-flex align-items-center gap-3">

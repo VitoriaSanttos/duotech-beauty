@@ -215,7 +215,7 @@
         <button class="btn btn-ghost btn-icon" id="mesAnt"><i class="bi bi-chevron-left"></i></button>
         <div class="fw-600 text-center" style="color:var(--plum);min-width:150px">${nomeMes}</div>
         <button class="btn btn-ghost btn-icon" id="mesProx"><i class="bi bi-chevron-right"></i></button>
-        <button class="btn btn-rose ms-auto" id="btnLanc"><i class="bi bi-plus-lg me-1"></i>Lançamento</button>
+        ${APP.membro ? '' : '<button class="btn btn-rose ms-auto" id="btnLanc"><i class="bi bi-plus-lg me-1"></i>Lançamento</button>'}
       </div>
       <div class="row g-3 mb-3">
         <div class="col-6 col-xl-3"><div class="kpi ok"><div class="ic"><i class="bi bi-arrow-down-circle"></i></div><div class="valor">${moeda(ent)}</div><div class="rotulo">Entradas</div></div></div>
@@ -234,7 +234,7 @@
     // As setas trocam o mês e mandam o painel redesenhar a página.
     $('#mesAnt').onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() - 1, 1); APP.recarregarPagina(); };
     $('#mesProx').onclick = () => { mes = new Date(mes.getFullYear(), mes.getMonth() + 1, 1); APP.recarregarPagina(); };
-    $('#btnLanc').onclick = () => lancamento(null);
+    if ($('#btnLanc')) $('#btnLanc').onclick = () => lancamento(null);
     $('#finAbas').onclick = (e) => { const b = e.target.closest('button'); if (b) { aba = b.dataset.a; mostrar(); } };
 
     // mostrar() desenha só o CONTEÚDO da aba escolhida (embaixo dos

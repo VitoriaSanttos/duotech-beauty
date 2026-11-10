@@ -285,6 +285,15 @@
   catch (e) { return telaErro('bi-wifi-off', 'Sem conexão', 'Confira sua internet e tente de novo.'); }
   if (!S || S.erro) return telaErro('bi-shop', 'Studio não encontrado', 'Confira se o endereço do link está certinho.');
 
+  // LINK DE UMA PROFISSIONAL (1.60): seusite/studio/apelido. Se o 2º pedaço do
+  // endereço for o apelido de uma profissional da equipe, o link mostra só ela
+  // (os horários livres e a agenda são os dela) e o topo leva o nome dela.
+  const apelidoProf = decodeURIComponent(location.pathname.split('/').filter(Boolean)[1] || '').toLowerCase();
+  if (apelidoProf) {
+    const dela = (S.profissionais || []).find(p => (p.slug || '').toLowerCase() === apelidoProf);
+    if (dela) { S.profissionais = [dela]; E.profissional = dela; S.profissional = dela.nome; }
+  }
+
   // Deu certo: pintamos a página com as cores do studio, aplicamos o tema,
   // trocamos o título da aba e desenhamos a capa (logo, nome, botões).
   D.aplicarCores(S.cor_principal, S.cor_destaque);
