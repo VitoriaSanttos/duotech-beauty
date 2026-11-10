@@ -57,9 +57,9 @@
     basico: ['Agenda e link de agendamento 24h', 'Clientes com histórico', 'Lembrete no WhatsApp com 1 toque', 'Aviso no celular a cada agendamento'],
     pro: ['<b>Tudo do Essencial</b>', '<b>Sinal pelo Pix</b>: fim das faltas', 'Financeiro, relatórios e estoque', 'Fidelidade, vale-presente e aniversário',
       'Pacotes de sessões e clube de assinatura', 'Ficha de anamnese com assinatura', 'Galeria, avaliações e relâmpago', 'Sua logo e suas cores'],
-    diamante: ['<b>Tudo do Pro</b>', '<b>Equipe</b>: até 2 profissionais, cada uma com a sua agenda'],
+    diamante: ['<b>Tudo do Pro</b>'],
     // dupla = "Pro + Equipe" (o id no banco continua "dupla")
-    dupla: ['<b>Tudo do Pro</b>', '<b>2 profissionais</b> no mesmo studio', 'Cada uma com a sua agenda e a sua cor', 'No link, a cliente escolhe com quem agendar',
+    dupla: ['<b>Tudo do Pro</b>', '<b>2 profissionais</b> no mesmo studio: sai <b>R$ 44,95 para cada uma</b>', 'Cada uma com a sua agenda e a sua cor', 'No link, a cliente escolhe com quem agendar',
       'Mesma sala ou salas separadas: você escolhe', 'Um login só, um pagamento só'],
   };
   // AUTOMACAO: os 2 itens exclusivos do Diamante. Enquanto não foram lançados
@@ -220,7 +220,7 @@
           ${atual || p.id === alvo.id ? '' : emBreve(p) ? '<button class="btn btn-soft w-100" disabled><i class="bi bi-hourglass-split me-1"></i>Chega em breve · a DuoTech te avisa</button>'
             : `<button class="btn btn-soft w-100" data-escolher="${p.id}">Mudar para o ${esc(p.nome)}</button>`}
         </div></div>`; }).join('')}</div>
-      ${planos.some(p => p.id === 'dupla') ? comoEquipe(['dupla', 'diamante'].includes(e.plano_id)) : ''}
+      ${planos.some(p => p.id === 'dupla') ? comoEquipe(e.plano_id === 'dupla') : ''}
 
       <div class="row g-3">
         <div class="col-lg-6"><div class="card-db pix-box h-100">
