@@ -127,6 +127,8 @@
     if (APP.temRecurso('equipe')) {
       const rp = await sb.from('profissionais').select('*').eq('empresa_id', APP.empresa.id).order('ordem').order('nome');
       profissionais = rp.data || [];
+      // login da profissional da equipe: só ela (o seletor de profissional some)
+      if (APP.membro) profissionais = profissionais.filter(p => p.id === APP.eu.profissional_id);
     } else profissionais = [];
 
     // localStorage é uma "gavetinha" do navegador: lembra qual vista ela usou
