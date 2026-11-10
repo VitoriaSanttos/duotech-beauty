@@ -54,3 +54,6 @@ begin
 end $function$;
 revoke all on function public.escolher_plano(text, uuid) from public, anon;
 grant execute on function public.escolher_plano(text, uuid) to authenticated, service_role;
+
+-- 4) O Diamante também libera a Equipe (até 2 profissionais).
+update planos set recursos = recursos || '{"equipe": true, "max_profissionais": 2}'::jsonb where id = 'diamante';
