@@ -86,8 +86,8 @@ NICHOS = {
  'cabeleireiras': dict(
   area='cabelo',
   title='DuoTech Beauty · Agenda e ficha técnica para cabeleireiras',
-  desc='Agenda online para cabeleireiras: lavagem de 72h marcada na hora, ficha técnica com fórmula e produtos, pacote de escova e serviços de até 12 horas. Teste 15 dias grátis.',
-  selo='<i class="bi bi-scissors"></i> Feito para cabeleireiras · 15 dias grátis',
+  desc='Agenda online para cabeleireiras: lavagem de 72h marcada na hora, ficha técnica com fórmula e produtos, pacote de escova e serviços de até 12 horas. Teste 7 dias grátis.',
+  selo='<i class="bi bi-scissors"></i> Feito para cabeleireiras · 7 dias grátis',
   h1='Nunca mais esqueça a fórmula da sua cliente. <span>Nem a lavagem de 72h.</span>',
   sub='Concluiu a progressiva? O sistema já marca a lavagem e manda os cuidados no WhatsApp. A fórmula, os produtos e a técnica de cada cliente ficam guardados para a próxima vez.',
   servs=[('bi-scissors','Escova progressiva','4h','R$ 250'),('bi-palette','Mechas + tonalização','6h','R$ 480'),('bi-droplet','Lavagem pós-química','30 min','incluso')],
@@ -100,8 +100,8 @@ NICHOS = {
  'lash': dict(
   area='cilios',
   title='DuoTech Beauty · Agenda e ficha lash para lash designers',
-  desc='Agenda online para lash designers: ficha lash com curvatura, espessura e mapping, cuidados pós-aplicação no WhatsApp e manutenção marcada na hora. Teste 15 dias grátis.',
-  selo='<i class="bi bi-eye"></i> Feito para lash designers · 15 dias grátis',
+  desc='Agenda online para lash designers: ficha lash com curvatura, espessura e mapping, cuidados pós-aplicação no WhatsApp e manutenção marcada na hora. Teste 7 dias grátis.',
+  selo='<i class="bi bi-eye"></i> Feito para lash designers · 7 dias grátis',
   h1='O mapping de cada cliente guardado. <span>E a manutenção já sai marcada.</span>',
   sub='Curvatura, espessura, mapping e cola de cada cliente na ficha lash. Ao concluir, o sistema manda os cuidados pós-aplicação e já sugere a data da manutenção.',
   servs=[('bi-eye','Volume russo','2h30','R$ 220'),('bi-stars','Manutenção','1h30','R$ 140'),('bi-magic','Lash lifting','1h','R$ 120')],
