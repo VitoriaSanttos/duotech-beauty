@@ -839,6 +839,16 @@ canvas.assinatura { display: block; width: 100%; height: 160px; border: 1.5px da
 /* sinal no agendamento do balcão */
 .sinal-form { background: var(--nude); border: 1px solid var(--line); border-radius: 14px; padding: .7rem .85rem; }
 .sinal-form .form-label { margin-bottom: .15rem; }
+.regras-sinal { color: var(--muted); background: var(--nude-2); border-radius: 12px; padding: .55rem .7rem; margin-top: .4rem; }
+.regras-sinal b { color: var(--plum); }
+/* mensagem para as clientes do dia (1.61) */
+.av-lista { display: flex; flex-direction: column; gap: .4rem; }
+.av-item { display: flex; align-items: center; gap: .6rem; padding: .5rem .65rem; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
+.av-item .av-i { flex: 1; min-width: 0; }
+.av-item .av-i b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.av-item.feito { opacity: .55; }
+.av-item.feito .av-ok { color: var(--ok); }
+.av-prev { white-space: pre-line; background: var(--nude-2); border-radius: 12px; padding: .6rem .75rem; font-size: .85rem; }
 
 /* enquadrar foto */
 #mRecorte { z-index: 1065; }

@@ -151,6 +151,7 @@
           <button data-v="listWeek">Lista</button>
         </div>
         <div class="resumo-agenda" id="resumoAg"></div>
+        <button class="btn btn-soft btn-sm" id="btnAvisarDia" title="Mandar uma mensagem para todas as clientes de um dia"><i class="bi bi-whatsapp me-1"></i>Avisar clientes do dia</button>
         ${APP.temRecurso('espera') ? '<button class="btn btn-soft btn-sm" id="btnEspera"><i class="bi bi-hourglass-split me-1"></i>Lista de espera <span class="badge rounded-pill text-bg-light d-none" id="qtdEspera"></span></button>' : ''}
       </div>
       ${expirados ? `<div class="faixa" id="faixaSinal"><i class="bi bi-hourglass-bottom ic"></i><div class="txt"><b>${expirados} horário(s) cancelado(s) sozinho(s)</b>: o sinal não foi marcado como pago dentro do prazo. Se a cliente vem mesmo, abra o horário e toque em "Reativar".</div><button class="btn btn-gold btn-sm" id="verSinalCanc">Ver</button></div>` : ''}
@@ -174,6 +175,7 @@
     // "Ver" na faixa do sinal: liga a chavinha de cancelados para ela achar os horários.
     if ($('#verSinalCanc')) $('#verSinalCanc').onclick = () => { $('#verCanc').checked = true; $('#verCanc').dispatchEvent(new Event('change')); $('#faixaSinal').remove(); };
     $('#fabNovo').onclick = () => abrirNovo({ inicio: proximoHorario() });
+    $('#btnAvisarDia').onclick = () => avisarDia(cal ? cal.getDate() : new Date());
 
     // Outras telas podem abrir a agenda com "recados" no endereço, por ex.
     // #agenda?novo=1 (vindo da ficha da cliente, já abre "Novo agendamento"
@@ -552,6 +554,7 @@
                         <option value="120">2 horas</option><option value="360">6 horas</option><option value="720">12 horas</option><option value="1440">24 horas</option>
                       </select></div>
                     <div class="col-12 muted small" id="agSinalAjuda"></div>
+                    <div class="col-12" id="agSinalTermos"></div>
                   </div>
                   <div class="muted small mt-1 d-none" id="agSinalSemPix">Para cobrar sinal, cadastre sua chave Pix em <a href="#servicos">Serviços → Sinal e Pix</a>.</div>
                   <div class="small mt-1 d-none" id="agSinalPago" style="color:var(--ok)"><i class="bi bi-shield-check me-1"></i>Sinal já recebido.</div>
@@ -765,9 +768,21 @@
         ? '⚠️ Se você não tocar em "Recebi" dentro desse prazo, o horário é CANCELADO sozinho e a vaga fica livre.'
         : 'O horário fica guardado. Quando o Pix cair, abra o horário e toque em "Recebi".';
   }
+  // TERMOS DO SINAL (1.61): o texto de "Regras" de Serviços → Sinal e Pix
+  // (o mesmo que a cliente lê no link). Agora ele aparece aqui sozinho quando
+  // ela liga o sinal e vai junto na mensagem do sinal para a cliente.
+  const termosSinal = () => String(APP.empresa.sinal_regras || '').trim();
+  function mostrarTermos() {
+    const box = $('#agSinalTermos'); if (!box) return;
+    const t = termosSinal();
+    box.innerHTML = t
+      ? `<div class="regras-sinal small"><b><i class="bi bi-file-text me-1"></i>Termos do sinal</b> <span class="muted">(vão junto na mensagem para a cliente)</span><div class="mt-1" style="white-space:pre-line">${esc(t)}</div></div>`
+      : `<div class="muted small"><i class="bi bi-info-circle me-1"></i>Você ainda não escreveu os termos do sinal. Escreva em <a href="#servicos?aba=sinal">Serviços → Sinal e Pix → Regras</a> e eles passam a ir sozinhos na mensagem do sinal.</div>`;
+  }
   function mostrarCamposSinal() {
     const on = $('#agSinal').checked;
     $('#agSinalCampos').classList.toggle('d-none', !on);
+    if (on) mostrarTermos();
     // com sinal, a mensagem do sinal já confirma o horário
     $('#agAvisar').closest('.form-check').parentElement.classList.toggle('d-none', on || modo !== 'cliente');
   }
@@ -807,7 +822,9 @@
   const msgSinal = (nome, itens, d, valor, ate) =>
     `Oi, ${pn(nome)}! ✨ Reservei seu horário:\n\n${fichaAgendamento(nome, itens, d)}\n\n` +
     `Para garantir a sua vaga, faça o *sinal de ${moeda(valor)}* pelo Pix${ate ? ` até *${quando(ate)}*` : ''}. ` +
-    `O valor é descontado no dia do atendimento.\n\nVou te mandar o código Pix *copia e cola* na próxima mensagem: é só copiar e colar no app do banco (Pix → Pix Copia e Cola). ` +
+    `O valor é descontado no dia do atendimento.` +
+    (termosSinal() ? `\n\n*Termos do sinal:*\n${termosSinal()}` : '') +
+    `\n\nVou te mandar o código Pix *copia e cola* na próxima mensagem: é só copiar e colar no app do banco (Pix → Pix Copia e Cola). ` +
     `Depois me manda o comprovante por aqui 💖\n_${APP.empresa.nome}_`;
 
   // janela para mandar o sinal: QR na tela (cliente presente) + WhatsApp + copiar código
@@ -830,6 +847,7 @@
         <div class="pix-qr">${window.PIX.qrSvg(codigo)}</div>
         <div class="muted small mb-2">A cliente está aí? Ela lê este QR Code no app do banco.</div>
         <div class="pix-copia" id="sinalCodigo">${esc(codigo)}</div>
+        ${termosSinal() ? `<div class="regras-sinal small text-start mt-2"><b><i class="bi bi-file-text me-1"></i>Termos do sinal</b> <span class="muted">(já vão na mensagem 1)</span><div class="mt-1" style="white-space:pre-line">${esc(termosSinal())}</div></div>` : ''}
         <div class="d-grid gap-2 mt-3">
           ${wa ? `<a class="btn btn-wa" id="sinalWa1" target="_blank" rel="noopener" href="${esc(linkWa(wa, msgSinal(cliente.nome, itens || servico, inicio, valor, ate)))}"><i class="bi bi-whatsapp me-1"></i>1. Enviar mensagem do sinal</a>
             <a class="btn btn-wa" id="sinalWa2" target="_blank" rel="noopener" href="${esc(linkWa(wa, codigo))}"><i class="bi bi-whatsapp me-1"></i>2. Enviar o código Pix</a>
@@ -1112,6 +1130,112 @@
     // Se qualquer passo falhar, cai aqui e mostramos o erro em português.
     } catch (e) { toast(erroPt(e), 'erro'); }
     carregando(btn, false);
+  }
+
+  // ---------------------------------------------------------------
+  //  MENSAGEM PARA AS CLIENTES DO DIA (1.61)
+  // ---------------------------------------------------------------
+  // Botão "Mensagem para as clientes do dia" no topo da Agenda.
+  // Ela escolhe o dia e um modelo (lembrete, atraso, imprevisto ou livre),
+  // e a lista mostra todas as clientes marcadas naquele dia. O WhatsApp não
+  // deixa um link mandar para várias pessoas de uma vez, então funciona em
+  // sequência: "Enviar para a próxima" abre o WhatsApp da próxima cliente
+  // com o texto pronto; ela aperta a setinha, volta e toca de novo.
+  // Lacunas: {nome} {hora} {servico} {dia} {studio}. Cada cliente recebe uma
+  // mensagem só, com o primeiro horário dela no dia.
+  // A profissional da equipe (login próprio) só enxerga as clientes dela: o banco garante.
+  const AV_MODELOS = [
+    { id: 'lembrete', nome: 'Lembrete do horário', txt: 'Oi, {nome}! 💖 Passando para lembrar do seu horário {dia} às *{hora}* ({servico}). Te espero!\n\n_{studio}_' },
+    { id: 'atraso', nome: 'Estou atrasada', txt: 'Oi, {nome}! Tudo bem? Hoje estou com um pequeno atraso na agenda, de uns 15 a 20 minutos. Se precisar, me avisa por aqui. Obrigada pela compreensão 💖\n\n_{studio}_' },
+    { id: 'imprevisto', nome: 'Imprevisto: preciso remarcar', txt: 'Oi, {nome}! Tive um imprevisto e vou precisar remarcar o seu horário de {dia} às {hora}. Me responde aqui para escolhermos um novo horário? Desculpa o transtorno 💖\n\n_{studio}_' },
+    { id: 'livre', nome: 'Mensagem livre', txt: 'Oi, {nome}! \n\n_{studio}_' }
+  ];
+  async function avisarDia(dataBase) {
+    const el0 = document.getElementById('mAvisar'); if (el0) { bootstrap.Modal.getInstance(el0)?.dispose(); el0.remove(); }
+    const equipe = !APP.membro && profAtivas().length >= 2;
+    document.body.insertAdjacentHTML('beforeend', `
+    <div class="modal fade" id="mAvisar" tabindex="-1"><div class="modal-dialog modal-dialog-scrollable"><div class="modal-content">
+      <div class="modal-header"><h5 class="modal-title"><i class="bi bi-whatsapp me-1" style="color:var(--rose)"></i>Mensagem para as clientes do dia</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+      <div class="modal-body">
+        <div class="row g-2">
+          <div class="col-${equipe ? 6 : 12}"><label class="form-label" for="avDia">Dia</label><input class="form-control" type="date" id="avDia" value="${isoLocal(dataBase)}"></div>
+          ${equipe ? `<div class="col-6"><label class="form-label" for="avProf">Profissional</label><select class="form-select" id="avProf"><option value="">Todas</option>${profAtivas().map(p => `<option value="${esc(p.id)}">${esc(p.nome)}</option>`).join('')}</select></div>` : ''}
+          <div class="col-12"><label class="form-label" for="avModelo">Modelo</label><select class="form-select" id="avModelo">${AV_MODELOS.map(m => `<option value="${m.id}">${esc(m.nome)}</option>`).join('')}</select></div>
+          <div class="col-12"><label class="form-label" for="avTexto">Mensagem</label>
+            <textarea class="form-control" id="avTexto" rows="5" maxlength="1000"></textarea>
+            <div class="muted small mt-1">Lacunas: <b>{nome}</b> (primeiro nome) · <b>{hora}</b> · <b>{servico}</b> · <b>{dia}</b> · <b>{studio}</b></div></div>
+          <div class="col-12"><div class="muted small mb-1">Como fica para a primeira cliente:</div><div class="av-prev" id="avPrev"></div></div>
+        </div>
+        <hr>
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
+          <div class="fw-600" id="avResumo">Carregando...</div>
+          <a class="btn btn-wa btn-sm d-none" id="avProxima" target="_blank" rel="noopener" href="#"><i class="bi bi-send me-1"></i>Enviar para a próxima</a>
+        </div>
+        <div class="av-lista" id="avLista"></div>
+        <div class="muted small mt-2">O WhatsApp abre com a mensagem pronta: aperte a setinha para enviar e volte aqui para a próxima.</div>
+      </div>
+    </div></div></div>`);
+    let clientes = [], feitos = new Set();
+    const modelo = () => AV_MODELOS.find(m => m.id === $('#avModelo').value) || AV_MODELOS[0];
+    $('#avTexto').value = modelo().txt;
+    const diaTxt = (d) => {
+      const h = isoLocal(new Date()), am = isoLocal(new Date(Date.now() + 86400000));
+      return isoLocal(d) === h ? 'hoje' : isoLocal(d) === am ? 'amanhã' : 'no dia ' + new Date(d).toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: '2-digit' });
+    };
+    const textoPara = (c) => $('#avTexto').value
+      .replace(/\{nome\}/g, pn(c.nome)).replace(/\{hora\}/g, horaBR(c.inicio)).replace(/\{servico\}/g, c.servicos.join(' + '))
+      .replace(/\{dia\}/g, diaTxt(c.inicio)).replace(/\{studio\}/g, APP.empresa.nome || '');
+    const proxima = () => clientes.find(c => c.whatsapp && !feitos.has(c.id));
+    function desenhar() {
+      const comWa = clientes.filter(c => c.whatsapp);
+      $('#avPrev').textContent = clientes[0] ? textoPara(clientes[0]) : textoPara({ nome: 'Maria', inicio: new Date(), servicos: ['Serviço'] });
+      $('#avResumo').textContent = !clientes.length ? 'Nenhuma cliente marcada neste dia.'
+        : `${clientes.length} cliente${clientes.length > 1 ? 's' : ''} · ${feitos.size} de ${comWa.length} enviada${comWa.length > 1 ? 's' : ''}`;
+      $('#avLista').innerHTML = clientes.map(c => `
+        <div class="av-item ${feitos.has(c.id) ? 'feito' : ''}">
+          <div class="av-i"><b>${esc(c.nome)}</b><span class="muted small">${horaBR(c.inicio)} · ${esc(c.servicos.join(' + '))}</span></div>
+          ${!c.whatsapp ? '<span class="muted small">sem WhatsApp</span>'
+            : feitos.has(c.id) ? '<span class="av-ok small fw-600"><i class="bi bi-check2-circle me-1"></i>enviada</span>'
+            : `<a class="btn btn-wa btn-sm" data-av="${esc(c.id)}" target="_blank" rel="noopener" href="${esc(linkWa(c.whatsapp, textoPara(c)))}"><i class="bi bi-whatsapp"></i> Enviar</a>`}
+        </div>`).join('');
+      const p = proxima(), b = $('#avProxima');
+      b.classList.toggle('d-none', !p);
+      if (p) { b.href = linkWa(p.whatsapp, textoPara(p)); b.dataset.av = p.id; b.innerHTML = `<i class="bi bi-send me-1"></i>Enviar para a próxima (${pn(p.nome)})`; }
+    }
+    // o link abre o WhatsApp; logo depois marcamos como enviada e passamos para a próxima
+    $('#mAvisar').addEventListener('click', (ev) => {
+      const a = ev.target.closest('a[data-av]'); if (!a) return;
+      const id = a.dataset.av;
+      setTimeout(() => { feitos.add(id); desenhar(); }, 300);
+    });
+    async function carregar() {
+      $('#avResumo').textContent = 'Carregando...'; $('#avLista').innerHTML = ''; feitos = new Set();
+      const dia = $('#avDia').value; if (!dia) return;
+      const ini = new Date(dia + 'T00:00:00'), fim = new Date(ini.getTime() + 86400000);
+      let q = sb.from('agendamentos').select('id, inicio, servico_nome, profissional_id, cliente_id, clientes(nome, whatsapp)')
+        .eq('empresa_id', APP.empresa.id).in('status', ['agendado', 'confirmado'])
+        .gte('inicio', ini.toISOString()).lt('inicio', fim.toISOString()).order('inicio');
+      if ($('#avProf') && $('#avProf').value) q = q.eq('profissional_id', $('#avProf').value);
+      const { data, error } = await q;
+      if (error) { $('#avResumo').textContent = 'Não consegui carregar: ' + erroPt(error); return; }
+      // junta os horários da mesma cliente: uma mensagem por cliente, com o primeiro horário
+      const por = new Map();
+      (data || []).forEach(a => {
+        if (!a.cliente_id || !a.clientes) return;
+        const c = por.get(a.cliente_id);
+        if (c) { if (a.servico_nome && !c.servicos.includes(a.servico_nome)) c.servicos.push(a.servico_nome); return; }
+        por.set(a.cliente_id, { id: a.cliente_id, nome: a.clientes.nome || 'Cliente', whatsapp: a.clientes.whatsapp || '', inicio: new Date(a.inicio), servicos: a.servico_nome ? [a.servico_nome] : [] });
+      });
+      clientes = [...por.values()];
+      desenhar();
+    }
+    $('#avModelo').onchange = () => { $('#avTexto').value = modelo().txt; desenhar(); };
+    $('#avTexto').oninput = desenhar;
+    $('#avDia').onchange = carregar;
+    if ($('#avProf')) $('#avProf').onchange = carregar;
+    bootstrap.Modal.getOrCreateInstance('#mAvisar').show();
+    await carregar();
   }
 
   // ---------------------------------------------------------------

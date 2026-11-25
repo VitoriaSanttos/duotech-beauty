@@ -572,6 +572,8 @@
   // Cada item: v = versão, ic = ícone, cor, t = título, s = explicação,
   // href = para onde o toque leva, area (opcional) = só para essa área.
   const NOVIDADES = [
+    { v: '1.61', ic: 'bi-whatsapp', cor: '#3E9C74', t: 'Avisar todas as clientes do dia', s: 'Agenda → "Avisar clientes do dia": escolha o dia e um modelo (lembrete, atraso, imprevisto ou livre) e toque em "Enviar para a próxima" para mandar para cada cliente, com o nome e o horário dela', href: '#agenda' },
+    { v: '1.61', ic: 'bi-file-text', cor: '#C2477A', t: 'Termos do sinal no agendamento pelo painel', s: 'Quando você marca o horário e liga "Cobrar sinal pelo Pix", os termos de Serviços → Sinal e Pix → Regras aparecem na hora e vão junto na mensagem do sinal para a cliente', href: '#servicos?aba=sinal' },
     { v: '1.60', ic: 'bi-person-badge', cor: '#5B7DB1', t: 'Painel próprio para cada profissional', s: 'Pro + Equipe: em Menu → Equipe, toque em "Criar acesso". A outra profissional entra com o e-mail dela e vê só a agenda, as clientes e o caixa dela. Cada uma tem o próprio link de agendamento ("Copiar link dela").', href: '#equipe' },
     { v: '1.59', ic: 'bi-people', cor: '#3E9C74', t: 'Plano Pro + Equipe', s: 'Para studios com duas profissionais: tudo do Pro, com agenda por profissional e a cliente escolhendo com quem agendar no link. Veja em Minha assinatura → Como funciona o Pro + Equipe.' },
     { v: '1.58', ic: 'bi-stars', cor: '#C2477A', t: 'Assistente IA que marca horário', s: 'WhatsApp → Assistente IA → "Ela pode marcar o horário": a assistente confere os horários livres, confirma com a cliente e já marca na sua agenda (com sinal, se você usa)', href: '#whatsapp' },
