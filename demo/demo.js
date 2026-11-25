@@ -63,7 +63,7 @@
     whatsapp: '16999990000', instagram: 'studiofernandacampos', tema_link: 'rosa', cor_principal: '#B76E79', cor_destaque: '#C9A45C',
     horarios: { 1: [['09:00', '18:00']], 2: [['09:00', '18:00']], 3: [['09:00', '18:00']], 4: [['09:00', '18:00']], 5: [['09:00', '18:00']], 6: [['09:00', '13:00']] },
     intervalo_agenda: 15, antecedencia_min: 60, dias_abertos_link: 30, max_agendamentos_cliente: 3, tolerancia_atraso: 10,
-    sinal_modo: 'opcional', sinal_percentual: 20, sinal_prazo_min: 60, pix_tipo: 'email', pix_chave: 'pix@studiofernanda.com.br', pix_nome: 'Fernanda Campos', pix_cidade: 'Ribeirao Preto',
+    sinal_modo: 'opcional', sinal_percentual: 20, sinal_prazo_min: 60, sinal_regras: 'O sinal é descontado do valor do serviço. Em caso de falta ou cancelamento com menos de 24h, o sinal não é devolvido.', pix_tipo: 'email', pix_chave: 'pix@studiofernanda.com.br', pix_nome: 'Fernanda Campos', pix_cidade: 'Ribeirao Preto',
     meta_mensal: 6000, mensagens: {}, sobre_texto: 'Designer de sobrancelhas e lash designer há 6 anos. Atendimento com hora marcada, café e muito carinho 💖',
     sobre_selos: ['6 anos', 'Certificada'], avaliacoes_no_link: true, google_avaliacao_url: null, clube_ativo: true, pontos_ativo: true,
     pontos_por_real: 1, pontos_aniversario: 50, presente_ativo: true, presente_valores: [50, 100, 150, 200], presente_validade_dias: 180,
