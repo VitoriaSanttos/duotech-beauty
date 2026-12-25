@@ -91,6 +91,9 @@
   // está trazendo mais clientes. O || vai tentando a próxima opção.
   const origem = indica ? 'indica:' + indica : (q.get('origem') || q.get('utm_source') || (pagina ? 'pagina-' + pagina : '') || (document.referrer.includes('instagram') ? 'instagram' : '') || null);
 
+  // 1.62 · botões "Testar grátis" levam ao cadastro automático (/comecar), levando junto a origem do anúncio
+  $$('a[data-comecar]').forEach(a => { const u = new URLSearchParams(location.search); if (origem && !u.get('origem') && !u.get('indica')) u.set('origem', origem); const t = u.toString(); a.href = '/comecar/' + (t ? '?' + t : ''); });
+
   // ---------- oferta, preços e contato (ao vivo do sistema) ----------
   // Por que buscar preços "ao vivo" em vez de escrever no HTML? Para a equipe
   // DuoTech mudar preço ou oferta no painel /super e a página atualizar na
