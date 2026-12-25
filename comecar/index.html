@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Teste grátis por 7 dias · DuoTech Beauty</title>
+  <meta name="description" content="Crie a agenda online do seu studio em 2 minutos. Link de agendamento, lembretes no WhatsApp e financeiro. 7 dias grátis, sem cartão.">
+  <meta name="theme-color" content="#B76E79">
+  <meta property="og:title" content="DuoTech Beauty · 7 dias grátis">
+  <meta property="og:description" content="Agenda online, link de agendamento e lembretes no WhatsApp para o seu studio. Sem cartão.">
+  <meta property="og:image" content="https://beauty.duotechsistem.com.br/icons/icon-512.png">
+  <link rel="icon" href="/icons/favicon.png">
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-QWTKZyjpPEjISv5WaRU9OFeRpok6YctnYmDr5pNlyT2bRjXh0JMhjY6hW+ALEwIH" crossorigin="anonymous">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet" integrity="sha384-XGjxtQfXaH2tnPFa9x+ruJTuLE3Aa6LhHSWRr1XeTyhezb4abCG4ccI5AkVDxqC+" crossorigin="anonymous">
+  <link href="/css/beauty.css" rel="stylesheet">
+  <style>
+    .comecar { min-height: 100vh; display: grid; grid-template-columns: 1fr; background: #FBF6F3; }
+    .com-lado { background: #4A2530; color: #FBF6F3; padding: 28px max(5vw, 20px) 26px; }
+    .com-lado .marca .nome { color: #fff; } .com-lado .marca .sub { color: #E9D7DA; }
+    .com-lado h1 { color: #fff; font-size: clamp(26px, 6vw, 40px); font-weight: 700; line-height: 1.1; letter-spacing: -.02em; margin: 18px 0 10px; }
+    .com-lado h1 em { font-style: normal; color: #C9A45C; }
+    .com-lado p { color: #E9D7DA; font-size: 15px; margin: 0; }
+    .com-lista { list-style: none; padding: 0; margin: 18px 0 0; display: grid; gap: 10px; }
+    .com-lista li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; color: #fff; }
+    .com-lista i { color: #C9A45C; font-size: 18px; line-height: 1.2; }
+    .com-selo { display: inline-flex; gap: 6px; align-items: center; background: rgba(201,164,92,.16); color: #F3DDA8; border: 1px solid rgba(201,164,92,.4); border-radius: 999px; padding: 5px 12px; font-size: 13px; font-weight: 600; margin-top: 18px; }
+    .com-form { padding: 26px max(5vw, 20px) 40px; }
+    .com-form .caixa { max-width: 520px; margin: 0 auto; background: #fff; border-radius: 22px; padding: 24px 20px; box-shadow: 0 10px 40px rgba(74,37,48,.08); }
+    .com-form h2 { font-size: 22px; font-weight: 700; color: #4A2530; margin: 0 0 4px; }
+    .areas { display: flex; flex-wrap: wrap; gap: 8px; }
+    .areas label { margin: 0; }
+    .areas input { position: absolute; opacity: 0; pointer-events: none; }
+    .areas span { display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px; border: 1.5px solid #E8D9DC; border-radius: 999px; font-size: 14px; color: #4A2530; cursor: pointer; background: #fff; }
+    .areas input:checked + span { background: #4A2530; border-color: #4A2530; color: #fff; }
+    .areas input:focus-visible + span { outline: 2px solid #B76E79; outline-offset: 2px; }
+    .escondido { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+    .link-previa { font-size: 12.5px; color: #8a6a70; margin-top: 4px; }
+    .ok-caixa { text-align: center; }
+    .ok-caixa .bola { width: 64px; height: 64px; border-radius: 50%; background: #FBF6F3; color: #B76E79; display: grid; place-items: center; font-size: 30px; margin: 0 auto 12px; }
+    @media (min-width: 900px) {
+      .comecar { grid-template-columns: 1fr 1fr; }
+      .com-lado { padding: 56px 56px; display: flex; flex-direction: column; justify-content: center; }
+      .com-form { display: flex; align-items: center; padding: 40px; }
+      .com-form .caixa { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="comecar">
+    <section class="com-lado">
+      <a class="marca" href="/" style="text-decoration:none">
+        <img src="/icons/icon-192.png" alt="">
+        <div><div class="nome">DuoTech Beauty</div><div class="sub">Agenda, financeiro e WhatsApp do seu studio</div></div>
+      </a>
+      <h1>Sua agenda online pronta em <em>2 minutos</em></h1>
+      <p>Crie sua conta agora e teste tudo por 7 dias. Sem cartão de crédito.</p>
+      <ul class="com-lista">
+        <li><i class="bi bi-link-45deg"></i><span>Link de agendamento para a bio do Instagram: a cliente marca sozinha, até de madrugada.</span></li>
+        <li><i class="bi bi-whatsapp"></i><span>Lembrete no WhatsApp antes do horário, para diminuir as faltas.</span></li>
+        <li><i class="bi bi-cash-coin"></i><span>Financeiro, fichas das clientes e retorno no dia certo.</span></li>
+      </ul>
+      <span class="com-selo"><i class="bi bi-gift"></i> 7 dias grátis · cancela quando quiser</span>
+    </section>
+
+    <section class="com-form">
+      <div class="caixa">
+        <form id="formCad" novalidate>
+          <h2>Criar meu studio</h2>
+          <p class="muted small mb-3">Já tem conta? <a href="/entrar/">Entrar</a></p>
+          <div class="mb-3"><label class="form-label" for="cProf">Seu nome e sobrenome</label>
+            <input class="form-control" id="cProf" autocomplete="name" maxlength="80" required></div>
+          <div class="mb-3"><label class="form-label" for="cStudio">Nome do studio</label>
+            <input class="form-control" id="cStudio" maxlength="60" placeholder="Ex.: Studio Ana Lash" required>
+            <div class="link-previa" id="cPrevia"></div></div>
+          <div class="mb-3"><label class="form-label" for="cWa">WhatsApp</label>
+            <input class="form-control" id="cWa" type="tel" inputmode="tel" autocomplete="tel-national" placeholder="(16) 99999-9999" required></div>
+          <div class="mb-3"><span class="form-label d-block">Em que você atende?</span>
+            <div class="areas" id="cAreas">
+              <label><input type="checkbox" value="unhas"><span>Unhas</span></label>
+              <label><input type="checkbox" value="cilios"><span>Cílios</span></label>
+              <label><input type="checkbox" value="sobrancelha"><span>Sobrancelha</span></label>
+              <label><input type="checkbox" value="cabelo"><span>Cabelo</span></label>
+              <label><input type="checkbox" value="estetica"><span>Estética</span></label>
+              <label><input type="checkbox" value="maquiagem"><span>Maquiagem</span></label>
+              <label><input type="checkbox" value="laser"><span>Depilação a laser</span></label>
+              <label><input type="checkbox" value="outros"><span>Outros</span></label>
+            </div></div>
+          <div class="mb-3"><label class="form-label" for="cEmail">E-mail</label>
+            <input class="form-control" id="cEmail" type="email" inputmode="email" autocomplete="email" maxlength="120" required></div>
+          <div class="mb-3"><label class="form-label" for="cSenha">Crie uma senha</label>
+            <div class="input-group">
+              <input class="form-control" id="cSenha" type="password" minlength="8" maxlength="72" autocomplete="new-password" required style="border-radius:14px 0 0 14px">
+              <button class="btn btn-ghost" type="button" id="verSenha" aria-label="Mostrar senha" style="border-radius:0 14px 14px 0"><i class="bi bi-eye"></i></button>
+            </div>
+            <div class="form-text">Mínimo de 8 caracteres.</div></div>
+          <div class="escondido" aria-hidden="true"><label>Site<input id="cSite" tabindex="-1" autocomplete="off"></label></div>
+          <div class="form-check mb-3">
+            <input class="form-check-input" type="checkbox" id="cAceite">
+            <label class="form-check-label small" for="cAceite">Li e aceito os <a href="/termos/" target="_blank" rel="noopener">Termos de Uso</a> e a <a href="/privacidade/" target="_blank" rel="noopener">Política de Privacidade</a>.</label>
+          </div>
+          <button class="btn btn-rose w-100 py-3" id="btnCad" type="submit"><i class="bi bi-stars"></i> Criar meu studio grátis</button>
+          <p class="text-center muted small mt-3 mb-0">7 dias grátis. Sem cartão. Depois, você escolhe o plano se quiser continuar.</p>
+        </form>
+
+        <div id="cOk" class="ok-caixa d-none">
+          <div class="bola"><i class="bi bi-check-lg"></i></div>
+          <h2>Seu studio está pronto!</h2>
+          <p class="muted mb-2">Seu link de agendamento:</p>
+          <p class="fw-semibold" id="cLink" style="word-break:break-all;color:#4A2530"></p>
+          <p class="muted small" id="cAte"></p>
+          <a class="btn btn-rose w-100 py-3" href="/app/">Abrir meu painel</a>
+        </div>
+        <p class="text-center muted small mt-4 mb-0">Dúvidas? <a id="linkSuporte" target="_blank" rel="noopener">Fale com a DuoTech no WhatsApp</a></p>
+      </div>
+    </section>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+  <script src="/js/config.js"></script>
+  <script src="/js/base.js"></script>
+  <script src="/comecar/comecar.js"></script>
+</body>
+</html>
