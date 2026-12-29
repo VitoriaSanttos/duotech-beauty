@@ -83,7 +83,15 @@
     ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   // moeda(45.5) -> "R$ 45,50". toLocaleString formata no padrão brasileiro.
-  const moeda = (v) => Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  // Portugal (1.63): o studio de Portugal tem fuso Europe/Lisbon (ou Madeira/Açores).
+  // Aí o dinheiro sai em euro ("45,50 €"), o telemóvel com +351 e as palavras do
+  // ecrã no português de lá (veja PALAVRAS_PT mais abaixo). Studio do Brasil: nada muda.
+  let PAIS = 'BR';
+  const paisDoFuso = (fuso) => /^(Europe\/Lisbon|Atlantic\/Madeira|Atlantic\/Azores)$/.test(String(fuso || '')) ? 'PT' : 'BR';
+  const pais = () => PAIS;
+  const moeda = (v) => PAIS === 'PT'
+    ? Number(v || 0).toLocaleString('pt-PT', { style: 'currency', currency: 'EUR' })
+    : Number(v || 0).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 
   // soNumeros('(16) 99290-8583') -> '16992908583'. \D = "tudo que não é dígito".
   const soNumeros = (s) => String(s || '').replace(/\D/g, '');
@@ -92,6 +100,7 @@
   const foneWa = (s) => {
     let n = soNumeros(s);
     if (!n) return '';
+    if (/^[29]\d{8}$/.test(n) && PAIS === 'PT') return '351' + n;   // telemóvel de Portugal sem o 351
     if (n.length <= 11) n = '55' + n;
     return n;
   };
@@ -101,6 +110,8 @@
   // com 10 dígitos (fixo) -> '(17) 3333-4444'.
   const foneBonito = (s) => {
     let n = soNumeros(s);
+    if (n.startsWith('351') && n.length === 12) n = n.slice(3);
+    if (/^[29]\d{8}$/.test(n) && (PAIS === 'PT' || soNumeros(s).startsWith('351'))) return `+351 ${n.slice(0, 3)} ${n.slice(3, 6)} ${n.slice(6)}`;
     if (n.startsWith('55') && n.length > 11) n = n.slice(2);
     if (n.length === 11) return `(${n.slice(0, 2)}) ${n.slice(2, 7)}-${n.slice(7)}`;
     if (n.length === 10) return `(${n.slice(0, 2)}) ${n.slice(2, 6)}-${n.slice(6)}`;
@@ -126,6 +137,8 @@
   const foneLimpo = (s) => {
     let n = soNumeros(s);
     if (n.startsWith('00')) n = n.slice(2);                       // 00 = discagem internacional
+    if (n.length === 12 && /^351[29]/.test(n)) return n;           // Portugal: guardado com o 351 na frente
+    if (PAIS === 'PT' && /^[29]\d{8}$/.test(n)) return '351' + n;  // telemóvel de Portugal digitado sem o 351
     if (n.length > 11 && n.startsWith('55')) n = n.slice(2);      // 55 = Brasil
     if (n.startsWith('0')) n = n.length >= 13 ? n.slice(3) : n.slice(1);   // 0 + operadora + DDD... ou só 0 + DDD
     return n;
@@ -436,13 +449,83 @@
   // VERSAO do app mostrada na tela e usada para avisar "Novidades". Deve
   // andar junto com a VERSAO do sw.js ('beauty-v1.40'): quando publicar uma
   // atualização, suba os dois números.
-  const VERSAO = '1.61';
+  const VERSAO = '1.63';
+
+  // ---------------------------------------------------------------
+  // Português de Portugal (só nos studios de Portugal). Troca palavras do
+  // ecrã depois de desenhado: celular → telemóvel, cadastro → registo, Pix →
+  // MB WAY... Só palavras do mesmo género, para a frase continuar certa.
+  // Não mexe no que a pessoa escreve (campos de texto) nem em [data-sem-traducao].
+  // ---------------------------------------------------------------
+  const PALAVRAS_PT = [
+    ['sua chave Pix', 'o seu número MB WAY'], ['Sua chave Pix', 'O seu número MB WAY'], ['a chave Pix', 'o número MB WAY'],
+    ['da chave Pix', 'do número MB WAY'], ['na chave Pix', 'no número MB WAY'], ['uma chave Pix', 'um número MB WAY'],
+    ['chave Pix', 'número MB WAY'], ['Chave Pix', 'Número MB WAY'], ['chave do Pix', 'número MB WAY'],
+    ['Pix copia e cola', 'MB WAY'], [' com DDD', ''], ['(com DDD)', ''], ['R$ ', '€ '], ['R$', '€'],
+    ['celulares', 'telemóveis'], ['Celulares', 'Telemóveis'], ['celular', 'telemóvel'], ['Celular', 'Telemóvel'],
+    ['cadastros', 'registos'], ['Cadastros', 'Registos'], ['cadastro', 'registo'], ['Cadastro', 'Registo'],
+    ['cadastrar', 'registar'], ['Cadastrar', 'Registar'], ['cadastre', 'registe'], ['Cadastre', 'Registe'],
+    ['cadastrada', 'registada'], ['cadastradas', 'registadas'], ['cadastrado', 'registado'], ['cadastrados', 'registados'],
+    ['registros', 'registos'], ['Registros', 'Registos'], ['registro', 'registo'], ['Registro', 'Registo'],
+    ['contatos', 'contactos'], ['Contatos', 'Contactos'], ['contato', 'contacto'], ['Contato', 'Contacto'],
+    ['usuários', 'utilizadores'], ['usuário', 'utilizador'], ['Usuário', 'Utilizador'],
+    ['equipe', 'equipa'], ['Equipe', 'Equipa'], ['estoque', 'stock'], ['Estoque', 'Stock'],
+    ['arquivos', 'ficheiros'], ['arquivo', 'ficheiro'], ['Arquivo', 'Ficheiro'],
+    ['planilhas', 'folhas de cálculo'], ['planilha', 'folha de cálculo'], ['Planilha', 'Folha de cálculo'],
+    ['baixar', 'descarregar'], ['Baixar', 'Descarregar'],
+    ['cílios', 'pestanas'], ['Cílios', 'Pestanas'], ['esmaltes', 'vernizes'], ['esmalte', 'verniz'], ['Esmalte', 'Verniz'],
+    ['Oi!', 'Olá!'], ['Oi,', 'Olá,'], ['Agendar', 'Marcar'], ['agendar', 'marcar'], ['Agendado', 'Marcado'], ['agendado', 'marcado'], ['agendada', 'marcada'],
+    ['CPF', 'NIF'], ['Pix', 'MB WAY'], ['PIX', 'MB WAY'],
+  ];
+  const RE_PT = PALAVRAS_PT.map(([de, para]) => [new RegExp(`${/^[\p{L}\d]/u.test(de) ? '(?<![\\p{L}\\d])' : ''}${de.replace(/[$()]/g, '\\$&')}${/[\p{L}]$/u.test(de) ? '(?![\\p{L}])' : ''}`, 'gu'), para]);
+  const traduzirTexto = (t) => { for (const [re, para] of RE_PT) t = t.replace(re, para); return t; };
+  const PULAR = /^(TEXTAREA|INPUT|SCRIPT|STYLE|CODE|PRE)$/;
+  function traduzirPT(raiz) {
+    if (PAIS !== 'PT' || !raiz) return;
+    const andar = document.createTreeWalker(raiz, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
+    for (let n = raiz; n; n = andar.nextNode()) {
+      if (n.nodeType === 1) {
+        if (PULAR.test(n.tagName) || n.closest('[data-sem-traducao]')) {
+          if (n.tagName === 'INPUT' && n.placeholder) n.placeholder = traduzirTexto(n.placeholder);
+          continue;
+        }
+        for (const a of ['placeholder', 'title', 'aria-label']) if (n.hasAttribute(a)) { const v = n.getAttribute(a), t = traduzirTexto(v); if (t !== v) n.setAttribute(a, t); }
+      } else if (n.parentElement && !PULAR.test(n.parentElement.tagName) && !n.parentElement.closest('[data-sem-traducao]')) {
+        const t = traduzirTexto(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t;
+      }
+    }
+  }
+  let observador = null;
+  // definirPais(fuso): chamado quando o studio carrega (app e link de marcação).
+  function definirPais(fuso) {
+    PAIS = paisDoFuso(fuso);
+    document.documentElement.lang = PAIS === 'PT' ? 'pt-PT' : 'pt-BR';
+    if (PAIS !== 'PT') { if (observador) { observador.disconnect(); observador = null; } return PAIS; }
+    Object.assign(MODELOS, MODELOS_PT);
+    traduzirPT(document.body);
+    if (!observador && window.MutationObserver) {
+      observador = new MutationObserver(ms => { for (const m of ms) {
+        if (m.type === 'characterData') traduzirPT(m.target.parentElement); else m.addedNodes.forEach(x => traduzirPT(x.nodeType === 3 ? x.parentElement : x));
+      } });
+      observador.observe(document.body, { childList: true, subtree: true, characterData: true });
+    }
+    return PAIS;
+  }
+  // mensagens padrão no português de Portugal (o studio pode editar em WhatsApp → Modelos)
+  const MODELOS_PT = {
+    confirmacao: 'Olá, {nome}! ✨ A sua marcação está confirmada:\n\n💅 *{servico}*\n📅 {dia}, às {hora}\n\nSe tiver algum imprevisto, avise-me por aqui. Até lá! 💖\n_{studio}_',
+    lembrete: 'Olá, {nome}! Só para lembrar a sua marcação de *{servico}* amanhã ({data}) às {hora}. Posso confirmar? É só responder aqui 😊',
+    lembrete_dia: 'Olá, {nome}! Espero por si hoje às {hora} para o seu *{servico}* 💖',
+    pos: 'Olá, {nome}! Obrigada pela visita de hoje 💖 Espero que tenha adorado o resultado! Se puder, identifique-me no Instagram {instagram} ✨',
+    aniversario: 'Feliz aniversário, {nome}! 🎉🎂 Que este novo ano seja lindo e cheio de coisas boas. Obrigada por fazer parte do {studio} 💖{vale}',
+    retorno: 'Olá, {nome}! Está na altura de renovar o seu *{servico}* ✨ Quer que reserve um horário? Marque aqui: {link}',
+  };
 
   // window.DB: "publica" a caixa de ferramentas para os outros arquivos.
   // Tudo que estiver nesta lista pode ser usado lá fora como DB.toast(...),
   // DB.moeda(...), DB.sb... Uma função criada aqui dentro, mas que não fosse
   // colocada nesta lista, continuaria "trancada" dentro da IIFE.
-  window.DB = { contatosSuportado, escolherContatos, campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
+  window.DB = { pais, definirPais, traduzirPT, contatosSuportado, escolherContatos, campoDuracao, ligarDuracao, DUR_MAX, urlSegura, cssUrl, corSegura, MODELOS, textoVale, idade, aniversarioHoje, aniversarioMes, VERSAO, foneLimpo, isoLocal, CATEGORIAS, duracaoTxt, sb, $, $$, esc, moeda, soNumeros, foneWa, foneBonito, linkWa, hojeISO, dataBR, horaBR,
     diasAte, slugify, gerarSenha, toast, erroPt, carregando, sessaoAtual, meuPerfil, exigirLogin,
     sair, funcao, aplicarCores, C };
 })();

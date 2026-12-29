@@ -101,6 +101,7 @@
     const { data, error } = await sb.from('empresas').select('*, planos(*)').eq('id', empresaId).maybeSingle();
     if (error || !data) { toast('Studio não encontrado.', 'erro'); if (eu.tipo === 'super') location.href = '/super/'; return false; }
     empresa = data; plano = data.planos;
+    D.definirPais(empresa.fuso);   // studio de Portugal: euro, +351 e palavras de Portugal (1.63)
     if (MEMBRO) {
       const rp = await sb.from('profissionais').select('id, nome, slug, cor').eq('id', eu.profissional_id).maybeSingle();
       minhaProf = rp.data || { id: eu.profissional_id, nome: eu.nome, slug: null };

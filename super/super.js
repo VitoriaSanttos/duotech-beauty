@@ -468,6 +468,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     $('#eSituacao').value = e.situacao;
     $('#eInst').value = e.instancia_whatsapp || '';
     $('#eTeste').value = e.teste_ate || '';
+    $('#ePais').value = /^(Europe\/Lisbon|Atlantic\/(Madeira|Azores))$/.test(e.fuso || '') ? 'PT' : 'BR';
     $('#ePago').value = e.pago_ate || '';
     $('#eObs').value = '';
     sb.from('empresas_notas').select('obs').eq('empresa_id', e.id).maybeSingle()
@@ -516,6 +517,9 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
       situacao: $('#eSituacao').value,
       instancia_whatsapp: $('#eInst').value.trim() || null,
       teste_ate: $('#eTeste').value || editando.teste_ate,
+      // País (1.63): Portugal = fuso de Lisboa (euro, +351, MB WAY e palavras de Portugal no app e no link)
+      fuso: $('#ePais').value === 'PT' ? (/^(Europe\/Lisbon|Atlantic\/(Madeira|Azores))$/.test(editando.fuso || '') ? editando.fuso : 'Europe/Lisbon')
+        : (/^(Europe\/Lisbon|Atlantic\/(Madeira|Azores))$/.test(editando.fuso || '') ? 'America/Sao_Paulo' : (editando.fuso || 'America/Sao_Paulo')),
       pago_ate: $('#ePago').value || null,
       areas: areasMarcadas('eArea'),
       desconto_mensal: Math.max(0, Number(String($('#eDesc').value).replace(',', '.')) || 0),

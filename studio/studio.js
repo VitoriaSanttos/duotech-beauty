@@ -228,8 +228,27 @@
   // por códigos inofensivos. Sem isso, alguém poderia cadastrar o nome
   // "<script>roubar()</script>" e esse código rodaria no celular de outras
   // pessoas (ataque chamado XSS). Com esc(), aparece só como texto.
+  // Portugal: telemóvel de 9 dígitos vai com o 351 na frente (igual ao que fica guardado)
+  const waLink = (v) => D.pais() === 'PT' ? D.foneLimpo(v) : v;
+
   function pixSinalHtml(ag) {
-    if (!S.pix || !window.PIX) return '';
+    if (!S.pix) return '';
+    // Portugal (1.63): não existe Pix. A cliente paga o sinal por MB WAY para o
+    // telemóvel do studio (guardado no lugar da chave) e toca em "Já paguei".
+    if (D.pais() === 'PT') {
+      const num = foneBonito(S.pix.chave);
+      return `<div class="sinal-pix" data-pix="${ag.id}" data-sem-traducao>
+      <div class="fw-semibold mb-1">Pague o sinal de ${esc(moeda(ag.sinal))} por MB WAY</div>
+      <div class="muted small mb-2">Abra a app MB WAY → <b>Enviar dinheiro</b> → para o número:</div>
+      <div class="pix-copia" style="font-size:20px;font-weight:700;text-align:center">${esc(num)}</div>
+      <div class="d-grid gap-2 mt-2">
+        <button class="btn btn-soft" data-copiar-pix="${esc(D.soNumeros(S.pix.chave).replace(/^351/, ''))}"><i class="bi bi-clipboard me-1"></i>Copiar número</button>
+        <button class="btn btn-rose py-3" data-ja-paguei="${ag.id}"><i class="bi bi-check2-circle me-1"></i>Já paguei o sinal</button>
+      </div>
+      <div class="muted small mt-2">Destinatário: ${esc(S.pix.nome || S.nome)}</div>
+    </div>`;
+    }
+    if (!window.PIX) return '';
     const codigo = window.PIX.payload({ tipo: S.pix.tipo, chave: S.pix.chave, nome: S.pix.nome, cidade: S.pix.cidade,
       valor: ag.sinal, txid: ('SNL' + String(ag.id).replace(/[^a-z0-9]/gi, '')).toUpperCase().slice(0, 25), descricao: 'Sinal ' + ag.servico });
     return `<div class="sinal-pix" data-pix="${ag.id}">
@@ -257,7 +276,7 @@
     // navigator.clipboard copia texto; se o celular bloquear, damos a dica de
     // segurar o dedo no código para copiar manualmente.
     $$('[data-copiar-pix]', box).forEach(b => b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copiarPix); toast('Código Pix copiado! Cole no app do banco.', 'ok'); }
+      try { await navigator.clipboard.writeText(b.dataset.copiarPix); toast(D.pais() === 'PT' ? 'Número copiado! Cole na app MB WAY.' : 'Código Pix copiado! Cole no app do banco.', 'ok'); }
       catch (e) { toast('Segure o dedo no código acima para copiar.', 'info'); }
     });
     $$('[data-ja-paguei]', box).forEach(b => b.onclick = async () => {
@@ -284,6 +303,7 @@
   try { S = await rpc('link_studio', { p_slug: slug }); }
   catch (e) { return telaErro('bi-wifi-off', 'Sem conexão', 'Confira sua internet e tente de novo.'); }
   if (!S || S.erro) return telaErro('bi-shop', 'Studio não encontrado', 'Confira se o endereço do link está certinho.');
+  D.definirPais(S.fuso);   // studio de Portugal: euro, +351, MB WAY e palavras de Portugal (1.63)
 
   // LINK DE UMA PROFISSIONAL (1.60): seusite/studio/apelido. Se o 2º pedaço do
   // endereço for o apelido de uma profissional da equipe, o link mostra só ela
@@ -987,8 +1007,8 @@
       const btn = $('#btnConta2'); carregando(btn, true, 'Entrando...');
       try {
         const r = aba === 'nova'
-          ? await rpc('cliente_cadastrar', { p_slug: slug, p_nome: $('#cNome').value, p_whatsapp: $('#cWa').value, p_senha: $('#cSenha').value, p_nascimento: $('#cNasc').value || null })
-          : await rpc('cliente_entrar', { p_slug: slug, p_whatsapp: $('#cWa').value, p_senha: $('#cSenha').value });
+          ? await rpc('cliente_cadastrar', { p_slug: slug, p_nome: $('#cNome').value, p_whatsapp: waLink($('#cWa').value), p_senha: $('#cSenha').value, p_nascimento: $('#cNasc').value || null })
+          : await rpc('cliente_entrar', { p_slug: slug, p_whatsapp: waLink($('#cWa').value), p_senha: $('#cSenha').value });
         if (r.erro) {
           toast(r.erro, 'erro');
           if (r.tem_conta) mudar('entrar');
@@ -1270,7 +1290,7 @@
   // tela decide o que fazer (avisar vale-presente, avisar clube...).
   function ligarPixGen(box, aoPagar) {
     $$('[data-copiar-pix]', box).forEach(b => b.onclick = async () => {
-      try { await navigator.clipboard.writeText(b.dataset.copiarPix); toast('Código Pix copiado! Cole no app do banco.', 'ok'); }
+      try { await navigator.clipboard.writeText(b.dataset.copiarPix); toast(D.pais() === 'PT' ? 'Número copiado! Cole na app MB WAY.' : 'Código Pix copiado! Cole no app do banco.', 'ok'); }
       catch (e) { toast('Segure o dedo no código acima para copiar.', 'info'); }
     });
     $$('[data-paguei]', box).forEach(b => b.onclick = async () => { carregando(b, true, 'Avisando...'); try { await aoPagar(b); } catch (e) { toast(e.message, 'erro'); carregando(b, false); } });
