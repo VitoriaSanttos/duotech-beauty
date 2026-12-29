@@ -11,6 +11,12 @@
   const q = new URLSearchParams(location.search);
   const extra = (q.get('origem') || q.get('utm_source') || '').toLowerCase().replace(/[^a-z0-9_.:-]/g, '').slice(0, 40);
   const origem = 'portugal' + (extra ? ':' + extra : '');
+  // "Ver um exemplo": abre o studio de demonstração de Portugal, se estiver escolhido em /super
+  sb.rpc('pagina_publica').then(({ data }) => {
+    const slug = data && data.demo_slug_pt;
+    if (!slug || !/^[a-z0-9-]+$/.test(slug)) return;
+    const b = $('#ptExemplo'); b.href = '/' + slug; b.classList.remove('d-none');
+  }).catch(() => {});
   // 912 345 678
   $('#pTel').addEventListener('input', (e) => {
     let n = soNum(e.target.value); if (n.startsWith('351') && n.length > 9) n = n.slice(3); n = n.slice(0, 9);
