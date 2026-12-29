@@ -325,14 +325,15 @@
   // de mudar o endereço sozinho). leadDoNovo: se o studio está sendo criado a
   // partir de uma interessada, guarda qual, para marcá-la como "em teste".
   let slugManual = false;
-  let leadDoNovo = null;
+  let leadDoNovo = null, paisNovo = 'BR';   // paisNovo: 'PT' quando o studio vem do CRM de Portugal (1.63)
   // abrirNovo: limpa e abre o formulário. Já gera uma senha, põe 7 dias de
   // teste e plano Pro. Se vier "pre" (uma interessada), preenche sozinho:
   // ex.: lead "Maria Souza", Instagram "maria.lash" → nome "maria lash",
   // endereço "maria-lash", profissional "Maria". O campo de indicação só
   // aparece se o "Indique e ganhe" estiver ligado.
-  function abrirNovo(pre) {
+  function abrirNovo(pre, op) {
     $('#formNovo').reset();
+    paisNovo = (op && op.pais) || (pre && /^portugal/.test(pre.origem || '') ? 'PT' : 'BR');
     $('#nSenha').value = gerarSenha();
     $('#nDias').value = 7;
     slugManual = false;
@@ -402,6 +403,10 @@
         const { data: ri, error: ei } = await sb.rpc('registrar_indicacao', { p_indicada: r.empresa.id, p_codigo: indica });
         if (ei || ri?.erro) toast('Studio criado, mas a indicação não foi registrada: ' + (ri?.erro || erroPt(ei)), 'erro');
         else toast(`Indicação de ${ri.quem} registrada 💖`, 'ok');
+      }
+      if (paisNovo === 'PT' && r.empresa?.id) {   // Portugal: horário de Lisboa = euro, +351, MB WAY e palavras de Portugal
+        const { error: ep } = await sb.from('empresas').update({ fuso: 'Europe/Lisbon' }).eq('id', r.empresa.id);
+        if (ep) toast('Studio criado, mas não ficou como Portugal: ' + erroPt(ep), 'erro'); else toast('Studio de Portugal 🇵🇹', 'ok');
       }
       if (leadDoNovo) { await sb.from('leads').update({ status: 'teste', empresa_id: r.empresa?.id || null, atualizado_em: new Date().toISOString() }).eq('id', leadDoNovo); leadDoNovo = null; contarLeads(); }
     } catch (e) { toast('Studio criado, mas: ' + erroPt(e), 'erro'); }
@@ -572,7 +577,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
   // "hash" do endereço (ex.: /super/#pagamentos), como no app (veja o GUIA).
   // trocarView mostra a tela certa, esconde as outras, marca o menu e
   // carrega os dados daquela tela.
-  const VIEWS = { studios: ['vStudios', 'Studios'], saude: ['vSaude', 'Saúde dos studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'], parcerias: ['vParcerias', 'Parcerias'] };
+  const VIEWS = { studios: ['vStudios', 'Studios'], saude: ['vSaude', 'Saúde dos studios'], leads: ['vLeads', 'Interessadas'], pagamentos: ['vPagamentos', 'Pagamentos'], pix: ['vPix', 'Meu Pix e planos'], portugal: ['vPortugal', 'Portugal · CRM'], parcerias: ['vParcerias', 'Parcerias'] };
   function trocarView() {
     const v = VIEWS[(location.hash || '#studios').slice(1)] ? (location.hash || '#studios').slice(1) : 'studios';
     Object.entries(VIEWS).forEach(([k, [id]]) => $('#' + id).classList.toggle('d-none', k !== v));
@@ -583,6 +588,7 @@ ${emp.situacao === 'teste' ? `\nVocê tem teste grátis até ${dataBR(emp.teste_
     if (v === 'saude') viewSaude();
     if (v === 'pix') viewPix();
     if (v === 'parcerias') viewParcerias();
+    if (v === 'portugal') window.CrmPortugal.render($('#vPortugal'), { abrirNovo, contar: contarLeads });
     window.scrollTo(0, 0);
   }
   window.addEventListener('hashchange', trocarView);

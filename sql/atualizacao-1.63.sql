@@ -67,3 +67,12 @@ begin
   end if;
   return jsonb_build_object('token', _nova_sessao(e.id, c.id), 'nome', c.nome, 'whatsapp', c.whatsapp);
 end $function$;
+
+-- ---------------------------------------------------------------------
+-- CRM de Portugal (/super → Portugal): data do próximo contacto de cada
+-- interessada e o investimento em anúncios (para o custo por inscrita).
+-- Só ACRESCENTA colunas; não apaga nem muda dados.
+-- ---------------------------------------------------------------------
+alter table public.leads add column if not exists proximo_contato date;
+alter table public.plataforma_config add column if not exists pt_investimento numeric not null default 0;
+alter table public.plataforma_config add column if not exists pt_meta_pilotos integer not null default 10;
