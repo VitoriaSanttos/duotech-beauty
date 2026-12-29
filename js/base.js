@@ -168,7 +168,9 @@
   // Ex.: linkWa('16992908583', 'Oi!') -> 'https://wa.me/5516992908583?text=Oi!'
   // encodeURIComponent troca espaços e acentos por códigos aceitos em links.
   const linkWa = (fone, texto) =>
-    `https://wa.me/${foneWa(fone)}${texto ? '?text=' + encodeURIComponent(texto) : ''}`;
+    `https://wa.me/${foneWa(fone)}${texto ? '?text=' + encodeURIComponent(linkCliente() ? traduzirTexto(texto) : texto) : ''}`;
+  // link de marcação da cliente (não o app da profissional): lá as mensagens prontas também vão no português de Portugal
+  const linkCliente = () => PAIS === 'PT' && !/^\/(app|super)\b/.test(location.pathname);
 
   // datas no fuso do aparelho (a profissional e o studio estão no mesmo lugar)
   // isoLocal: transforma uma data no texto "AAAA-MM-DD" (formato do banco).
@@ -449,7 +451,7 @@
   // VERSAO do app mostrada na tela e usada para avisar "Novidades". Deve
   // andar junto com a VERSAO do sw.js ('beauty-v1.40'): quando publicar uma
   // atualização, suba os dois números.
-  const VERSAO = '1.63';
+  const VERSAO = '1.64';
 
   // ---------------------------------------------------------------
   // Português de Portugal (só nos studios de Portugal). Troca palavras do
@@ -458,6 +460,52 @@
   // Não mexe no que a pessoa escreve (campos de texto) nem em [data-sem-traducao].
   // ---------------------------------------------------------------
   const PALAVRAS_PT = [
+    // frases inteiras do link de marcação (vêm antes das palavras soltas)
+    ['Agende seu horário', 'Faça a sua marcação'], ['e seu clube', 'e o seu clube'], ['vai conferir o Pix', 'vai verificar o pagamento'],
+    ['Com quem você quer agendar?', 'Com quem quer marcar?'], ['Como você prefere pagar?', 'Como prefere pagar?'],
+    ['Qual dia você quer?', 'Que dia prefere?'], ['Qual serviço você quer?', 'Que serviço pretende?'],
+    ['Como foi seu atendimento?', 'Como correu o seu atendimento?'],
+    ['Confira sua internet e tente de novo.', 'Verifique a sua ligação à internet e tente novamente.'],
+    ['Confira se o endereço do link está certinho.', 'Verifique se o endereço do link está correto.'],
+    ['Sem conexão com a internet.', 'Sem ligação à internet.'], ['Sem conexão', 'Sem ligação'],
+    ['No momento não estamos recebendo agendamentos pelo link.', 'De momento, não estamos a receber marcações pelo link.'],
+    ['Depois do pagamento o studio confirma e você recebe o vale para enviar.', 'Depois do pagamento, o studio confirma e recebe o vale para enviar.'],
+    ['Elas também vão junto quando você salvar o horário na agenda do celular.', 'Também ficam guardadas quando guardar a marcação no calendário do telemóvel.'],
+    ['se alguém desmarcar, o studio te chama.', 'se alguém desmarcar, o studio contacta-a.'], ['o studio te chama no WhatsApp', 'o studio contacta-a pelo WhatsApp'],
+    ['para o studio saber quem chamar', 'para o studio saber quem contactar'],
+    ['Entre para ver e mudar seus horários', 'Entre para ver e alterar as suas marcações'],
+    ['Esqueci minha senha', 'Esqueci-me da palavra-passe'], ['Pedir minha senha', 'Pedir a minha palavra-passe'],
+    ['Trocar minha senha', 'Alterar a minha palavra-passe'], ['preciso da minha senha', 'preciso da minha palavra-passe'],
+    ['Meu WhatsApp é', 'O meu WhatsApp é'], ['Seu WhatsApp', 'O seu WhatsApp'], ['Seu nome', 'O seu nome'],
+    ['Esse dia lotou.', 'Esse dia está cheio.'], ['Esse horário não está mais marcado.', 'Essa marcação já não existe.'],
+    ['Não achou um horário bom?', 'Não encontrou um horário que lhe dê jeito?'],
+    ['Pedir encaixe', 'Pedir uma vaga'], ['Tem algum encaixe?', 'Tem alguma vaga?'], ['Mais pedido', 'Mais procurado'],
+    ['O studio confere e confirma', 'O studio verifica e confirma'], ['vai conferir', 'vai verificar'], ['está conferindo', 'está a verificar'],
+    ['Acompanhe em Minha conta', 'Acompanhe em A minha conta'], ['Minha conta', 'A minha conta'],
+    ['entre ou crie sua conta rapidinho', 'entre ou crie a sua conta num instante'], ['crie sua conta', 'crie a sua conta'],
+    ['Para assinar,', 'Para subscrever,'], ['Quero assinar', 'Quero subscrever'],
+    ['Assine e tenha seus serviços garantidos todo mês, pagando menos.', 'Subscreva e tenha os seus serviços garantidos todos os meses, a pagar menos.'],
+    ['Segure o dedo no código acima para copiar.', 'Mantenha o dedo premido no código acima para copiar.'],
+    ['Te espero lá!', 'Até já!'], ['Toque nas estrelas para dar sua nota.', 'Toque nas estrelas para dar a sua nota.'],
+    ['para quem você ama', 'para quem mais gosta'], ['Dê um vale-presente', 'Ofereça um vale-presente'],
+    ['Vagas de última hora com desconto. Corre!', 'Vagas de última hora com desconto. Aproveite!'],
+    ['Quem pegar primeiro leva!', 'Quem marcar primeiro fica com a vaga!'],
+    ['Você está na lista de espera!', 'Já está na lista de espera!'], ['Você já pode trocar por:', 'Já pode trocar por:'],
+    ['Você já é cliente do studio', 'Já é cliente do studio'], ['você economiza', 'poupa'], ['Você ganhou um vale-presente', 'Recebeu um vale-presente'],
+    ['o vale fica valendo', 'o vale fica válido'], ['precisa ser reagendado', 'tem de ser remarcado'],
+    ['Cancelar este horário?', 'Cancelar esta marcação?'], ['Horário cancelado.', 'Marcação cancelada.'],
+    ['Horário confirmado!', 'Marcação confirmada!'], ['Horário marcado, mas', 'Marcação feita, mas'],
+    ['Nenhum horário marcado.', 'Nenhuma marcação.'], ['Ver meus horários', 'Ver as minhas marcações'],
+    ['Sim, confirmo meu horário', 'Sim, confirmo a minha marcação'],
+    ['do meu horário', 'da minha marcação'], ['o meu horário', 'a minha marcação'], ['o seu horário', 'a sua marcação'],
+    ['meu horário', 'a minha marcação'], ['seu horário', 'a sua marcação'],
+    ['Confirmar agendamento', 'Confirmar marcação'], ['link de agendamento', 'link de marcação'],
+    ['Google Agenda', 'Google Calendar'],
+    // palavras soltas do português de Portugal
+    ['Aguardando', 'A aguardar'], ['aguardando', 'a aguardar'],
+    ['senhas', 'palavras-passe'], ['senha', 'palavra-passe'], ['Senha', 'Palavra-passe'],
+    ['Salvar', 'Guardar'], ['salvar', 'guardar'], ['comprovantes', 'comprovativos'], ['comprovante', 'comprovativo'],
+    ['cupons', 'cupões'], ['cupom', 'cupão'], ['Cupom', 'Cupão'], ['Agende', 'Marque'], ['agende', 'marque'],
     ['sua chave Pix', 'o seu número MB WAY'], ['Sua chave Pix', 'O seu número MB WAY'], ['a chave Pix', 'o número MB WAY'],
     ['da chave Pix', 'do número MB WAY'], ['na chave Pix', 'no número MB WAY'], ['uma chave Pix', 'um número MB WAY'],
     ['chave Pix', 'número MB WAY'], ['Chave Pix', 'Número MB WAY'], ['chave do Pix', 'número MB WAY'],
@@ -477,7 +525,7 @@
     ['Oi!', 'Olá!'], ['Oi,', 'Olá,'], ['Agendar', 'Marcar'], ['agendar', 'marcar'], ['Agendado', 'Marcado'], ['agendado', 'marcado'], ['agendada', 'marcada'],
     ['CPF', 'NIF'], ['Pix', 'MB WAY'], ['PIX', 'MB WAY'],
   ];
-  const RE_PT = PALAVRAS_PT.map(([de, para]) => [new RegExp(`${/^[\p{L}\d]/u.test(de) ? '(?<![\\p{L}\\d])' : ''}${de.replace(/[$()]/g, '\\$&')}${/[\p{L}]$/u.test(de) ? '(?![\\p{L}])' : ''}`, 'gu'), para]);
+  const RE_PT = PALAVRAS_PT.map(([de, para]) => [new RegExp(`${/^[\p{L}\d]/u.test(de) ? '(?<![\\p{L}\\d])' : ''}${de.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}${/[\p{L}]$/u.test(de) ? '(?![\\p{L}])' : ''}`, 'gu'), para]);
   const traduzirTexto = (t) => { for (const [re, para] of RE_PT) t = t.replace(re, para); return t; };
   const PULAR = /^(TEXTAREA|INPUT|SCRIPT|STYLE|CODE|PRE)$/;
   function traduzirPT(raiz) {
@@ -490,6 +538,9 @@
           continue;
         }
         for (const a of ['placeholder', 'title', 'aria-label']) if (n.hasAttribute(a)) { const v = n.getAttribute(a), t = traduzirTexto(v); if (t !== v) n.setAttribute(a, t); }
+        if (n.tagName === 'A' && linkCliente() && /wa\.me|whatsapp\.com/.test(n.href) && /[?&]text=/.test(n.href)) {   // mensagem pronta do WhatsApp
+          try { const u = new URL(n.href), v = u.searchParams.get('text'), t = traduzirTexto(v || ''); if (v && t !== v) { u.searchParams.set('text', t); n.href = u.toString(); } } catch (e) {}
+        }
       } else if (n.parentElement && !PULAR.test(n.parentElement.tagName) && !n.parentElement.closest('[data-sem-traducao]')) {
         const t = traduzirTexto(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t;
       }
@@ -502,6 +553,12 @@
     document.documentElement.lang = PAIS === 'PT' ? 'pt-PT' : 'pt-BR';
     if (PAIS !== 'PT') { if (observador) { observador.disconnect(); observador = null; } return PAIS; }
     Object.assign(MODELOS, MODELOS_PT);
+    if (!window.__confirmPT) {   // janelinhas "Cancelar esta marcação?" também no português de lá
+      window.__confirmPT = true;
+      const c = window.confirm.bind(window), a = window.alert.bind(window);
+      window.confirm = (m) => c(PAIS === 'PT' ? traduzirTexto(String(m ?? '')) : m);
+      window.alert = (m) => a(PAIS === 'PT' ? traduzirTexto(String(m ?? '')) : m);
+    }
     traduzirPT(document.body);
     if (!observador && window.MutationObserver) {
       observador = new MutationObserver(ms => { for (const m of ms) {
