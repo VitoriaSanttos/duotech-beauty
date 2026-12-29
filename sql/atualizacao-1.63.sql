@@ -76,3 +76,10 @@ end $function$;
 alter table public.leads add column if not exists proximo_contato date;
 alter table public.plataforma_config add column if not exists pt_investimento numeric not null default 0;
 alter table public.plataforma_config add column if not exists pt_meta_pilotos integer not null default 10;
+
+-- ---------------------------------------------------------------------
+-- Studio de exemplo de Portugal: a página /pt mostra o botão "Ver um exemplo"
+-- quando o endereço está preenchido em /super → Meu Pix e planos.
+-- ---------------------------------------------------------------------
+alter table public.plataforma_config add column if not exists pt_demo_slug text;
+-- pagina_publica() passa a devolver também 'demo_slug_pt' (mesma função de antes + esse campo).

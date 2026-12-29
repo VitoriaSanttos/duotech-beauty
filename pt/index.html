@@ -30,6 +30,8 @@
     .heroi-pt p.lead { color: #E9D7DA; font-size: 18px; max-width: 640px; }
     .heroi-pt .btn-ouro { background: #C9A45C; color: #4A2530; font-weight: 700; border-radius: 16px; padding: 14px 24px; border: 0; }
     .heroi-pt .btn-ouro:hover { background: #d6b46f; color: #4A2530; }
+    .heroi-pt .btn-exemplo { background: transparent; color: #fff; border: 1.5px solid rgba(255,255,255,.55); border-radius: 16px; padding: 14px 24px; font-weight: 600; }
+    .heroi-pt .btn-exemplo:hover { background: rgba(255,255,255,.1); color: #fff; }
     .sec-pt { padding: 56px 0; }
     .sec-pt h2 { font-size: clamp(26px, 4vw, 36px); font-weight: 800; letter-spacing: -.02em; margin-bottom: 8px; }
     .sec-pt .kick { color: #9E5763; font-weight: 600; font-size: 14px; text-transform: none; }
@@ -78,7 +80,10 @@
       <span class="selo-pt"><span class="bandeira" aria-hidden="true"></span> Em breve em Portugal · lista de espera aberta</span>
       <h1>A sua agenda cheia, <em>sem viver no WhatsApp</em></h1>
       <p class="lead">As suas clientes marcam sozinhas pelo link na bio do Instagram. Você recebe o aviso, envia o lembrete com 1 toque e acompanha o que entrou no mês. Tudo no telemóvel, sem instalar nada.</p>
-      <a href="#lista" class="btn btn-ouro btn-lg mt-2"><i class="bi bi-stars"></i> Entrar na lista de espera</a>
+      <div class="d-flex flex-wrap gap-2 mt-2">
+        <a href="#lista" class="btn btn-ouro btn-lg"><i class="bi bi-stars"></i> Entrar na lista de espera</a>
+        <a href="#" class="btn btn-lg btn-exemplo d-none" id="ptExemplo" target="_blank" rel="noopener"><i class="bi bi-phone"></i> Ver um exemplo</a>
+      </div>
       <p class="small mt-3 mb-0" style="color:#C9AEB4">Feito por brasileiras, para quem atende com carinho: unhas, pestanas, sobrancelhas, cabelo e estética.</p>
     </div>
   </header>
