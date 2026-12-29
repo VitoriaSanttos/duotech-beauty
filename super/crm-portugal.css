@@ -1,0 +1,90 @@
+/* CRM de Portugal (/super → Portugal). Cores da DuoTech Beauty: ameixa, rosé e dourado. */
+.pt-topo { background: linear-gradient(135deg, #4A2530 0%, #6b3444 100%); color: #FBF6F3; border-radius: 22px; padding: 22px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; align-items: center; margin-bottom: 16px; }
+.pt-topo h2 { color: #fff; font-size: clamp(22px, 3vw, 30px); font-weight: 800; letter-spacing: -.02em; margin: 6px 0 4px; }
+.pt-topo p { color: #E9D7DA; margin: 0; font-size: 14px; }
+.pt-bandeira { display: inline-block; width: 22px; height: 15px; border-radius: 3px; background: linear-gradient(90deg, #046A38 0 40%, #DA291C 40% 100%); vertical-align: -2px; margin-right: 6px; }
+.pt-selo { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; color: #F3DDA8; background: rgba(201,164,92,.16); border: 1px solid rgba(201,164,92,.4); border-radius: 999px; padding: 4px 12px; }
+.pt-meta { text-align: center; min-width: 150px; }
+.pt-meta .anel { width: 112px; height: 112px; border-radius: 50%; margin: 0 auto 6px; display: grid; place-items: center; }
+.pt-meta .anel > div { width: 86px; height: 86px; border-radius: 50%; background: #4A2530; display: grid; place-items: center; line-height: 1.05; }
+.pt-meta .anel b { font-size: 28px; color: #fff; display: block; } .pt-meta .anel small { color: #E9D7DA; font-size: 11px; }
+.pt-meta .rot { font-size: 12.5px; color: #E9D7DA; }
+.pt-link { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; }
+.pt-link code { background: rgba(255,255,255,.1); color: #fff; border-radius: 10px; padding: 6px 10px; font-size: 12.5px; min-width: 0; word-break: break-all; flex: 1 1 260px; }
+.pt-link .btn { background: #C9A45C; color: #4A2530; font-weight: 600; border: 0; }
+
+.pt-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 16px; }
+.pt-kpi { background: #fff; border: 1px solid #EADCD8; border-radius: 18px; padding: 14px; min-width: 0; }
+.pt-kpi .v { font-size: 26px; font-weight: 800; color: #4A2530; letter-spacing: -.02em; line-height: 1.1; }
+.pt-kpi .r { font-size: 12.5px; color: #8d6d75; margin-top: 2px; }
+.pt-kpi.alerta { border-color: #B76E79; background: #FBF0EF; } .pt-kpi.alerta .v { color: #9E5763; }
+.pt-kpi.ouro .v { color: #9a7a35; }
+.pt-kpi input { width: 100%; border: 1px dashed #d9c3c8; border-radius: 10px; padding: 3px 8px; font-size: 13px; margin-top: 6px; color: #4A2530; }
+
+.pt-abas { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
+.pt-abas button { border: 1.5px solid #E8D9DC; background: #fff; color: #4A2530; border-radius: 999px; padding: 7px 14px; font-size: 14px; font-weight: 500; }
+.pt-abas button.ativo { background: #4A2530; border-color: #4A2530; color: #fff; }
+.pt-abas .n { display: inline-block; min-width: 20px; padding: 0 6px; border-radius: 999px; background: #B76E79; color: #fff; font-size: 11.5px; margin-left: 4px; }
+
+.pt-funil { display: grid; grid-template-columns: repeat(6, minmax(215px, 1fr)); gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x mandatory; }
+.pt-col { background: #F6EEEC; border-radius: 18px; padding: 10px; min-width: 0; scroll-snap-align: start; display: flex; flex-direction: column; min-height: 220px; }
+.pt-col.alvo { outline: 2px dashed #B76E79; outline-offset: -4px; }
+.pt-col h3 { font-size: 14px; font-weight: 700; color: #4A2530; display: flex; align-items: center; gap: 6px; margin: 2px 4px 10px; }
+.pt-col h3 .bola { width: 10px; height: 10px; border-radius: 50%; }
+.pt-col h3 .q { margin-left: auto; background: #fff; border-radius: 999px; padding: 1px 9px; font-size: 12px; color: #8d6d75; }
+.pt-col .dica { font-size: 12px; color: #9b7a82; margin: -6px 4px 8px; }
+.pt-cartao { background: #fff; border: 1px solid #EADCD8; border-radius: 16px; padding: 12px; margin-bottom: 8px; cursor: grab; box-shadow: 0 2px 8px rgba(74,37,48,.05); }
+.pt-cartao.exemplo { border-style: dashed; }
+.pt-cartao .nome { font-weight: 700; color: #4A2530; font-size: 15px; }
+.pt-cartao .sub { font-size: 12.5px; color: #8d6d75; }
+.pt-chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+.pt-chip { font-size: 11.5px; border-radius: 999px; padding: 2px 9px; background: #FBF0EF; color: #9E5763; }
+.pt-chip.origem { background: #EEF3FB; color: #3a5a8c; } .pt-chip.ex { background: #FFF4DB; color: #8a6a1f; font-weight: 700; }
+.pt-chip.atraso { background: #FDE8E8; color: #b03a3a; font-weight: 600; }
+.pt-cartao textarea { font-size: 12.5px; margin-top: 8px; resize: vertical; }
+.pt-cartao .linha { display: flex; gap: 6px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.pt-cartao .linha label { font-size: 12px; color: #8d6d75; }
+.pt-cartao .linha input[type=date] { font-size: 12.5px; border: 1px solid #E8D9DC; border-radius: 8px; padding: 2px 6px; color: #4A2530; }
+.pt-cartao .acoes { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+.pt-cartao .acoes .btn { font-size: 12.5px; padding: 4px 10px; border-radius: 10px; }
+.pt-mover { margin-left: auto; display: flex; gap: 4px; }
+.pt-mover button { width: 30px; height: 30px; border-radius: 9px; border: 1px solid #E8D9DC; background: #fff; color: #4A2530; display: grid; place-items: center; padding: 0; }
+.pt-vazio-col { font-size: 12.5px; color: #a88a91; text-align: center; padding: 18px 6px; border: 1.5px dashed #e2d0d4; border-radius: 14px; }
+
+.pt-hoje { display: grid; gap: 10px; }
+.pt-hoje .item { background: #fff; border: 1px solid #EADCD8; border-radius: 16px; padding: 12px 14px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.pt-hoje .item .q { flex: 1 1 200px; min-width: 0; }
+
+.pt-msgs { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.pt-msg { background: #fff; border: 1px solid #EADCD8; border-radius: 18px; padding: 16px; min-width: 0; }
+.pt-msg h4 { font-size: 15px; font-weight: 700; color: #4A2530; margin-bottom: 4px; }
+.pt-msg .quando { font-size: 12.5px; color: #9E5763; margin-bottom: 8px; }
+.pt-msg pre { white-space: pre-wrap; font-family: inherit; font-size: 14px; color: #5c3c45; background: #FBF6F3; border-radius: 12px; padding: 10px 12px; margin: 0 0 8px; }
+
+.pt-numeros { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
+.pt-barras { background: #fff; border: 1px solid #EADCD8; border-radius: 18px; padding: 16px; min-width: 0; }
+.pt-barras h4 { font-size: 15px; font-weight: 700; color: #4A2530; margin-bottom: 10px; }
+.pt-barra { display: grid; grid-template-columns: 110px minmax(0, 1fr) 40px; gap: 8px; align-items: center; font-size: 13px; margin-bottom: 7px; color: #5c3c45; }
+.pt-barra .trilho { height: 12px; background: #F6EEEC; border-radius: 999px; overflow: hidden; }
+.pt-barra .trilho span { display: block; height: 100%; border-radius: 999px; background: #B76E79; }
+.pt-barra b { text-align: right; color: #4A2530; }
+
+.pt-check { background: #fff; border: 1px solid #EADCD8; border-radius: 18px; padding: 16px; }
+.pt-check h4 { font-size: 15px; font-weight: 700; color: #4A2530; }
+.pt-check label { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px solid #F3E8E6; font-size: 14px; color: #4A2530; cursor: pointer; }
+.pt-check label:first-of-type { border-top: 0; }
+.pt-check input { margin-top: 3px; accent-color: #4A2530; }
+.pt-check input:checked + span { color: #9b7a82; text-decoration: line-through; }
+.pt-check small { display: block; color: #9b7a82; text-decoration: none; }
+
+@media (max-width: 1100px) { .pt-kpis { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 600px) {
+  .pt-topo { grid-template-columns: 1fr; }
+  .pt-meta { display: flex; align-items: center; gap: 12px; text-align: left; }
+  .pt-meta .anel { margin: 0; width: 84px; height: 84px; } .pt-meta .anel > div { width: 64px; height: 64px; } .pt-meta .anel b { font-size: 20px; }
+  .pt-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pt-funil { grid-template-columns: repeat(6, 82vw); }
+}
+
+/* barra de baixo do /super no celular: com Portugal são 9 botões, então ela desliza para o lado */
+@media (max-width: 991px) { .barra-inferior { overflow-x: auto; justify-content: flex-start; scrollbar-width: none; } .barra-inferior a { flex: 1 0 58px; } }

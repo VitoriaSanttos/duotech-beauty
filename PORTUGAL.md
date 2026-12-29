@@ -30,3 +30,18 @@ Concorrentes pesquisados em dezembro de 2026: Fresha (14,95 a 19,95 € + IVA), 
 3. **RGPD:** termos e privacidade no português de Portugal. Para mais segurança, um banco na Europa só para Portugal.
 4. **Cadastro automático (/comecar) para Portugal:** hoje ele cria só studios do Brasil. As primeiras de Portugal são criadas por você em /super, depois é só trocar o país.
 5. **WhatsApp automático** com números +351: testar quando a Evolution estiver no ar.
+
+## CRM de Portugal (/super → Portugal)
+- Mostra só as inscritas da página /pt. A tabela é a mesma das Interessadas, então o que muda num lugar aparece no outro.
+- **Funil** com 6 etapas: Nova → Contactada → Demo marcada → Piloto → Cliente · Perdida.
+  - No computador, arraste o cartão para mudar de etapa. No celular, use as setas.
+  - Cada cartão tem: telemóvel, cidade, áreas, de onde veio, anotações e a data do **próximo contacto**.
+  - O botão **WhatsApp** abre a mensagem certa da etapa. Quando a inscrita é "Nova", o cartão passa sozinho para "Contactada".
+  - **Criar espaço** abre o formulário do studio já preenchido. O studio já nasce como Portugal, com euro, MB WAY e horário de Lisboa.
+- **Hoje:** as novas e quem tem contacto marcado para hoje ou atrasado.
+- **Mensagens:** 6 textos prontos no português de Portugal.
+- **Números:** o funil, de onde vieram, as cidades e as áreas.
+- **Custo por inscrita:** escreva quanto já gastou nos anúncios (€) e ele divide pelas inscritas que vieram do anúncio.
+- **Meta de pilotos:** 10 em janeiro.
+- **Lançamento:** a checklist de janeiro, que fica guardada no aparelho.
+- **Ver com exemplos:** mostra cartões marcados EXEMPLO, só na tela, enquanto não chega ninguém.
